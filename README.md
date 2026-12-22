@@ -6,7 +6,7 @@ The app speaks Vietnamese (default), English and Japanese.
 
 ## Getting started
 
-Download `SnapLite.exe` from the latest release and run it. It stays in the notification area next to the clock.
+Download `SnapLite.exe` from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest) and run it. It stays in the notification area next to the clock.
 
 The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it.
 
@@ -92,6 +92,8 @@ See [PLAN.md](PLAN.md) for the design decisions, measurements and known limitati
 You need the .NET 10 SDK and Visual Studio with the C++ build tools.
 
 ```powershell
+git clone https://github.com/nhutruong-struct/snap-lite.git
+cd snap-lite
 .\build.ps1 -Test
 ```
 
