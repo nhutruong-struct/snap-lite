@@ -1,0 +1,237 @@
+using System.Diagnostics;
+using SnapLite.App;
+using SnapLite.Interop;
+using Trace = SnapLite.App.Trace;
+
+namespace SnapLite.Recording;
+
+/// <summary>
+/// One recording, on its own thread: prepares the GPU and Media Foundation as soon as it is created, waits for the
+/// area, then takes a frame at every slot of the frame rate until it is stopped.
+/// </summary>
+internal sealed unsafe class RecordingSession
+{
+    /// <summary>Below this much free space the recording stops, so that the end of the file can still be written.</summary>
+    public static long MinFreeBytes { get; set; } = 200L << 20;
+
+    private readonly int _fps;
+    private readonly Action _ended;
+    private readonly nint _start = Win32.CreateEventW(0, 1, 0, 0), _stop = Win32.CreateEventW(0, 1, 0, 0);
+    private RectI _area;
+    private string _path = "";
+    private nint _device, _context;
+    private long _started;
+    private Mp4Writer _writer = null!;
+
+    private readonly Thread _thread;
+    private RecordingEnd? _stopReason;
+
+    public RecordingSession(int fps, Action started, Action ended)
+    {
+        _fps = fps;
+        Started = started;
+        _ended = ended;
+        // In the foreground: the file must be finished even while the process is on its way out.
+        _thread = new Thread(Run, 1024 * 1024) { Name = "Recording" };
+        _thread.Start();
+    }
+
+    private Action Started { get; }
+    public RecordingEnd End { get; private set; } = RecordingEnd.NothingRecorded;
+    public AudioIssues Issues { get; private set; }
+    public string Path => _path;
+    /// <summary>When the first frame was taken, as a <see cref="Stopwatch"/> timestamp; 0 before.</summary>
+    public long StartedAt => Volatile.Read(ref _started);
+    public string? Error { get; private set; }
+
+    public void Begin(RectI area, string path)
+    {
+        (_area, _path) = (area, path);
+        Win32.SetEvent(_start);
+    }
+
+    public void Stop() => Win32.SetEvent(_stop);
+
+    /// <summary>Stops because something outside changed; the reason is reported if the recording was going well.</summary>
+    public void Stop(RecordingEnd reason)
+    {
+        _stopReason ??= reason;
+        Stop();
+    }
+
+    /// <summary>Waits until the file is complete.</summary>
+    public bool Wait(int ms) => _thread.Join(ms);
+
+    private void Run()
+    {
+        Win32.CoInitializeEx(0, 0); // multithreaded, as Windows.Graphics.Capture and Media Foundation prefer
+        bool mf = false;
+        try
+        {
+            Trace.Start("recording");
+            Com.Check(Mf.MFStartup(Mf.Version, Mf.StartupNoSocket), "MFStartup");
+            mf = true;
+            // Prepared before the area is known: the overlay, and so most likely the area, is where the mouse is.
+            Win32.GetCursorPos(out var mouse);
+            (_device, _context) = Direct3D.CreateDevice(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2));
+            Trace.Mark($"ready on {Direct3D.AdapterName(_device)}");
+            nint* events = stackalloc nint[] { _start, _stop };
+            if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) != 0) return;
+            Record();
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            Error = ex.Message;
+            End = IsDiskFull(ex) ? RecordingEnd.DiskFull : RecordingEnd.Failed;
+        }
+        finally
+        {
+            Com.Release(ref _context);
+            Com.Release(ref _device);
+            if (mf) Mf.MFShutdown();
+            Trace.Flush();
+            _ended();
+        }
+    }
+
+    private bool IsDiskFull(Exception ex) =>
+        ex is ComException { Code: unchecked((int)0x80070070) or unchecked((int)0x80070027) } || FreeSpace() < MinFreeBytes;
+
+    private long FreeSpace()
+    {
+        string? folder = System.IO.Path.GetDirectoryName(_path);
+        return folder != null && Win32.GetDiskFreeSpaceExW(folder, out ulong free, 0, 0) != 0 ? (long)Math.Min(free, long.MaxValue) : long.MaxValue;
+    }
+
+    private void Record()
+    {
+        nint monitor = Win32.MonitorFromRect(_area, 2);
+        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
+        Win32.GetMonitorInfoW(monitor, ref info);
+        var plan = VideoPlan.For(_area, info.Monitor);
+        Trace.Mark($"area {plan.Source} on monitor {info.Monitor}, video {plan.Width}x{plan.Height} at {_fps} fps");
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+        if (FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; return; }
+
+        _writer = OpenWriter(plan, onGpu: true);
+        try
+        {
+            // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
+            using var source = new ScreenSource(_device, _context, monitor, info.Monitor, plan);
+            Trace.Mark("capture started");
+            // The overlay has just closed: give the compositor a moment so that it is not in the first frame, taking
+            // pictures meanwhile so that the pool keeps the newest. The first one may take longer; time starts with it.
+            long now = Stopwatch.GetTimestamp(), settled = now + Stopwatch.Frequency * 15 / 100, until = now + Stopwatch.Frequency * 2;
+            while (true)
+            {
+                source.Update();
+                now = Stopwatch.GetTimestamp();
+                if (source.Lost || now >= until || (source.HasPicture && now >= settled)) break;
+                if (Win32.WaitForSingleObject(_stop, 5) == 0) return;
+            }
+            if (!source.HasPicture) throw new InvalidOperationException(Strings.ScreenUnreadable);
+            End = RecordingEnd.Saved;
+            Capture(source, plan);
+            if (End == RecordingEnd.Saved && _stopReason is { } reason) End = reason;
+        }
+        finally
+        {
+            int hr = _writer.Finish();
+            _writer.Dispose();
+            Trace.Mark($"finished: 0x{hr:X8}");
+            if (hr < 0 && End == RecordingEnd.Saved) End = IsDiskFull(new ComException(hr, "")) ? RecordingEnd.DiskFull : RecordingEnd.Failed;
+        }
+    }
+
+    /// <summary>Hardware encoding of textures first; then frames in memory, with a hardware or the software encoder.</summary>
+    private Mp4Writer OpenWriter(VideoPlan plan, bool onGpu)
+    {
+        Exception? last = null;
+        (nint, bool)[] attempts = onGpu ? [(_device, true), (0, true), (0, false)] : [(0, true), (0, false)];
+        foreach (var (device, hardware) in attempts)
+        {
+            try
+            {
+                var writer = new Mp4Writer(_path, plan.Width, plan.Height, _fps, audio: false, device, hardware);
+                Trace.Mark($"encoder: {writer.Encoder} ({(writer.HardwareEncoder ? "hardware" : "software")}, frames {(writer.OnGpu ? "on the GPU" : "in memory")})");
+                return writer;
+            }
+            catch (ComException ex)
+            {
+                Trace.Mark($"writer failed: {ex.Message}");
+                last = ex;
+                TryDelete(_path);
+            }
+        }
+        throw last!;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void Capture(ScreenSource source, VideoPlan plan)
+    {
+        var clock = new FrameClock(_fps);
+        // A high-resolution timer keeps the slots even; Windows before 10 1803 only has the 15.6 ms one.
+        nint timer = Win32.CreateWaitableTimerExW(0, 0, 2, 0x1F0003);
+        if (timer == 0) timer = Win32.CreateWaitableTimerExW(0, 0, 0, 0x1F0003);
+        nint* events = stackalloc nint[] { _stop, timer };
+        long start = Stopwatch.GetTimestamp(), written = 0;
+        try
+        {
+            while (true)
+            {
+                long elapsed = (long)((Stopwatch.GetTimestamp() - start) * (10_000_000.0 / Stopwatch.Frequency));
+                long slot = clock.Due(elapsed, out long wait);
+                if (slot < 0)
+                {
+                    long due = -wait;
+                    Win32.SetWaitableTimer(timer, due, 0, 0, 0, 0);
+                    if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) == 0) break;
+                    continue;
+                }
+                if (Win32.WaitForSingleObject(_stop, 0) == 0) break;
+                source.Update();
+                if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
+                nint frame = _writer.NewFrame();
+                if (frame == 0) { clock.Miss(); continue; }
+                try
+                {
+                    if (_writer.OnGpu)
+                    {
+                        nint texture = _writer.TextureOf(frame, out uint subresource);
+                        source.CopyTo(texture, subresource);
+                        Com.Release(texture);
+                    }
+                    else _writer.Fill(frame, source.ReadTo);
+                    _writer.WriteFrame(frame, slot);
+                }
+                catch (ComException ex) when (written == 0 && _writer.OnGpu)
+                {
+                    // Some drivers accept the textures but fail on the first one: start again with frames in memory.
+                    Trace.Mark($"textures refused: {ex.Message}");
+                    _writer.Dispose();
+                    TryDelete(_path);
+                    _writer = OpenWriter(plan, onGpu: false);
+                    (start, clock) = (Stopwatch.GetTimestamp(), new FrameClock(_fps));
+                    continue;
+                }
+                if (written++ == 0)
+                {
+                    Volatile.Write(ref _started, start);
+                    Started();
+                }
+                if (written % (_fps * 2) == 0 && FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; break; }
+            }
+        }
+        finally
+        {
+            Win32.CloseHandle(timer);
+            Trace.Mark($"{written} frames, {clock.Skipped} slots skipped of {clock.Next}");
+        }
+    }
+}

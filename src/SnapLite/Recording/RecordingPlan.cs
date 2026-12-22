@@ -1,0 +1,98 @@
+namespace SnapLite.Recording;
+
+/// <summary>
+/// The part of the screen that is recorded and the size of the video. H.264 with 4:2:0 colour needs even sizes, and
+/// encoders accept at most 4096×2304 (level 5.1): larger areas are halved, as often as needed.
+/// </summary>
+internal readonly record struct VideoPlan(RectI Source, int Width, int Height, int Halvings)
+{
+    public const int MaxWidth = 4096, MaxHeight = 2304, MinSize = 32;
+
+    /// <param name="area">What the user chose, in screen pixels.</param>
+    /// <param name="bounds">The monitor it is on; a tiny area grows inside it to the smallest size encoders accept.</param>
+    public static VideoPlan For(RectI area, RectI bounds)
+    {
+        area = area.Intersect(bounds);
+        if (area.Width < MinSize || area.Height < MinSize)
+        {
+            int w = Math.Min(Math.Max(area.Width, MinSize), bounds.Width), h = Math.Min(Math.Max(area.Height, MinSize), bounds.Height);
+            int x = Math.Clamp(area.L + (area.Width - w) / 2, bounds.L, bounds.R - w), y = Math.Clamp(area.T + (area.Height - h) / 2, bounds.T, bounds.B - h);
+            area = RectI.FromSize(x, y, w, h);
+        }
+        int halvings = 0;
+        while ((area.Width >> halvings) > MaxWidth || (area.Height >> halvings) > MaxHeight) halvings++;
+        // A multiple of 2^(halvings+1), so that every halving and the final even size come out exact.
+        int mask = ~((2 << halvings) - 1);
+        var source = RectI.FromSize(area.L, area.T, area.Width & mask, area.Height & mask);
+        return new VideoPlan(source, source.Width >> halvings, source.Height >> halvings, halvings);
+    }
+
+    /// <summary>Bits per second: about 0.1 bit per pixel and frame, which keeps text sharp in screen recordings.</summary>
+    public uint Bitrate(int fps) => (uint)Math.Clamp((long)Width * Height * fps / 10, 1_000_000, 40_000_000);
+}
+
+/// <summary>
+/// Gives each frame its slot on a constant frame rate. Times are in 100 ns units since the recording started.
+/// A slot whose time has passed before it could be filled is skipped and counted.
+/// </summary>
+internal sealed class FrameClock(int fps)
+{
+    public int Fps { get; } = fps;
+    /// <summary>The next slot to fill.</summary>
+    public long Next { get; private set; }
+    public long Skipped { get; private set; }
+    /// <summary>How many slots late the clock may be and still fill them all, each with the newest picture.</summary>
+    public int CatchUp => Math.Max(1, Fps / 2);
+
+    public long TimeOf(long slot) => slot * 10_000_000 / Fps;
+    public long DurationOf(long slot) => TimeOf(slot + 1) - TimeOf(slot);
+
+    /// <summary>
+    /// The slot to fill now, or -1 with the time to wait when it is too early. A short hiccup is made up by
+    /// filling the late slots at once; after a long one the video jumps ahead to now.
+    /// </summary>
+    public long Due(long elapsed, out long wait)
+    {
+        long current = elapsed * Fps / 10_000_000;
+        wait = 0;
+        if (current < Next)
+        {
+            wait = TimeOf(Next) - elapsed;
+            return -1;
+        }
+        if (current - Next > CatchUp)
+        {
+            Skipped += current - Next;
+            Next = current;
+        }
+        return Next++;
+    }
+
+    /// <summary>A slot that could not be filled although it was due, for example because the encoder was busy.</summary>
+    public void Miss() => Skipped++;
+}
+
+/// <summary>How a recording ended, sent from the recorder process to the tray app.</summary>
+internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRecorded }
+
+/// <summary>Sound that the user asked for but that could not be recorded.</summary>
+[Flags]
+internal enum AudioIssues { None = 0, NoSpeakers = 1, NoMicrophone = 2, MicrophoneBlocked = 4, AudioFailed = 8 }
+
+internal static class AudioText
+{
+    private static IEnumerable<(AudioIssues Issue, string Short, string Long)> All =>
+    [
+        (AudioIssues.NoSpeakers, App.Strings.NoSpeakers, App.Strings.NoSpeakersText),
+        (AudioIssues.NoMicrophone, App.Strings.NoMicrophone, App.Strings.NoMicrophoneText),
+        (AudioIssues.MicrophoneBlocked, App.Strings.MicrophoneBlocked, App.Strings.MicrophoneBlockedText),
+        (AudioIssues.AudioFailed, App.Strings.NoSpeakers, App.Strings.AudioFailedText),
+    ];
+
+    /// <summary>For the recording bar, or null when all is well.</summary>
+    public static string? Short(AudioIssues issues) =>
+        issues == AudioIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short).Distinct());
+
+    /// <summary>For the notification at the end, one line per problem.</summary>
+    public static string Long(AudioIssues issues) => string.Join("\n", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Long));
+}

@@ -57,6 +57,16 @@ internal struct EmptyInput { private readonly ulong _type; }
 [StructLayout(LayoutKind.Sequential)]
 internal struct SizeI { public int W, H; }
 
+/// <summary>STARTUPINFOW, of which only the size is set.</summary>
+[StructLayout(LayoutKind.Sequential, Size = 104)]
+internal struct StartupInfo { public int Size; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ProcessInformation { public nint Process, Thread; public uint ProcessId, ThreadId; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct CopyData { public nint Data; public int Size; public nint Pointer; }
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct TextMetric
 {
@@ -153,6 +163,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial nint GetWindowLongPtrW(nint hwnd, int index);
     [LibraryImport("user32")] public static partial int GetClassNameW(nint hwnd, char* name, int max);
     [LibraryImport("dwmapi")] public static partial int DwmGetWindowAttribute(nint hwnd, uint attribute, void* value, int size);
+    [LibraryImport("dwmapi")] public static partial int DwmSetWindowAttribute(nint hwnd, uint attribute, void* value, int size);
     [LibraryImport("user32")] public static partial uint SendInput(uint count, EmptyInput* inputs, int size);
 
     // ---- gdi32
@@ -201,6 +212,27 @@ internal static unsafe partial class Win32
     [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegGetValueW(nint key, string sub, string value, uint flags, nint type, char* data, ref int size);
     [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegSetKeyValueW(nint key, string sub, string value, uint type, string data, int size);
     [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegDeleteKeyValueW(nint key, string sub, string value);
+
+    // ---- processes, events and timers, for recording
+    [LibraryImport("kernel32")] public static partial nint CreateEventW(nint security, int manualReset, int initialState, nint name);
+    [LibraryImport("kernel32")] public static partial int SetEvent(nint handle);
+    [LibraryImport("kernel32")] public static partial int CloseHandle(nint handle);
+    [LibraryImport("kernel32")] public static partial uint WaitForSingleObject(nint handle, uint ms);
+    [LibraryImport("kernel32")] public static partial uint WaitForMultipleObjects(uint count, nint* handles, int all, uint ms);
+    [LibraryImport("kernel32")] public static partial nint CreateWaitableTimerExW(nint security, nint name, uint flags, uint access);
+    [LibraryImport("kernel32")] public static partial int SetWaitableTimer(nint timer, in long due, int period, nint routine, nint arg, int resume);
+    [LibraryImport("kernel32")] public static partial nint OpenProcess(uint access, int inherit, uint pid);
+    [LibraryImport("kernel32", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int CreateProcessW(string? app, char* commandLine, nint processAttributes, nint threadAttributes, int inherit, uint flags, nint environment, string? folder, StartupInfo* startup, ProcessInformation* info);
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)] public static partial int GetDiskFreeSpaceExW(string folder, out ulong available, nint total, nint free);
+    [LibraryImport("user32")] public static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    [LibraryImport("user32")] public static partial int SetWindowDisplayAffinity(nint hwnd, uint affinity);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial int ShutdownBlockReasonCreate(nint hwnd, string reason);
+    [LibraryImport("user32")] public static partial int ShutdownBlockReasonDestroy(nint hwnd);
+    [LibraryImport("user32")] public static partial nint CreateIconIndirect(in IconInfo info);
+    [LibraryImport("user32")] public static partial int DestroyIcon(nint icon);
+    [LibraryImport("gdi32")] public static partial nint CreateBitmap(int width, int height, uint planes, uint bitCount, void* bits);
+    public const uint WM_QUERYENDSESSION = 0x11, WM_COPYDATA = 0x4A, WM_MOUSELEAVE = 0x2A3;
 
     public static bool IsDown(int vk) => GetKeyState(vk) < 0;
     public static int LoWord(nint v) => (short)(v & 0xFFFF);

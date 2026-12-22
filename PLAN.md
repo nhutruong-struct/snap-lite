@@ -20,6 +20,32 @@ A lightweight screenshot tool for Windows 10/11, with features similar to Lights
 | Settings in `settings.ini` | No JSON library, so the exe is smaller. |
 | All languages side by side in one source file | A missing translation is a compile error, and there are no resource files to ship. |
 
+## Screen recording
+
+Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) while staying as light as the screenshot part: no extra CPU or memory while idle, low CPU while recording, and a file that opens even if the recording ends badly.
+
+### Design
+
+- **A separate recorder process.** Choosing *record* opens the usual overlay and, once it is on screen, starts `SnapLite.exe --record`. That process prepares the GPU, the encoder and the audio devices while the user is still choosing, then records what was chosen. When it exits, all of its memory goes back to Windows, so the tray app stays at its idle size, and a crash while recording cannot take the tray app down. The two processes talk with window messages; the recorder also watches the tray app and stops properly if it disappears.
+- **Frames stay on the GPU.** Windows.Graphics.Capture delivers the monitor as a Direct3D texture. The chosen area is copied (and halved when it is too large for H.264) into a texture from a fixed pool, which goes straight to Media Foundation's sink writer. The sink writer converts it to NV12 on the GPU and feeds the hardware encoder (Intel Quick Sync, NVIDIA NVENC, AMD VCE). Without a hardware encoder the frames are read back and the Microsoft software encoder is used.
+- **Constant frame rate on one clock.** Frames are taken on a high-resolution timer at 30 or 60 per second and stamped with their slot on the QueryPerformanceCounter clock. A screen that did not change is sent again as a GPU copy of the last frame. A slot that cannot be filled in time (the pool is full because the encoder is behind) is skipped and counted.
+- **Audio on the same clock.** WASAPI loopback (system sound) and the microphone are captured as 48 kHz stereo. Every packet carries its QueryPerformanceCounter time; a mixer places it on a timeline at that time, so silence (loopback sends nothing while nothing plays), gaps and clock drift never move sound away from the picture. The mix is encoded as AAC.
+- **Fragmented MP4.** The file is written as a moov header followed by fragments, so everything up to the last complete fragment stays playable if the recorder is killed, the disk fills up or the computer loses power.
+- **Bounded memory.** Pools have a fixed size (frames, audio timeline), and the sink writer does not queue: a full pool means a skipped frame, never more memory.
+- **What ends a recording properly:** the stop button, the shortcut, the tray menu, exiting SnapLite, signing out or shutting down (`WM_ENDSESSION`), a display change or an unplugged monitor, a full disk, or the tray app being killed. In each case the writer is finalized and the user is told why it stopped.
+
+### Capture API, measured
+
+1920×1080 area of a test window on a 5120×2626 Remote Desktop session (Windows 11 build 26300, i7-9850H, Intel UHD 630 + Quadro T2000), 90 frames, time until the pixels are in CPU memory:
+
+| API | Per frame | CPU at 30 fps | Notes |
+|---|---|---|---|
+| GDI `BitBlt` | 64 ms average, 80 ms p95 | 24% of a core | Too slow for 30 fps here. |
+| DXGI Desktop Duplication | – | – | `AcquireNextFrame` returns `DXGI_ERROR_ACCESS_LOST` every time, even right after `DuplicateOutput`. Also leaves out the mouse pointer. |
+| Windows.Graphics.Capture | 5.3 ms average, 12 ms p95 | 8–11% of a core | Includes reading back to the CPU, which the hardware path does not need. Honours `WDA_EXCLUDEFROMCAPTURE` (the recording bar stays out of the video) and draws the pointer. The yellow border can be turned off on this build. |
+
+Windows.Graphics.Capture is used. Preparing it took 1.9–2.4 s, mostly creating the Direct3D device (1.3 s) over Remote Desktop, which is why the recorder starts while the overlay is open. In one process, Direct3D and the capture kept 23 MB of private memory after everything was released (15.5 → 71 → 39 MB); the separate process makes that irrelevant. The 127 MB that DXGI kept in the 1.0.0 measurement could not be measured again because duplication no longer works in this session.
+
 ## Scope
 
 - **Included:** region, window and full-screen capture (with or without the taskbar), adjustable selection, pen, line, arrow, rectangle, highlighter, text, pixelate, colors, undo/redo, copy, save as PNG/JPG, quick full-screen save, tray icon, configurable shortcuts, start with Windows, Vietnamese/English/Japanese interface.

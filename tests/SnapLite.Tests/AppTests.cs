@@ -14,10 +14,23 @@ public class SettingsTests
         {
             RegionHotkey = new Hotkey(Modifiers.Ctrl | Modifiers.Shift, 'X'), ScreenHotkey = default, SaveFolder = @"D:\Screenshots\2026 = ảnh 画像",
             Format = ImageFormat.Jpg, JpegQuality = 75, AskWhereToSave = false, CaptureCursor = true, IncludeTaskbar = false, NotifyAfterSave = false, Language = Language.Japanese,
+            RecordHotkey = new Hotkey(Modifiers.Alt, 'R'), RecordFps = 60, RecordSystemAudio = false, RecordMicrophone = true,
         };
         s.Style.Color = 0xFF0A84FF;
         s.Style.Width = 8;
-        Assert.Equal(s.ToLines(), Settings.Parse(s.ToLines()).ToLines());
+        var back = Settings.Parse(s.ToLines());
+        Assert.Equal(s.ToLines(), back.ToLines());
+        Assert.Equal((new Hotkey(Modifiers.Alt, 'R'), 60, false, true), (back.RecordHotkey, back.RecordFps, back.RecordSystemAudio, back.RecordMicrophone));
+    }
+
+    [Fact]
+    public void Recording_defaults_keep_the_microphone_off()
+    {
+        var s = Settings.Parse(["RecordFps=45", "RecordMicrophone=maybe"]);
+        Assert.Equal(30, s.RecordFps);
+        Assert.True(s.RecordSystemAudio);
+        Assert.False(s.RecordMicrophone);
+        Assert.Equal(new Hotkey(Modifiers.Ctrl, Win32.VK_SNAPSHOT), s.RecordHotkey);
     }
 
     [Fact]

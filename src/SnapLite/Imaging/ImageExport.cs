@@ -63,9 +63,12 @@ internal static unsafe class ImageExport
     private static readonly HashSet<string> s_usedNames = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A file name in <paramref name="folder"/> that does not exist yet and was not returned before.</summary>
-    public static string NewFilePath(string folder, ImageFormat format, DateTime time)
+    public static string NewFilePath(string folder, ImageFormat format, DateTime time) => NewFilePath(folder, Extension(format), time);
+
+    /// <param name="ext">With the dot, such as ".mp4".</param>
+    public static string NewFilePath(string folder, string ext, DateTime time)
     {
-        string stem = Path.Combine(folder, $"SnapLite_{time:yyyy-MM-dd_HH-mm-ss}"), ext = Extension(format), path = stem + ext;
+        string stem = Path.Combine(folder, $"SnapLite_{time:yyyy-MM-dd_HH-mm-ss}"), path = stem + ext;
         for (int i = 2; File.Exists(path) || s_usedNames.Contains(path); i++) path = $"{stem}_{i}{ext}";
         s_usedNames.Add(path);
         return path;

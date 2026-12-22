@@ -37,6 +37,8 @@ internal static class Strings
     public static string CaptureRegion => T("Capture region or window", "Chụp vùng hoặc ứng dụng", "範囲やウィンドウをキャプチャ");
     public static string SaveScreen => T("Save full screen", "Lưu toàn màn hình", "全画面を保存");
     public static string SaveScreenNoTaskbar => T("Save full screen without taskbar", "Lưu toàn màn hình, không TaskBar", "タスク バーを除いて全画面を保存");
+    public static string RecordScreen => T("Record the screen", "Quay video màn hình", "画面を録画");
+    public static string StopRecording => T("Stop recording", "Dừng quay", "録画を停止");
     public static string OpenFolder => T("Open image folder", "Mở thư mục ảnh", "保存フォルダーを開く");
     public static string SettingsMenu => T("Settings…", "Cài đặt…", "設定…");
     public static string About => T("About", "Giới thiệu", "バージョン情報");
@@ -47,6 +49,11 @@ internal static class Strings
         "Click the lit area (wheel: resize, A: whole window) or drag your own",
         "Bấm để chọn vùng đang sáng (lăn chuột: đổi cỡ, A: cả ứng dụng), hoặc kéo để tự chọn",
         "明るい範囲をクリック (ホイール: 大きさ、A: ウィンドウ全体)、またはドラッグで選択");
+    public static string RecordHint => T(
+        "Click the lit area to record it (wheel: resize, A: whole window) or drag your own",
+        "Bấm vùng đang sáng để quay (lăn chuột: đổi cỡ, A: cả ứng dụng), hoặc kéo để tự chọn",
+        "明るい範囲をクリックして録画 (ホイール: 大きさ、A: ウィンドウ全体)、またはドラッグで選択");
+    public static string RecordButton => T("Record (Enter)", "Quay (Enter)", "録画 (Enter)");
     public static string FullScreen => T("Full screen (F)", "Toàn màn hình (F)", "全画面 (F)");
     public static string NoTaskbar => T("Without taskbar (W)", "Không TaskBar (W)", "タスク バーなし (W)");
     public static string LineWidth(int width) => T($"width {width}", $"nét {width}", $"太さ {width}");
@@ -82,9 +89,13 @@ internal static class Strings
     public static string CaptureCursor => T("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める");
     public static string IncludeTaskbar => T("Include the taskbar when saving the full screen", "Lưu toàn màn hình gồm cả TaskBar", "全画面の保存にタスク バーを含める");
     public static string StartWithWindows => T("Start with Windows", "Khởi động cùng Windows", "Windows の起動時に開始する");
+    public static string Recording => T("Screen recording", "Quay video", "画面の録画");
+    public static string FrameRate => T("Frames per second", "Số hình mỗi giây", "フレーム レート");
+    public static string RecordSystemAudio => T("Record the sound of the computer", "Ghi âm thanh của máy tính", "パソコンの音を録音する");
+    public static string RecordMicrophone => T("Record the microphone", "Ghi âm từ micro", "マイクの音を録音する");
     public static string Cancel => T("Cancel", "Hủy", "キャンセル");
 
-    public static string ShortcutsMustDiffer => T("The two shortcuts must be different.", "Hai phím tắt phải khác nhau.", "2 つのショートカット キーは別のものにしてください。");
+    public static string ShortcutsMustDiffer => T("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。");
     public static string FolderMustBeFullPath => T(
         "The folder must be a full path, for example D:\\Images.",
         "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ D:\\Images.",
@@ -105,7 +116,38 @@ internal static class Strings
         $"Press {shortcut} or click this icon to capture.",
         $"Bấm {shortcut} hoặc bấm vào biểu tượng này để chụp.",
         $"{shortcut} を押すか、このアイコンをクリックするとキャプチャできます。");
+    public static string TrayTipRecording => T("recording, click to stop", "đang quay, bấm để dừng", "録画中、クリックで停止");
     public static string SavedTitle => T("Image saved", "Đã lưu ảnh", "画像を保存しました");
+    public static string VideoSavedTitle => T("Video saved", "Đã lưu video", "動画を保存しました");
+    public static string DisplayChangedTitle => T("Recording stopped: the screen changed", "Đã dừng quay vì màn hình thay đổi", "画面が変わったため録画を停止しました");
+    public static string DiskFullTitle => T("Recording stopped: the disk is almost full", "Đã dừng quay vì ổ đĩa sắp đầy", "ディスクの空きが少ないため録画を停止しました");
+    public static string RecordingFailedTitle => T("The recording failed", "Không quay được video", "録画できませんでした");
+    public static string RecordingFailedText => T(
+        "Details are in error.log in the settings folder.",
+        "Chi tiết nằm trong error.log ở thư mục cài đặt.",
+        "詳細は設定フォルダーの error.log にあります。");
+    public static string RecorderLost(string path) => T(
+        $"The recorder closed unexpectedly. What was recorded so far is in:\n{path}",
+        $"Trình quay bị tắt đột ngột. Phần đã quay được lưu ở:\n{path}",
+        $"録画が予期せず終了しました。録画できた部分は次の場所にあります:\n{path}");
+    public static string RecorderFailed(int code) => T($"The recorder could not be started (code {code}).", $"Không mở được trình quay (mã {code}).", $"録画を開始できませんでした (コード {code})。");
+
+    // ---- recording bar and sound problems
+    public static string Stop => T("Stop", "Dừng", "停止");
+    public static string SavingVideo => T("Saving…", "Đang lưu…", "保存中…");
+    public static string NoSpeakers => T("no computer sound", "không có âm thanh máy", "パソコンの音なし");
+    public static string NoMicrophone => T("no microphone", "không có micro", "マイクなし");
+    public static string MicrophoneBlocked => T("microphone blocked", "micro bị chặn", "マイクがブロックされています");
+    public static string NoSpeakersText => T(
+        "No speakers or headphones were found, so the sound of the computer was not recorded.",
+        "Không tìm thấy loa hay tai nghe nên không ghi được âm thanh của máy tính.",
+        "スピーカーやヘッドホンが見つからないため、パソコンの音は録音されていません。");
+    public static string NoMicrophoneText => T("No microphone was found, so it was not recorded.", "Không tìm thấy micro nên không ghi âm từ micro.", "マイクが見つからないため、マイクの音は録音されていません。");
+    public static string MicrophoneBlockedText => T(
+        "Windows does not let apps use the microphone. Allow it under Settings > Privacy & security > Microphone.",
+        "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
+        "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。");
+    public static string AudioFailedText => T("The sound could not be recorded.", "Không ghi được âm thanh.", "音を録音できませんでした。");
     public static string SavedText(string path) => T($"{path}\nClick to open the folder.", $"{path}\nBấm để mở thư mục.", $"{path}\nクリックするとフォルダーを開きます。");
     public static string ShortcutTakenTitle(string shortcuts) => T($"{shortcuts} is used by another app", $"Phím {shortcuts} đang bị ứng dụng khác dùng", $"{shortcuts} は他のアプリが使用中です");
     public static string ShortcutTakenText => T(

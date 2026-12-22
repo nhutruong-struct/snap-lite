@@ -7,6 +7,18 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
+        // The recorder runs as a second process of the same exe, started by the tray app.
+        string[] args = Environment.GetCommandLineArgs();
+        if (args.Length > 1 && args[1] == Recording.Recorder.Argument)
+        {
+            try { return Recording.Recorder.Run(args); }
+            catch (Exception ex)
+            {
+                ErrorLog.Write(ex);
+                return 1;
+            }
+        }
+
         using var single = new Mutex(false, @"Local\SnapLite.SingleInstance", out bool isFirst);
         if (!isFirst)
         {
