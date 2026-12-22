@@ -67,7 +67,12 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         }
         _hwnd = Win32.CreateWindowExW(Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW, ClassName, "SnapLite", Win32.WS_POPUP,
             screen.L, screen.T, screen.Width, screen.Height, 0, 0, Win32.GetModuleHandleW(0), 0);
-        if (_hwnd == 0) throw new InvalidOperationException(Strings.WindowFailed(Marshal.GetLastPInvokeError()));
+        if (_hwnd == 0)
+        {
+            int error = Marshal.GetLastPInvokeError();
+            _controller.Dispose(); // it holds the capture, as large as the screen
+            throw new InvalidOperationException(Strings.WindowFailed(error));
+        }
     }
 
     private void Show()
