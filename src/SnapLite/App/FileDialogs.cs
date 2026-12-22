@@ -43,25 +43,22 @@ internal static unsafe class FileDialogs
         var iid = new Guid("D57C7288-D4AD-4768-BE02-9D969532D960");
         if (Win32.CoCreateInstance(clsid, 0, 1, iid, out nint dialog) != 0) return null;
         string? path = null;
-        nint* vt = *(nint**)dialog;
-        ((delegate* unmanaged<nint, uint, int>)vt[9])(dialog, 0x20 | 0x40); // SetOptions: pick folders, file system only
-        if (((delegate* unmanaged<nint, nint, int>)vt[3])(dialog, owner) == 0) // Show
+        ((delegate* unmanaged<nint, uint, int>)Com.Slot(dialog, 9))(dialog, 0x20 | 0x40); // SetOptions: pick folders, file system only
+        if (Com.Call(dialog, 3, owner) == 0) // Show
         {
             nint item;
-            if (((delegate* unmanaged<nint, nint*, int>)vt[20])(dialog, &item) == 0) // GetResult
+            if (((delegate* unmanaged<nint, nint*, int>)Com.Slot(dialog, 20))(dialog, &item) == 0) // GetResult
             {
                 nint name;
-                if (((delegate* unmanaged<nint, uint, nint*, int>)(*(nint**)item)[5])(item, 0x80058000, &name) == 0) // GetDisplayName
+                if (((delegate* unmanaged<nint, uint, nint*, int>)Com.Slot(item, 5))(item, 0x80058000, &name) == 0) // GetDisplayName
                 {
                     path = Marshal.PtrToStringUni(name);
                     Win32.CoTaskMemFree(name);
                 }
-                Release(item);
+                Com.Release(item);
             }
         }
-        Release(dialog);
+        Com.Release(dialog);
         return path;
     }
-
-    private static void Release(nint obj) => ((delegate* unmanaged<nint, uint>)(*(nint**)obj)[2])(obj);
 }
