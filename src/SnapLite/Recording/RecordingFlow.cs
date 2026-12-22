@@ -128,8 +128,16 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         return true;
     }
 
-    /// <summary>The recorder said how it ended; it exits right after.</summary>
-    public void Finished() => Reset();
+    /// <summary>
+    /// The recorder said how it ended; it exits right after. True when it ended on its own while the user was still
+    /// choosing, which only a failure does: the user has to be told, and the overlay closed.
+    /// </summary>
+    public bool Finished()
+    {
+        bool failed = Stage == RecordingStage.Choosing;
+        Reset();
+        return failed;
+    }
 
     private void Reset()
     {
@@ -137,10 +145,13 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         (_launched, _ready, _stopSent, _pending) = (false, false, false, null);
     }
 
-    /// <summary>The recorder process is gone. True when that was not expected, so what was recorded may be cut short.</summary>
+    /// <summary>
+    /// The recorder process is gone. True when that was not expected: what was recorded may be cut short, or, while
+    /// the user is still choosing, it failed to start and the overlay has to close.
+    /// </summary>
     public bool Exited()
     {
-        bool unexpected = Stage is RecordingStage.Starting or RecordingStage.Recording
+        bool unexpected = Stage is RecordingStage.Choosing or RecordingStage.Starting or RecordingStage.Recording
             || (Stage == RecordingStage.Stopping && Path != null);
         Reset();
         return unexpected;
@@ -163,6 +174,7 @@ internal readonly record struct RecordingReport(string Title, string Text, bool 
             // Something broke after frames were written: they are in the file, which stays playable up to there.
             RecordingEnd.CutShort when exists => new(App.Strings.RecordingFailedTitle, App.Strings.RecordingCutShort(path), true, path),
             RecordingEnd.Failed or RecordingEnd.CutShort => new(App.Strings.RecordingFailedTitle, App.Strings.RecordingFailedText, true, null),
+            RecordingEnd.NoMediaFoundation => new(App.Strings.NoMediaFoundationTitle, App.Strings.NoMediaFoundationText, true, null),
             _ => null,
         };
     }

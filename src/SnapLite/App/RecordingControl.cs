@@ -61,19 +61,23 @@ internal static unsafe class RecordingControl
                 return true;
             case Recorder.FinishedMessage:
                 string? path = s_flow.Path;
-                s_flow.Finished();
+                bool failed = s_flow.Finished();
                 s_link.Forget();
                 Changed?.Invoke();
-                Finished((RecordingEnd)wp, (RecordingIssues)lp, path);
+                if (failed) FailedWhileChoosing(RecordingReport.For((RecordingEnd)wp, RecordingIssues.None, "", exists: false));
+                else Finished((RecordingEnd)wp, (RecordingIssues)lp, path);
                 ChooseIfQueued();
                 return true;
             case Win32.WM_TIMER when (nuint)wp == WatchTimer:
                 if (!s_link.HasExited) return true;
                 string? lost = s_flow.Path;
+                bool choosing = s_flow.Stage == RecordingStage.Choosing;
+                uint code = s_link.ExitCode;
                 bool unexpected = s_flow.Exited();
                 s_link.Forget();
                 Changed?.Invoke();
-                if (unexpected) Report?.Invoke(Strings.RecordingFailedTitle, lost != null && File.Exists(lost) ? Strings.RecorderLost(lost) : Strings.RecordingFailedText, true, lost);
+                if (choosing) FailedWhileChoosing(new(Strings.RecordingFailedTitle, Strings.RecorderFailed((int)code), true, null));
+                else if (unexpected) Report?.Invoke(Strings.RecordingFailedTitle, lost != null && File.Exists(lost) ? Strings.RecorderLost(lost) : Strings.RecordingFailedText, true, lost);
                 ChooseIfQueued();
                 return true;
         }
@@ -86,6 +90,17 @@ internal static unsafe class RecordingControl
         // A file without a frame is of no use.
         if (end is RecordingEnd.NothingRecorded or RecordingEnd.Failed) TryDelete(path);
         if (RecordingReport.For(end, issues, path, File.Exists(path)) is { } r) Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
+    }
+
+    /// <summary>
+    /// The recorder failed while the user was still choosing: close the overlay, whose choice could not be recorded,
+    /// and say why. The shortcut works again at once.
+    /// </summary>
+    private static void FailedWhileChoosing(RecordingReport? report)
+    {
+        OverlayWindow.CloseCurrent();
+        var r = report ?? new(Strings.RecordingFailedTitle, Strings.RecordingFailedText, true, null);
+        Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
     }
 
     /// <summary>The user pressed the record shortcut while the last recorder was closing: choose now that it is gone.</summary>
@@ -118,6 +133,7 @@ internal static unsafe class RecordingControl
         public int LastError;
 
         public bool HasExited => _process == 0 || Win32.WaitForSingleObject(_process, 0) == 0;
+        public uint ExitCode => _process != 0 && Win32.GetExitCodeProcess(_process, out uint code) != 0 ? code : 0;
 
         /// <summary>Whether a message comes from the process started last, not one that is still on its way out.</summary>
         public bool IsCurrent(nint bar)

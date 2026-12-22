@@ -228,6 +228,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
     [LibraryImport("user32")] public static partial int SetWindowDisplayAffinity(nint hwnd, uint affinity);
     [LibraryImport("kernel32")] public static partial uint SetThreadExecutionState(uint flags);
+    [LibraryImport("kernel32")] public static partial int GetExitCodeProcess(nint process, out uint code);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial int ShutdownBlockReasonCreate(nint hwnd, string reason);
     [LibraryImport("user32")] public static partial int ShutdownBlockReasonDestroy(nint hwnd);
     [LibraryImport("user32")] public static partial nint CreateIconIndirect(in IconInfo info);

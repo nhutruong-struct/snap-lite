@@ -13,6 +13,7 @@ internal sealed unsafe class RecordingSession
 {
     /// <summary>Below this much free space the recording stops, so that the end of the file can still be written.</summary>
     public static long MinFreeBytes { get; set; } = 200L << 20;
+    private const int NotImplemented = unchecked((int)0x80004001); // E_NOTIMPL
 
     private readonly int _fps;
     private readonly bool _systemSound, _microphone;
@@ -74,7 +75,14 @@ internal sealed unsafe class RecordingSession
         try
         {
             Trace.Start("recording");
-            Com.Check(Mf.MFStartup(Mf.Version, Mf.StartupNoSocket), "MFStartup");
+            int started = Mf.MFStartup(Mf.Version, Mf.StartupNoSocket);
+            // "Media Foundation is not implemented on the system" (MFStartup documentation): an N edition of Windows.
+            if (started == NotImplemented)
+            {
+                End = RecordingEnd.NoMediaFoundation;
+                return;
+            }
+            Com.Check(started, "MFStartup");
             mf = true;
             // Prepared before the area is known: the overlay, and so most likely the area, is where the mouse is.
             Win32.GetCursorPos(out var mouse);
@@ -90,7 +98,8 @@ internal sealed unsafe class RecordingSession
         {
             ErrorLog.Write(ex);
             Error = ex.Message;
-            End = IsDiskFull(ex) ? RecordingEnd.DiskFull : StartedAt != 0 ? RecordingEnd.CutShort : RecordingEnd.Failed;
+            End = ex is DllNotFoundException or EntryPointNotFoundException ? RecordingEnd.NoMediaFoundation // its DLLs are missing
+                : IsDiskFull(ex) ? RecordingEnd.DiskFull : StartedAt != 0 ? RecordingEnd.CutShort : RecordingEnd.Failed;
         }
         finally
         {

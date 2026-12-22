@@ -72,13 +72,15 @@ internal sealed class FrameClock(int fps)
     public void Miss() => Skipped++;
 }
 
-/// <summary>How a recording ended, sent from the recorder process to the tray app.</summary>
-/// <summary>How a recording ended. <see cref="CutShort"/>: an error stopped it after frames were written, which are in the file.</summary>
-internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRecorded, CutShort }
+/// <summary>
+/// How a recording ended, sent from the recorder process to the tray app. <see cref="CutShort"/>: an error stopped
+/// it after frames were written, which are in the file. <see cref="NoMediaFoundation"/>: Windows has no Media
+/// Foundation (N editions without the Media Feature Pack), so nothing can be recorded.
+/// </summary>
+internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRecorded, CutShort, NoMediaFoundation }
 
-/// <summary>Sound that the user asked for but that could not be recorded.</summary>
+/// <summary>What the user is told about a recording that goes ahead anyway: sound that could not be recorded, a smaller video.</summary>
 [Flags]
-/// <summary>What the user is told about a recording that goes ahead anyway.</summary>
 internal enum RecordingIssues { None = 0, NoSpeakers = 1, NoMicrophone = 2, MicrophoneBlocked = 4, AudioFailed = 8, HalfSize = 16 }
 
 internal static class IssueText

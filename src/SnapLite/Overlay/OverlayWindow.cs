@@ -32,6 +32,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private bool _dialogOpen, _firstPaintLogged, _releasing;
 
     public static bool IsOpen => s_current != null;
+    /// <summary>Closes the overlay as if the user had cancelled.</summary>
+    public static void CloseCurrent() => s_current?.Close();
 
     /// <param name="settings">User settings; drawing colour and width are written back to it.</param>
     /// <param name="save">Encodes and writes the picture in the background.</param>

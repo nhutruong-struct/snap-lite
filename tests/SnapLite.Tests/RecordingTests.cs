@@ -401,6 +401,49 @@ public class RecordingFlowTests
     }
 
     [Fact]
+    public void A_recorder_that_fails_while_the_user_chooses_is_reported_and_the_shortcut_works_again()
+    {
+        var rec = new FakeRecorder();
+        var flow = new RecordingFlow(rec);
+        flow.Choose();
+        flow.Launch();
+        Assert.True(flow.Finished()); // for example no Media Foundation: it ends before it is even ready
+        Assert.Equal(RecordingStage.Idle, flow.Stage);
+        flow.Chosen(Area, "i.mp4"); // the overlay closes afterwards
+        Assert.Equal(RecordingStage.Idle, flow.Stage);
+        Assert.True(flow.Choose());
+        Assert.True(flow.Launch());
+        Assert.Equal(["launch", "launch"], rec.Calls);
+    }
+
+    [Fact]
+    public void A_recorder_that_disappears_while_the_user_chooses_is_reported_and_the_shortcut_works_again()
+    {
+        var flow = new RecordingFlow(new FakeRecorder());
+        flow.Choose();
+        flow.Launch();
+        flow.Ready();
+        Assert.True(flow.Exited()); // exited with code 3 or 4, or was killed
+        Assert.Equal(RecordingStage.Idle, flow.Stage);
+        Assert.True(flow.Choose());
+    }
+
+    [Fact]
+    public void Cancelling_stays_silent_when_the_recorder_then_ends()
+    {
+        var flow = new RecordingFlow(new FakeRecorder());
+        flow.Choose();
+        flow.Launch();
+        flow.Ready();
+        flow.Chosen(null, "");
+        Assert.False(flow.Finished());
+        flow.Choose();
+        flow.Launch();
+        flow.Chosen(null, "");
+        Assert.False(flow.Exited());
+    }
+
+    [Fact]
     public void Recording_again_right_after_cancelling_uses_the_recorder_still_getting_ready()
     {
         var rec = new FakeRecorder();
@@ -509,6 +552,15 @@ public class RecordingReportTests
         Assert.Equal(@"C:\v\a.mp4", r.File);
         Assert.Contains(@"C:\v\a.mp4", r.Text);
         Assert.True(r.Warning);
+    }
+
+    [Fact]
+    public void Without_Media_Foundation_the_user_is_told_to_add_the_Media_Feature_Pack()
+    {
+        var r = RecordingReport.For(RecordingEnd.NoMediaFoundation, RecordingIssues.None, "", exists: false)!.Value;
+        Assert.Contains("Media Feature Pack", r.Title);
+        Assert.Contains("Media Feature Pack", r.Text);
+        Assert.Null(r.File);
     }
 
     [Fact]

@@ -134,6 +134,11 @@ internal static class Strings
         $"An error stopped the recording; details are in error.log. What was recorded so far is in:\n{path}",
         $"Có lỗi nên đã dừng quay, chi tiết trong error.log. Phần đã quay được lưu ở:\n{path}",
         $"エラーのため録画を停止しました。詳細は error.log にあります。録画できた部分は次の場所にあります:\n{path}");
+    public static string NoMediaFoundationTitle => T("Recording needs the Media Feature Pack", "Cần Media Feature Pack để quay video", "録画には Media Feature Pack が必要です");
+    public static string NoMediaFoundationText => T(
+        "This edition of Windows comes without Media Foundation. Add Media Feature Pack under Settings > Apps > Optional features, then restart the computer.",
+        "Phiên bản Windows này không có Media Foundation. Hãy thêm Media Feature Pack trong Cài đặt > Ứng dụng > Tính năng tùy chọn, rồi khởi động lại máy.",
+        "この Windows には Media Foundation が含まれていません。[設定] > [アプリ] > [オプション機能] で Media Feature Pack を追加し、PC を再起動してください。");
     public static string RecorderFailed(int code) => T($"The recorder could not be started (code {code}).", $"Không mở được trình quay (mã {code}).", $"録画を開始できませんでした (コード {code})。");
 
     // ---- recording bar and sound problems

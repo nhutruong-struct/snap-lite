@@ -101,11 +101,13 @@ public sealed class StringsTests : IDisposable
         Assert.True(small.Contains(new Overlay.StartBar(small, 1, record: true).Panel.Inflate(8)), "start bar when recording");
 
         foreach (string name in new[] { nameof(Strings.ReadyTitle), nameof(Strings.SavedTitle), nameof(Strings.ErrorTitle), nameof(Strings.SaveFailedTitle),
-                     nameof(Strings.VideoSavedTitle), nameof(Strings.DisplayChangedTitle), nameof(Strings.DiskFullTitle), nameof(Strings.RecordingFailedTitle) })
+                     nameof(Strings.VideoSavedTitle), nameof(Strings.DisplayChangedTitle), nameof(Strings.DiskFullTitle), nameof(Strings.RecordingFailedTitle),
+                     nameof(Strings.NoMediaFoundationTitle) })
             Assert.True(texts[name].Length < 64, name);
         Assert.True(Strings.ShortcutTakenTitle("Ctrl+Shift+Alt+PrtSc").Length < 64);
         Assert.True(("SnapLite – " + texts[nameof(Strings.TrayTipRecording)]).Length < 128);
         foreach (string name in new[] { nameof(Strings.NoSpeakersText), nameof(Strings.NoMicrophoneText), nameof(Strings.MicrophoneBlockedText) })
             Assert.True(texts[name].Length < 128, name); // leaves room in a notification for the path
+        Assert.True(texts[nameof(Strings.NoMediaFoundationText)].Length < 256); // a notification holds 255 characters
     }
 }
