@@ -5,7 +5,7 @@ namespace SnapLite;
 
 /// <summary>
 /// Timing log, off unless the SNAPLITE_TRACE environment variable names a file. Steps are marked from the recorder's
-/// recording and sound threads at the same time; the rest happens on one thread, the sound one being over by then.
+/// recording, sound and warm-up threads at once; the rest happens on one thread, the others being over by then.
 /// </summary>
 internal static class Trace
 {
