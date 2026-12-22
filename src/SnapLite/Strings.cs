@@ -100,25 +100,25 @@ internal static class Strings
     public static string Browse => T("Browse…", "Chọn…", "参照…");
     public static string Format => T("Format", "Định dạng", "形式");
     public static string JpegQuality => T("JPG quality", "Chất lượng JPG", "JPG の画質");
+    public static string WhenSaving => T("Saving", "Khi lưu", "保存時");
     public static string AskWhereToSave => T("Ask where to save each image", "Hỏi nơi lưu khi bấm Lưu", "保存するときに場所を確認する");
     public static string NotifyAfterSave => T("Notify me after saving", "Thông báo sau khi lưu ảnh", "保存後に通知する");
+    public static string WhenCapturing => T("Capturing", "Khi chụp", "撮影時");
     public static string General => T("General", "Khác", "全般");
     public static string LanguageLabel => T("Language", "Ngôn ngữ", "言語");
     public static string CaptureCursor => T("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める");
     public static string IncludeTaskbar => T("Include the taskbar when saving the full screen", "Lưu toàn màn hình gồm cả TaskBar", "全画面の保存にタスク バーを含める");
-    public static string StartWithWindows => T("Start with Windows", "Khởi động cùng Windows", "Windows の起動時に開始する");
+    public static string StartWithWindows => T("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する");
+    public static string StartUp => T("Start-up", "Khởi động", "起動");
     public static string Recording => T("Screen recording", "Quay video", "画面の録画");
-    public static string FrameRate => T("Frame rate", "Khung hình/giây", "フレーム レート");
+    public static string FrameRate => T("Frame rate", "Khung hình", "フレーム レート");
     public static string Countdown => T("Countdown", "Đếm ngược", "カウントダウン");
     public static string Off => T("Off", "Không", "なし");
     public static string Seconds(int seconds) => T($"{seconds} s", $"{seconds} giây", $"{seconds} 秒");
     public static string Sound => T("Sound", "Ghi âm", "録音");
     public static string Mouse => T("Mouse", "Chuột", "マウス");
-    public static string ShowVideoInFolder => T("Show the video in its folder when recording ends", "Quay xong thì mở thư mục chứa video", "録画が終わったら保存先のフォルダーを開く");
-    public static string RecordingHint => T(
-        "These four can also be changed right before you record.",
-        "Bốn mục trên có thể đổi lại ngay trước mỗi lần quay.",
-        "上の 4 項目は、録画の直前にも変更できます。");
+    public static string WhenRecorded => T("At the end", "Quay xong", "録画後");
+    public static string ShowVideoInFolder => T("Show the video in its folder", "Mở thư mục chứa video", "保存先のフォルダーを開く");
     public static string Cancel => T("Cancel", "Hủy", "キャンセル");
 
     public static string ShortcutsMustDiffer => T("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。");

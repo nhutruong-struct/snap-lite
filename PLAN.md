@@ -71,7 +71,7 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 
 | Item | Target | Measured |
 |---|---|---|
-| Exe size | ≤ 2,200,000 bytes | 2,143,744 bytes (1.2.0: 1,858,560) |
+| Exe size | ≤ 2,200,000 bytes | 2,145,792 bytes (1.2.0: 1,858,560) |
 | Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.32–3.38 MB (1.2.0: 3.36 MB) |
 | Key press to visible overlay | ≤ 5 ms slower than 1.2.0 | Not measurable to 5 ms here: end to end, both versions took 144–839 ms in interleaved runs, varying with the load on the shared machine. The code on that path did not change; the first paint of the overlay at 5120×2626, measured alone, took 6.1–11.4 ms (minimum) against 7.5–10.3 ms for 1.2.0. |
 | Frames dropped, 1080p at 30 fps | ≤ 1% | 0 in five 30 s recordings with sound (905, 905, 904, 904, 901 frames), 0 of 452 (15 s); at 60 fps 0 of 606 |
