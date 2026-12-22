@@ -41,7 +41,7 @@ internal sealed unsafe class RecordingSession
 
     private Action Started { get; }
     public RecordingEnd End { get; private set; } = RecordingEnd.NothingRecorded;
-    public AudioIssues Issues { get; private set; }
+    public RecordingIssues Issues { get; private set; }
     public string Path => _path;
     /// <summary>When the first frame was taken, as a <see cref="Stopwatch"/> timestamp; 0 before.</summary>
     public long StartedAt => Volatile.Read(ref _started);
@@ -112,11 +112,11 @@ internal sealed unsafe class RecordingSession
 
     private void Record()
     {
-        nint monitor = Win32.MonitorFromRect(_area, 2);
-        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        Win32.GetMonitorInfoW(monitor, ref info);
-        var plan = VideoPlan.For(_area, info.Monitor);
-        Trace.Mark($"area {plan.Source} on monitor {info.Monitor}, video {plan.Width}x{plan.Height} at {_fps} fps");
+        // Any selection of the overlay can be recorded, including one across monitors: each is captured on its own.
+        var plan = VideoPlan.For(_area, Imaging.ScreenCapture.VirtualScreen());
+        var monitors = Imaging.ScreenCapture.Monitors().FindAll(m => !m.Bounds.Intersect(plan.Source).IsEmpty);
+        if (plan.Halvings > 0) Issues |= RecordingIssues.HalfSize;
+        Trace.Mark($"area {plan.Source} on {monitors.Count} monitor(s), video {plan.Width}x{plan.Height} at {_fps} fps");
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
         if (FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; return; }
 
@@ -124,7 +124,7 @@ internal sealed unsafe class RecordingSession
         try
         {
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
-            using var source = new ScreenSource(_device, _context, monitor, info.Monitor, plan);
+            using var source = new ScreenSource(_device, _context, monitors, plan);
             Trace.Mark("capture started");
             // The overlay has just closed: give the compositor a moment so that it is not in the first frame, taking
             // pictures meanwhile so that the pool keeps the newest. The first one may take longer; time starts with it.
@@ -143,6 +143,7 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
+            Trace.Mark("capture closed");
             if (_sound != null)
             {
                 _sound.Finish(_videoEnd);

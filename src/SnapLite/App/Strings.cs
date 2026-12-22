@@ -148,6 +148,11 @@ internal static class Strings
         "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
         "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。");
     public static string AudioFailedText => T("The sound could not be recorded.", "Không ghi được âm thanh.", "音を録音できませんでした。");
+    public static string HalfSize => T("half size", "nửa kích thước", "半分のサイズ");
+    public static string HalfSizeText => T(
+        "The area is larger than video encoders accept, so the video is half its size.",
+        "Vùng lớn hơn mức bộ mã hoá video nhận được nên video có kích thước bằng một nửa.",
+        "範囲が動画エンコーダーの上限を超えるため、動画は半分のサイズです。");
     public static string SavedText(string path) => T($"{path}\nClick to open the folder.", $"{path}\nBấm để mở thư mục.", $"{path}\nクリックするとフォルダーを開きます。");
     public static string ShortcutTakenTitle(string shortcuts) => T($"{shortcuts} is used by another app", $"Phím {shortcuts} đang bị ứng dụng khác dùng", $"{shortcuts} は他のアプリが使用中です");
     public static string ShortcutTakenText => T(

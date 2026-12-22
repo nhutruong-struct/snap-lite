@@ -77,22 +77,24 @@ internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRec
 
 /// <summary>Sound that the user asked for but that could not be recorded.</summary>
 [Flags]
-internal enum AudioIssues { None = 0, NoSpeakers = 1, NoMicrophone = 2, MicrophoneBlocked = 4, AudioFailed = 8 }
+/// <summary>What the user is told about a recording that goes ahead anyway.</summary>
+internal enum RecordingIssues { None = 0, NoSpeakers = 1, NoMicrophone = 2, MicrophoneBlocked = 4, AudioFailed = 8, HalfSize = 16 }
 
-internal static class AudioText
+internal static class IssueText
 {
-    private static IEnumerable<(AudioIssues Issue, string Short, string Long)> All =>
+    private static IEnumerable<(RecordingIssues Issue, string Short, string Long)> All =>
     [
-        (AudioIssues.NoSpeakers, App.Strings.NoSpeakers, App.Strings.NoSpeakersText),
-        (AudioIssues.NoMicrophone, App.Strings.NoMicrophone, App.Strings.NoMicrophoneText),
-        (AudioIssues.MicrophoneBlocked, App.Strings.MicrophoneBlocked, App.Strings.MicrophoneBlockedText),
-        (AudioIssues.AudioFailed, App.Strings.NoSpeakers, App.Strings.AudioFailedText),
+        (RecordingIssues.NoSpeakers, App.Strings.NoSpeakers, App.Strings.NoSpeakersText),
+        (RecordingIssues.NoMicrophone, App.Strings.NoMicrophone, App.Strings.NoMicrophoneText),
+        (RecordingIssues.MicrophoneBlocked, App.Strings.MicrophoneBlocked, App.Strings.MicrophoneBlockedText),
+        (RecordingIssues.AudioFailed, App.Strings.NoSpeakers, App.Strings.AudioFailedText),
+        (RecordingIssues.HalfSize, App.Strings.HalfSize, App.Strings.HalfSizeText),
     ];
 
     /// <summary>For the recording bar, or null when all is well.</summary>
-    public static string? Short(AudioIssues issues) =>
-        issues == AudioIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short).Distinct());
+    public static string? Short(RecordingIssues issues) =>
+        issues == RecordingIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short).Distinct());
 
     /// <summary>For the notification at the end, one line per problem.</summary>
-    public static string Long(AudioIssues issues) => string.Join("\n", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Long));
+    public static string Long(RecordingIssues issues) => string.Join("\n", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Long));
 }

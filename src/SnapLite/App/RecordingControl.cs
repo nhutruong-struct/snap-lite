@@ -60,7 +60,7 @@ internal static unsafe class RecordingControl
                 s_flow.Finished();
                 s_link.Forget();
                 Changed?.Invoke();
-                Finished((RecordingEnd)wp, (AudioIssues)lp, path);
+                Finished((RecordingEnd)wp, (RecordingIssues)lp, path);
                 return true;
             case Win32.WM_TIMER when (nuint)wp == WatchTimer:
                 if (!s_link.HasExited) return true;
@@ -74,13 +74,13 @@ internal static unsafe class RecordingControl
         return false;
     }
 
-    private static void Finished(RecordingEnd end, AudioIssues issues, string? path)
+    private static void Finished(RecordingEnd end, RecordingIssues issues, string? path)
     {
         if (path == null) return; // cancelled before anything was chosen
-        string audio = issues == AudioIssues.None ? "" : "\n" + AudioText.Long(issues);
+        string audio = issues == RecordingIssues.None ? "" : "\n" + IssueText.Long(issues);
         switch (end)
         {
-            case RecordingEnd.Saved: Report?.Invoke(Strings.VideoSavedTitle, Strings.SavedText(path) + audio, issues != AudioIssues.None, path); break;
+            case RecordingEnd.Saved: Report?.Invoke(Strings.VideoSavedTitle, Strings.SavedText(path) + audio, issues != RecordingIssues.None, path); break;
             case RecordingEnd.DisplayChanged: Report?.Invoke(Strings.DisplayChangedTitle, Strings.SavedText(path), true, path); break;
             case RecordingEnd.DiskFull: Report?.Invoke(Strings.DiskFullTitle, File.Exists(path) ? Strings.SavedText(path) : path, true, path); break;
             case RecordingEnd.Failed: Report?.Invoke(Strings.RecordingFailedTitle, Strings.RecordingFailedText, true, null); break;

@@ -32,11 +32,13 @@ A window is captured as it appears on the screen, so anything on top of it is in
 
 ## Recording the screen
 
-Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu. Choose what to record as for a picture: drag a region, click a lit part of an app, press `A` for the app window, `F` or `W` for the screen with or without the taskbar. Then press `Enter` or click the red record button.
+Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu. Choose what to record exactly as for a picture (see the table above): drag a region, click a lit part of an app (the wheel makes it larger or smaller), press `A` for the app window, `F` or `W` for the screen with or without the taskbar, `Ctrl+A` for the monitor or all monitors. You can resize the selection, right-click to choose again or press `Esc` to cancel. Then press `Enter` or click the red record button.
 
 While recording, a small bar next to the area shows the time and a **Stop** button; it is not in the video. The tray icon turns into a red dot. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again.
 
 The video is saved as `SnapLite_<date>_<time>.mp4` in the save folder, in H.264 with AAC sound, and includes the mouse pointer. The sound of the computer is recorded unless you turn it off in the settings; the microphone only if you turn it on. If there are no speakers, or Windows does not let apps use the microphone, the video is recorded without that sound and the notification at the end says so.
+
+The video is ready as soon as you stop: it is encoded while you record, so there is no waiting for it to render.
 
 A video that is cut short, by a crash or by the power going off, still plays up to the last second or so before it stopped.
 
@@ -80,7 +82,7 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 - Windows 11 reserves plain `PrtSc` for Snipping Tool. SnapLite catches that one key with a keyboard hook and passes every other key on untouched. If you choose a different shortcut, the hook is not installed.
 - The parts of an app come from Windows UI Automation, the interface that screen readers use. Browsers and apps built on them prepare this list only when asked, so their parts can take a second or two to light up the first time. Some apps, such as games, do not offer it; their whole window is selected instead.
 - Recording needs Windows 10 version 1903 or later. Nothing to do with video is loaded until you start a recording: it runs in a second `SnapLite.exe` process that ends when the video is saved, so the app stays as small as before when you are not recording.
-- An area larger than 4096×2304 is recorded at half its size, which is the largest size most hardware encoders accept. Over Remote Desktop the screen changes about 30 times a second, so 60 fps adds no smoothness there.
+- An area larger than 4096×2304, such as several monitors together, is recorded at half its size, which is the largest size most hardware encoders accept; the recording bar says so. Over Remote Desktop the screen changes about 30 times a second, so 60 fps adds no smoothness there.
 - Tested on Windows 11 with a single monitor. Windows 10 and several monitors with different scaling have not been tested yet.
 
 See [PLAN.md](PLAN.md) for the design decisions, measurements and known limitations.

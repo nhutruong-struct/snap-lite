@@ -13,8 +13,8 @@ namespace SnapLite.Recording;
 internal static unsafe class Recorder
 {
     public const string Argument = "--record", BarClass = "SnapLite.Recorder";
-    /// <summary>To the tray window. Ready: wParam is the bar. Started: wParam is the <see cref="AudioIssues"/>.
-    /// Finished: wParam is the <see cref="RecordingEnd"/>, lParam the <see cref="AudioIssues"/>.</summary>
+    /// <summary>To the tray window. Ready: wParam is the bar. Started: wParam is the <see cref="RecordingIssues"/>.
+    /// Finished: wParam is the <see cref="RecordingEnd"/>, lParam the <see cref="RecordingIssues"/>.</summary>
     public const uint ReadyMessage = Win32.WM_APP + 10, StartedMessage = Win32.WM_APP + 11, FinishedMessage = Win32.WM_APP + 12;
     /// <summary>To the bar: stop now, or quit when nothing was started.</summary>
     public const uint StopMessage = Win32.WM_APP + 1;
@@ -30,7 +30,7 @@ internal static unsafe class Recorder
     private static RecorderBarLayout? s_layout;
     private static RectI s_area;
     private static bool s_hoverStop, s_stopping, s_ended;
-    private static AudioIssues s_issues;
+    private static RecordingIssues s_issues;
     private static Bitmap32? s_buffer;
 
     public static int Run(string[] args)
@@ -142,7 +142,7 @@ internal static unsafe class Recorder
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
         Win32.GetMonitorInfoW(monitor, ref info);
         float scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
-        s_layout = new RecorderBarLayout(AudioText.Short(s_issues), scale);
+        s_layout = new RecorderBarLayout(IssueText.Short(s_issues), scale);
         var p = RecorderBarLayout.Place(s_layout.Panel, s_area, info.Monitor, scale);
         Win32.SetWindowPos(s_bar, -1, p.X, p.Y, s_layout.Panel.Width, s_layout.Panel.Height, 0x10 | 0x40); // no activate, show
     }

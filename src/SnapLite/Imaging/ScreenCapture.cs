@@ -48,6 +48,23 @@ internal static unsafe class ScreenCapture
         return kept.Intersect(image.Bounds) is { IsEmpty: false } area ? area : image.Bounds;
     }
 
+    private static readonly List<(nint Handle, RectI Bounds)> s_handles = [];
+
+    /// <summary>Every monitor with its bounds in screen pixels.</summary>
+    public static List<(nint Handle, RectI Bounds)> Monitors()
+    {
+        s_handles.Clear();
+        Win32.EnumDisplayMonitors(0, null, &AddHandle, 0);
+        return [.. s_handles];
+    }
+
+    [UnmanagedCallersOnly]
+    private static int AddHandle(nint monitor, nint dc, RectI* bounds, nint lp)
+    {
+        s_handles.Add((monitor, *bounds));
+        return 1;
+    }
+
     [UnmanagedCallersOnly]
     private static int AddMonitor(nint monitor, nint dc, RectI* bounds, nint lp)
     {

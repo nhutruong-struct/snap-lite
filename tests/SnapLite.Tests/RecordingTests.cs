@@ -8,6 +8,27 @@ public class VideoPlanTests
     private static readonly RectI Monitor = new(0, 0, 5120, 2880);
 
     [Fact]
+    public void An_area_across_two_monitors_is_put_together_from_both()
+    {
+        // A 1920×1080 monitor left of the primary 2560×1440 one, and an area across the edge between them.
+        RectI left = new(-1920, 0, 0, 1080), primary = new(0, 0, 2560, 1440);
+        var plan = VideoPlan.For(new RectI(-1000, 200, 1000, 1400), left.Union(primary));
+        Assert.Equal((2000, 1200, 0), (plan.Width, plan.Height, plan.Halvings));
+
+        Assert.Equal((new RectI(920, 200, 1920, 1080), new PointI(0, 0)), ScreenSource.Part(plan.Source, left));
+        Assert.Equal((new RectI(0, 200, 1000, 1400), new PointI(1000, 0)), ScreenSource.Part(plan.Source, primary));
+        Assert.Null(ScreenSource.Part(plan.Source, new RectI(2560, 0, 4480, 1080)));
+    }
+
+    [Fact]
+    public void All_monitors_together_are_halved_when_too_large_and_the_user_is_told()
+    {
+        var plan = VideoPlan.For(new RectI(-1920, 0, 5120, 2880), new RectI(-1920, 0, 5120, 2880));
+        Assert.Equal((3520, 1440, 1), (plan.Width, plan.Height, plan.Halvings));
+        Assert.Contains(SnapLite.App.Strings.HalfSize, IssueText.Short(RecordingIssues.HalfSize));
+    }
+
+    [Fact]
     public void Odd_sizes_lose_their_last_column_and_row()
     {
         var plan = VideoPlan.For(new RectI(101, 50, 101 + 641, 50 + 361), Monitor);
@@ -456,11 +477,11 @@ public class RecorderBarTests
     [Fact]
     public void Audio_problems_are_named_once_each()
     {
-        Assert.Null(AudioText.Short(AudioIssues.None));
-        string both = AudioText.Short(AudioIssues.NoSpeakers | AudioIssues.MicrophoneBlocked)!;
+        Assert.Null(IssueText.Short(RecordingIssues.None));
+        string both = IssueText.Short(RecordingIssues.NoSpeakers | RecordingIssues.MicrophoneBlocked)!;
         Assert.Contains(SnapLite.App.Strings.NoSpeakers, both);
         Assert.Contains(SnapLite.App.Strings.MicrophoneBlocked, both);
-        Assert.Equal(2, AudioText.Long(AudioIssues.NoSpeakers | AudioIssues.NoMicrophone).Split('\n').Length);
+        Assert.Equal(2, IssueText.Long(RecordingIssues.NoSpeakers | RecordingIssues.NoMicrophone).Split('\n').Length);
     }
 }
 

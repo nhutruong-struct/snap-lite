@@ -33,6 +33,8 @@ Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) while st
 - **No B-frames.** `MF_LOW_LATENCY` is set: with B-frames the encoder delays every picture by two frames, and fragmented MP4 has no edit list to undo that, so the picture came 67 ms after the sound.
 - **Constant frame rate on one clock.** Frames are taken on a high-resolution timer at 30 or 60 per second and stamped with their slot on the QueryPerformanceCounter clock. A screen that did not change is sent again as a GPU copy of the last picture. Slots missed by up to half a second (the thread was not scheduled in time) are filled at once with the newest picture, so a short hiccup leaves no gap; after a longer one the video jumps to now. A slot that finds the pool empty (the encoder is behind) is skipped. Both are counted in the trace.
 - **Audio on the same clock.** WASAPI loopback (system sound) and the microphone are captured as 48 kHz stereo float, which Windows converts to from the device format (`AUTOCONVERTPCM`). Every packet carries its QueryPerformanceCounter time; a mixer places it on a timeline at that time. Packets within 20 ms of where the previous one ended are taken as following on, so jitter makes no clicks; silence (loopback sends nothing while nothing plays) and gaps are filled with zeros; sound for a time already written is dropped. So sound cannot drift away from the picture: it is re-placed at its true time whenever it is more than 20 ms off. The mix is encoded as AAC. A device that disappears mid-recording is reopened as the new default device.
+- **Every selection of the overlay can be recorded.** Choosing what to record is the screenshot overlay itself, with every way of selecting (region, part of an app, window, monitor with or without the taskbar, all monitors); only the action at the end differs. A capture item covers one monitor, so an area across monitors is captured on each of them and the parts are copied side by side into one texture; corners that no monitor shows stay black.
+- **The video is ready when recording stops.** Frames and sound are encoded while recording, so there is nothing to render afterwards: stopping only closes the capture and writes the last fragment.
 - **Fragmented MP4.** The file is written as a moov header followed by fragments, so everything up to the last complete fragment stays playable if the recorder is killed, the disk fills up or the computer loses power.
 - **Bounded memory.** Pools have a fixed size (6 frames, a 4 s audio timeline). The sink writer does not block (`MF_SINK_WRITER_DISABLE_THROTTLING`), so a slow encoder cannot stall the capture; instead an empty pool means a skipped frame, never more memory.
 - **What ends a recording properly:** the stop button, the shortcut, the tray menu, exiting SnapLite (it waits up to 10 s for the file), signing out or shutting down (`WM_ENDSESSION`: the recorder answers only once the file is complete), a display change or an unplugged monitor, less than 200 MB free on the disk (checked every 2 s, so the end of the file can still be written), or the tray app being killed (the recorder notices within 0.5 s). In each case the writer is finalized and the user is told why it stopped.
@@ -56,15 +58,15 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 
 | Item | Target | Measured |
 |---|---|---|
-| Exe size | ≤ 2,200,000 bytes | 2,044,416 bytes (1.2.0: 1,858,560) |
+| Exe size | ≤ 2,200,000 bytes | 2,055,680 bytes (1.2.0: 1,858,560) |
 | Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.34 MB (1.2.0: 3.36 MB) |
 | Key press to visible overlay | ≤ 5 ms slower than 1.2.0 | Not measurable to 5 ms here: end to end, both versions took 144–839 ms in interleaved runs, varying with the load on the shared machine. The code on that path did not change; the first paint of the overlay at 5120×2626, measured alone, took 6.1–11.4 ms (minimum) against 7.5–10.3 ms for 1.2.0. |
-| Frames dropped, 1080p at 30 fps | ≤ 1% | 0 of 905 in two 30 s recordings with sound, 0 of 452 (15 s); at 60 fps 0 of 606 |
+| Frames dropped, 1080p at 30 fps | ≤ 1% | 0 in three 30 s recordings with sound (905, 905, 904 frames), 0 of 452 (15 s); at 60 fps 0 of 606 |
 | CPU while recording | low | 4.4–6.0% of one core without sound, 8.7–8.9% with sound (0.4–0.7% of the 12-thread CPU) |
 | Memory while recording | must not grow | 150–197 MB private, 87–105 MB working set, flat after the first seconds (30 s: 179 → 197 MB by 10 s, then 197 MB to the end). Most of it is the NVIDIA driver and encoder; it all goes back to Windows when the recorder exits. The tray app does not grow. |
 | Recorder ready to take an area | before the overlay closes | 0.4–1.0 s after launch |
 | Area chosen to first frame | – | 1.1–3.9 s (opening the encoder 0.4–1.4 s, then the capture, then 150 ms for the overlay to fade); slower when the shared machine is busy |
-| Stop to file complete | – | 0.12–1.4 s |
+| Stop to file complete | as fast as possible | 0.1–0.4 s, at most 1.4 s on the busy shared machine. Windows closing the capture takes 6–290 ms; the last sound and the end of the file take about 20 ms. |
 | Sound against picture | no drift | A tone written at 1.000 s decodes at 1.0001 s, with the hardware and the software encoder. Audio timestamps come from the same clock as the frames. |
 | File size | – | 1.24 MB for 30 s of the simple test window; the encoder may use up to W·H·fps/10 bit/s (6.2 Mbit/s at 1080p30) |
 
@@ -82,6 +84,7 @@ Endings checked on this machine, each file read back with Media Foundation:
 ## Scope
 
 - **Included:** region, window and full-screen capture (with or without the taskbar), adjustable selection, pen, line, arrow, rectangle, highlighter, text, pixelate, colors, undo/redo, copy, save as PNG/JPG, quick full-screen save, tray icon, configurable shortcuts, start with Windows, Vietnamese/English/Japanese interface. Screen recording of a region, a window's area or a monitor to MP4 (H.264 and AAC) at 30 or 60 fps with the pointer, the computer's sound and optionally the microphone.
+- **Not included:** macOS and Linux. SnapLite is for Windows only and calls the Windows APIs directly.
 - **Not included in recording:** pausing, choosing the bitrate or the format, a separate track per sound source, following a window that moves, drawing on the video, a webcam picture.
 - **Not included:** upload, social sharing, similar image search, printing.
 
@@ -107,7 +110,8 @@ Measured with version 1.0.0 at 5120×2626 over Remote Desktop.
 - An automatically hidden taskbar does not reduce the work area, so it stays in the picture if it is showing at that moment.
 - While a window running as administrator is in front, Windows does not pass keys to the hook, so plain `PrtSc` may still open Snipping Tool.
 - Not tested yet: several monitors with different scaling, and Windows 10.
-- A recording keeps the area chosen at the start; a window that moves or resizes is not followed. An area that spans monitors is recorded only on the monitor that holds most of it.
+- A recording keeps the area chosen at the start; a window that moves or resizes is not followed.
+- An area across several monitors has not been recorded on a real multi-monitor setup yet; only the way it is put together is tested.
 - Any change of the display configuration (resolution, scaling, a monitor plugged in or out) ends the recording, which is then saved.
 - Areas larger than 4096×2304 are recorded at half size. Over Remote Desktop the screen is composed about 30 times a second, so 60 fps repeats every other frame there.
 - The computer's sound and the microphone are mixed into one track. The pointer is always in the video.

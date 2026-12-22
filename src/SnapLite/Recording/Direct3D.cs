@@ -123,14 +123,25 @@ internal static unsafe partial class Direct3D
 
     public static nint CreateView(nint device, nint texture) => Com.Get(device, 7, texture, 0, "CreateShaderResourceView");
 
-    public static void CopyRegion(nint context, nint target, uint targetLevel, nint source, uint sourceLevel, RectI? box)
+    /// <param name="x">Where the copy goes in the target, with <paramref name="y"/>.</param>
+    public static void CopyRegion(nint context, nint target, uint targetLevel, nint source, uint sourceLevel, RectI? box, int x = 0, int y = 0)
     {
+        var copy = (delegate* unmanaged<nint, nint, uint, uint, uint, uint, nint, uint, uint*, void>)Com.Slot(context, 46);
         if (box is { } b)
         {
             uint* d3dBox = stackalloc uint[] { (uint)b.L, (uint)b.T, 0, (uint)b.R, (uint)b.B, 1 };
-            ((delegate* unmanaged<nint, nint, uint, uint, uint, uint, nint, uint, uint*, void>)Com.Slot(context, 46))(context, target, targetLevel, 0, 0, 0, source, sourceLevel, d3dBox);
+            copy(context, target, targetLevel, (uint)x, (uint)y, 0, source, sourceLevel, d3dBox);
         }
-        else ((delegate* unmanaged<nint, nint, uint, uint, uint, uint, nint, uint, uint*, void>)Com.Slot(context, 46))(context, target, targetLevel, 0, 0, 0, source, sourceLevel, null);
+        else copy(context, target, targetLevel, (uint)x, (uint)y, 0, source, sourceLevel, null);
+    }
+
+    /// <summary>Fills the first level of a render-target texture with opaque black.</summary>
+    public static void Clear(nint device, nint context, nint texture)
+    {
+        nint view = Com.Get(device, 9, texture, 0, "CreateRenderTargetView");
+        float* black = stackalloc float[] { 0, 0, 0, 1 };
+        ((delegate* unmanaged<nint, nint, float*, void>)Com.Slot(context, 50))(context, view, black);
+        Com.Release(view);
     }
 
     public static void Copy(nint context, nint target, nint source) => ((delegate* unmanaged<nint, nint, nint, void>)Com.Slot(context, 47))(context, target, source);

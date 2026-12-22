@@ -41,24 +41,24 @@ internal sealed unsafe class AudioCapture : IDisposable
     private long _start;
     private Mp4Writer? _writer;
 
-    public AudioIssues Issues { get; private set; }
+    public RecordingIssues Issues { get; private set; }
     public bool HasSound => _sources.Count > 0;
 
     /// <summary>Opens the sources that were asked for, ready to start. Call on a thread with COM.</summary>
     public AudioCapture(bool system, bool microphone)
     {
-        if (system) TryAdd(Render, AudioIssues.NoSpeakers, AudioIssues.NoSpeakers);
-        if (microphone) TryAdd(CaptureFlow, AudioIssues.NoMicrophone, AudioIssues.MicrophoneBlocked);
+        if (system) TryAdd(Render, RecordingIssues.NoSpeakers, RecordingIssues.NoSpeakers);
+        if (microphone) TryAdd(CaptureFlow, RecordingIssues.NoMicrophone, RecordingIssues.MicrophoneBlocked);
         _mixer = new AudioMixer(Math.Max(1, _sources.Count));
     }
 
-    private void TryAdd(int flow, AudioIssues missing, AudioIssues denied)
+    private void TryAdd(int flow, RecordingIssues missing, RecordingIssues denied)
     {
         var source = new Source(flow);
         int hr = Open(source);
         Trace.Mark($"audio {(flow == Render ? "of the computer" : "of the microphone")}: 0x{hr:X8}");
         if (hr >= 0) _sources.Add(source);
-        else Issues |= hr == NotFound ? missing : hr == AccessDenied ? denied : AudioIssues.AudioFailed;
+        else Issues |= hr == NotFound ? missing : hr == AccessDenied ? denied : RecordingIssues.AudioFailed;
     }
 
     private static int Open(Source source)
@@ -124,7 +124,7 @@ internal sealed unsafe class AudioCapture : IDisposable
         _thread.Join();
         _thread = null;
         try { Read(); }
-        catch (Exception ex) when (ex is ComException) { Issues |= AudioIssues.AudioFailed; }
+        catch (Exception ex) when (ex is ComException) { Issues |= RecordingIssues.AudioFailed; }
         Write(AudioMixer.FrameAt(videoEnd));
         foreach (var s in _sources) if (s.Client != 0) Com.Call(s.Client, 11);
         Trace.Mark($"sound: {string.Join(", ", _sources.Select(s => s.Packets))} packets, {_mixer.Dropped} frames dropped, {_mixer.Taken} written");
@@ -146,7 +146,7 @@ internal sealed unsafe class AudioCapture : IDisposable
         {
             // The video goes on; the rest of the sound is silence.
             ErrorLog.Write(ex);
-            Issues |= AudioIssues.AudioFailed;
+            Issues |= RecordingIssues.AudioFailed;
         }
     }
 
