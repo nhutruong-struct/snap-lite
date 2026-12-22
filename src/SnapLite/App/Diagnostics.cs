@@ -3,7 +3,10 @@ using System.Text;
 
 namespace SnapLite.App;
 
-/// <summary>Timing log, off unless the SNAPLITE_TRACE environment variable names a file.</summary>
+/// <summary>
+/// Timing log, off unless the SNAPLITE_TRACE environment variable names a file. Steps are marked from the recorder's
+/// recording and sound threads at the same time; the rest happens on one thread, the sound one being over by then.
+/// </summary>
 internal static class Trace
 {
     private static readonly string? s_file = Environment.GetEnvironmentVariable("SNAPLITE_TRACE");
@@ -22,7 +25,8 @@ internal static class Trace
     /// <summary>Only remembers the time; writing here would slow down the steps being measured.</summary>
     public static void Mark(string step)
     {
-        if (s_file != null) s_pending.Append($"{Stopwatch.GetElapsedTime(s_start).TotalMilliseconds,8:F1} ms  {step}\n");
+        if (s_file == null) return;
+        lock (s_pending) s_pending.Append($"{Stopwatch.GetElapsedTime(s_start).TotalMilliseconds,8:F1} ms  {step}\n");
     }
 
     /// <summary>Records how long one repaint took; the summary is written when the capture ends.</summary>
