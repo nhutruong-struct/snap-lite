@@ -28,7 +28,7 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height, i
     }
 
     /// <summary>Bits per second: about 0.1 bit per pixel and frame, which keeps text sharp in screen recordings.</summary>
-    public uint Bitrate(int fps) => (uint)Math.Clamp((long)Width * Height * fps / 10, 1_000_000, 40_000_000);
+    public static uint Bitrate(int width, int height, int fps) => (uint)Math.Clamp((long)width * height * fps / 10, 1_000_000, 40_000_000);
 }
 
 /// <summary>
@@ -87,16 +87,16 @@ internal static class IssueText
 {
     private static IEnumerable<(RecordingIssues Issue, string Short, string Long)> All =>
     [
-        (RecordingIssues.NoSpeakers, App.Strings.NoSpeakers, App.Strings.NoSpeakersText),
-        (RecordingIssues.NoMicrophone, App.Strings.NoMicrophone, App.Strings.NoMicrophoneText),
-        (RecordingIssues.MicrophoneBlocked, App.Strings.MicrophoneBlocked, App.Strings.MicrophoneBlockedText),
-        (RecordingIssues.AudioFailed, App.Strings.NoSpeakers, App.Strings.AudioFailedText),
-        (RecordingIssues.HalfSize, App.Strings.HalfSize, App.Strings.HalfSizeText),
+        (RecordingIssues.NoSpeakers, Strings.NoSpeakers, Strings.NoSpeakersText),
+        (RecordingIssues.NoMicrophone, Strings.NoMicrophone, Strings.NoMicrophoneText),
+        (RecordingIssues.MicrophoneBlocked, Strings.MicrophoneBlocked, Strings.MicrophoneBlockedText),
+        (RecordingIssues.AudioFailed, Strings.AudioFailed, Strings.AudioFailedText),
+        (RecordingIssues.HalfSize, Strings.HalfSize, Strings.HalfSizeText),
     ];
 
     /// <summary>For the recording bar, or null when all is well.</summary>
     public static string? Short(RecordingIssues issues) =>
-        issues == RecordingIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short).Distinct());
+        issues == RecordingIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short));
 
     /// <summary>For the notification at the end, one line per problem.</summary>
     public static string Long(RecordingIssues issues) => string.Join("\n", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Long));

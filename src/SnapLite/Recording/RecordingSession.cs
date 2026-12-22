@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using SnapLite.App;
 using SnapLite.Interop;
-using Trace = SnapLite.App.Trace;
 
 namespace SnapLite.Recording;
 
@@ -24,8 +22,10 @@ internal sealed unsafe class RecordingSession
     private RectI _area;
     private string _path = "";
     private nint _device, _context;
-    private long _started;
+    private long _started, _chosenAt;
     private Mp4Writer _writer = null!;
+    private ScreenSource? _source;
+    private Thread? _warmUp;
 
     private readonly Thread _thread;
     private RecordingEnd? _stopReason;
@@ -50,7 +50,7 @@ internal sealed unsafe class RecordingSession
 
     public void Begin(RectI area, string path)
     {
-        (_area, _path) = (area, path);
+        (_area, _path, _chosenAt) = (area, path, Stopwatch.GetTimestamp());
         Win32.SetEvent(_start);
     }
 
@@ -90,6 +90,9 @@ internal sealed unsafe class RecordingSession
             Trace.Mark($"ready on {Direct3D.AdapterName(_device)}");
             _sound = new AudioCapture(_systemSound, _microphone);
             Issues = _sound.Issues;
+            // Not when the area is already there: the real encoder would only have to wait for it.
+            if (Win32.WaitForSingleObject(_start, 0) != 0)
+                (_warmUp = new Thread(WarmUp, 256 * 1024) { IsBackground = true }).Start();
             nint* events = stackalloc nint[] { _start, _stop };
             if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) != 0) return;
             Record();
@@ -103,13 +106,36 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
+            // The file is complete: the tray app can go on while the capture and the devices close, which takes up
+            // to a second.
+            _ended();
+            _warmUp?.Join(); // it uses the device
+            _source?.Dispose();
+            Trace.Mark("capture closed");
             _sound?.Dispose();
             Com.Release(ref _context);
             Com.Release(ref _device);
             if (mf) Mf.MFShutdown();
             Trace.Flush();
-            _ended();
         }
+    }
+
+    /// <summary>
+    /// Opens and closes a small encoder while the area is chosen. The first encoder of a process loads the DLLs of
+    /// Media Foundation and the driver; the real one opened after it took 0.3 s here, against 0.7–1.2 s without.
+    /// A failure here is left to the real one to report.
+    /// </summary>
+    private void WarmUp()
+    {
+        Win32.CoInitializeEx(0, 0);
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"SnapLite-{Environment.ProcessId}.mp4");
+        try
+        {
+            new Mp4Writer(path, 640, 360, _fps, audio: true, _device, allowHardware: true).Dispose();
+            Trace.Mark("encoder warmed up");
+        }
+        catch (Exception) { }
+        TryDelete(path);
     }
 
     private bool IsDiskFull(Exception ex) =>
@@ -131,17 +157,20 @@ internal sealed unsafe class RecordingSession
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
         if (FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; return; }
 
+        // Two encoders are never opened at once on the device: the real one waits for the small one to close.
+        while (_warmUp?.Join(10) == false) if (Stopped) return;
         if (Stopped) return; // stopped while the area was on its way: no file at all
         _writer = OpenWriter(plan, onGpu: true);
         try
         {
             if (Stopped) return;
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
-            using var source = new ScreenSource(_device, _context, monitors, plan);
+            var source = _source = new ScreenSource(_device, _context, monitors, plan);
             Trace.Mark("capture started");
-            // The overlay has just closed: give the compositor a moment so that it is not in the first frame, taking
-            // pictures meanwhile so that the pool keeps the newest. The first one may take longer; time starts with it.
-            long now = Stopwatch.GetTimestamp(), settled = now + Stopwatch.Frequency * 15 / 100, until = now + Stopwatch.Frequency * 2;
+            // The overlay closed when the area was sent: give the compositor a moment from then so that it is not in
+            // the first frame, taking pictures meanwhile so that the pool keeps the newest. The first one may take
+            // longer; time starts with it.
+            long now = Stopwatch.GetTimestamp(), settled = _chosenAt + Stopwatch.Frequency * 15 / 100, until = now + Stopwatch.Frequency * 2;
             while (true)
             {
                 source.Update();
@@ -156,7 +185,7 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
-            Trace.Mark("capture closed");
+            Trace.Mark("frames done");
             if (_sound != null)
             {
                 _sound.Finish(_videoEnd);

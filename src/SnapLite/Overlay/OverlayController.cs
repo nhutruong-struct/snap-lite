@@ -1,4 +1,3 @@
-using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
 
@@ -101,7 +100,7 @@ internal sealed class OverlayController : IDisposable
 
     // ---- mouse
 
-    public void MouseDown(PointI p, bool shift = false)
+    public void MouseDown(PointI p)
     {
         _mouse = p;
         UpdateStart(); // a tap on a touch screen comes without a move before it
@@ -120,10 +119,10 @@ internal sealed class OverlayController : IDisposable
         SetTip(default);
 
         if (zone == HitZone.Inside && _tool != ButtonId.None) BeginDrawing(p);
-        else if (zone == HitZone.Inside) BeginSelectionDrag(() => _selection.BeginMove(p));
-        else if (zone != HitZone.None) BeginSelectionDrag(() => _selection.BeginResize(p, zone));
+        else if (zone == HitZone.Inside) ChangeSelection(() => _selection.BeginMove(p));
+        else if (zone != HitZone.None) ChangeSelection(() => _selection.BeginResize(p, zone));
         // With a tool picked, a click just outside the selection is a slip, not a request to start over.
-        else if (_tool == ButtonId.None) BeginSelectionDrag(() => _selection.BeginNew(p));
+        else if (_tool == ButtonId.None) ChangeSelection(() => _selection.BeginNew(p));
     }
 
     public void MouseMove(PointI p, bool shift = false)
@@ -212,8 +211,6 @@ internal sealed class OverlayController : IDisposable
         if (_tool == ButtonId.None || _drawing != null) return;
         SetWidth(_style.Width + steps);
     }
-
-    private void BeginSelectionDrag(Action begin) => ChangeSelection(begin);
 
     private void BeginDrawing(PointI p)
     {

@@ -1,4 +1,3 @@
-using SnapLite.App;
 using SnapLite.Imaging;
 
 namespace SnapLite.Recording;

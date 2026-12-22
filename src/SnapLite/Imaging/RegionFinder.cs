@@ -92,12 +92,12 @@ internal sealed unsafe class RegionFinder : IDisposable
         catch (Exception ex)
         {
             // Whole windows can still be picked.
-            App.ErrorLog.Write(ex);
+            ErrorLog.Write(ex);
         }
         finally
         {
             foreach (var tree in _windows.Values) Release(tree.Root);
-            foreach (nint obj in new[] { _everything, _request, _automation }) Release(obj);
+            foreach (nint obj in new[] { _everything, _request, _automation }) Com.Release(obj);
             Win32.CoUninitialize();
         }
     }
@@ -146,19 +146,19 @@ internal sealed unsafe class RegionFinder : IDisposable
         var clsid = new Guid("e22ad333-b25f-460c-83d0-0581107395c9"); // CUIAutomation8
         var iid = new Guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a"); // IUIAutomation2
         if (Win32.CoCreateInstance(clsid, 0, 1, iid, out _automation) != 0) return false;
-        ((delegate* unmanaged<nint, uint, int>)Slot(_automation, 61))(_automation, TimeoutMs); // put_ConnectionTimeout
-        ((delegate* unmanaged<nint, uint, int>)Slot(_automation, 63))(_automation, TimeoutMs); // put_TransactionTimeout
+        ((delegate* unmanaged<nint, uint, int>)Com.Slot(_automation, 61))(_automation, TimeoutMs); // put_ConnectionTimeout
+        ((delegate* unmanaged<nint, uint, int>)Com.Slot(_automation, 63))(_automation, TimeoutMs); // put_TransactionTimeout
         _request = Get(_automation, 20); // CreateCacheRequest
         _everything = Get(_automation, 21); // CreateTrueCondition
         const int boundingRectangle = 30001;
         return _request != 0 && _everything != 0
-            && ((delegate* unmanaged<nint, int, int>)Slot(_request, 3))(_request, boundingRectangle) == 0; // AddProperty
+            && ((delegate* unmanaged<nint, int, int>)Com.Slot(_request, 3))(_request, boundingRectangle) == 0; // AddProperty
     }
 
     private Node? Open(AppWindow window)
     {
         nint element;
-        int error = ((delegate* unmanaged<nint, nint, nint*, int>)Slot(_automation, 6))(_automation, window.Handle, &element); // ElementFromHandle
+        int error = ((delegate* unmanaged<nint, nint, nint*, int>)Com.Slot(_automation, 6))(_automation, window.Handle, &element); // ElementFromHandle
         return error == 0 && element != 0 ? new Node(element, window.Bounds) : null;
     }
 
@@ -167,45 +167,39 @@ internal sealed unsafe class RegionFinder : IDisposable
     {
         const int children = 2;
         nint array;
-        int error = ((delegate* unmanaged<nint, int, nint, nint, nint*, int>)Slot(parent.Element, 8))
+        int error = ((delegate* unmanaged<nint, int, nint, nint, nint*, int>)Com.Slot(parent.Element, 8))
             (parent.Element, children, _everything, _request, &array); // FindAllBuildCache
         if (error != 0 || array == 0) return [];
 
         int count;
-        ((delegate* unmanaged<nint, int*, int>)Slot(array, 3))(array, &count); // get_Length
+        ((delegate* unmanaged<nint, int*, int>)Com.Slot(array, 3))(array, &count); // get_Length
         var nodes = new List<Node>();
         for (int i = 0; i < Math.Min(count, MaxChildren); i++)
         {
             nint element;
-            if (((delegate* unmanaged<nint, int, nint*, int>)Slot(array, 4))(array, i, &element) != 0 || element == 0) continue; // GetElement
+            if (((delegate* unmanaged<nint, int, nint*, int>)Com.Slot(array, 4))(array, i, &element) != 0 || element == 0) continue; // GetElement
             RectI r;
-            error = ((delegate* unmanaged<nint, RectI*, int>)Slot(element, 75))(element, &r); // get_CachedBoundingRectangle
+            error = ((delegate* unmanaged<nint, RectI*, int>)Com.Slot(element, 75))(element, &r); // get_CachedBoundingRectangle
             // Scrolled content can reach far outside the part of the window it is seen through.
             if (error == 0) r = r.Offset(-_screen.L, -_screen.T).Intersect(parent.Bounds);
             if (error == 0 && r.Width >= MinSize && r.Height >= MinSize) nodes.Add(new Node(element, r));
-            else Release(element);
+            else Com.Release(element);
         }
-        Release(array);
+        Com.Release(array);
         return [.. nodes];
     }
 
-    private static nint Slot(nint obj, int index) => (*(nint**)obj)[index];
-
+    /// <summary>Like <see cref="Com.Get(nint, int, string)"/>, but 0 on failure: whole windows can still be picked.</summary>
     private static nint Get(nint obj, int slot)
     {
         nint result;
-        return ((delegate* unmanaged<nint, nint*, int>)Slot(obj, slot))(obj, &result) == 0 ? result : 0;
+        return ((delegate* unmanaged<nint, nint*, int>)Com.Slot(obj, slot))(obj, &result) == 0 ? result : 0;
     }
 
     private static void Release(Node? node)
     {
         if (node == null) return;
         foreach (var child in node.Children ?? []) Release(child);
-        Release(node.Element);
-    }
-
-    private static void Release(nint obj)
-    {
-        if (obj != 0) ((delegate* unmanaged<nint, uint>)Slot(obj, 2))(obj);
+        Com.Release(node.Element);
     }
 }

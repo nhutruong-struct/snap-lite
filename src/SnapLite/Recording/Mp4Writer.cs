@@ -53,7 +53,7 @@ internal sealed unsafe class Mp4Writer : IDisposable
             output = Mf.CreateMediaType();
             Mf.SetGuid(output, Mf.MajorType, Mf.MediaTypeVideo);
             Mf.SetGuid(output, Mf.Subtype, Mf.FormatH264);
-            Mf.SetUInt32(output, Mf.AvgBitrate, new VideoPlan(default, width, height, 0).Bitrate(fps));
+            Mf.SetUInt32(output, Mf.AvgBitrate, VideoPlan.Bitrate(width, height, fps));
             SetVideoShape(output, width, height, fps);
             Mf.SetUInt32(output, Mf.Mpeg2Profile, 100); // High
             _video = AddStream(output);

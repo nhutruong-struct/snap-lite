@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
-using Trace = SnapLite.App.Trace;
 
 namespace SnapLite.Overlay;
 
@@ -67,7 +66,12 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         }
         _hwnd = Win32.CreateWindowExW(Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW, ClassName, "SnapLite", Win32.WS_POPUP,
             screen.L, screen.T, screen.Width, screen.Height, 0, 0, Win32.GetModuleHandleW(0), 0);
-        if (_hwnd == 0) throw new InvalidOperationException(Strings.WindowFailed(Marshal.GetLastPInvokeError()));
+        if (_hwnd == 0)
+        {
+            int error = Marshal.GetLastPInvokeError();
+            _controller.Dispose(); // it holds the capture, as large as the screen
+            throw new InvalidOperationException(Strings.WindowFailed(error));
+        }
     }
 
     private void Show()
@@ -112,7 +116,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
             case Win32.WM_SETCURSOR: return 1;
             case Win32.WM_LBUTTONDOWN:
                 Win32.SetCapture(_hwnd);
-                _controller.MouseDown(Win32.PointFrom(lp), Win32.IsDown(Win32.VK_SHIFT));
+                _controller.MouseDown(Win32.PointFrom(lp));
                 return 0;
             case Win32.WM_MOUSEMOVE: _controller.MouseMove(Win32.PointFrom(lp), Win32.IsDown(Win32.VK_SHIFT)); return 0;
             case Win32.WM_LBUTTONUP:

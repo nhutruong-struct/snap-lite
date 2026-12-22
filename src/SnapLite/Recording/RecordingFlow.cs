@@ -83,13 +83,18 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         process.Stop();
     }
 
-    /// <summary>The overlay closed: with an area to record, or null when the user cancelled.</summary>
+    /// <summary>
+    /// The overlay closed: with an area to record, or null when the user cancelled or the overlay could not be
+    /// opened at all.
+    /// </summary>
     public void Chosen(RectI? area, string path)
     {
         if (Stage != RecordingStage.Choosing) return;
         if (area is not { } a)
         {
-            Stage = RecordingStage.Stopping;
+            // Without a recorder there is nothing to wait for.
+            if (!_launched) Reset();
+            else Stage = RecordingStage.Stopping;
             if (_ready) StopProcess();
             return;
         }
@@ -168,13 +173,13 @@ internal readonly record struct RecordingReport(string Title, string Text, bool 
         string notes = issues == RecordingIssues.None ? "" : "\n" + IssueText.Long(issues);
         return end switch
         {
-            RecordingEnd.Saved => new(App.Strings.VideoSavedTitle, App.Strings.SavedText(path) + notes, issues != RecordingIssues.None, path),
-            RecordingEnd.DisplayChanged => new(App.Strings.DisplayChangedTitle, App.Strings.SavedText(path) + notes, true, path),
-            RecordingEnd.DiskFull => exists ? new(App.Strings.DiskFullTitle, App.Strings.SavedText(path), true, path) : new(App.Strings.DiskFullTitle, path, true, null),
+            RecordingEnd.Saved => new(Strings.VideoSavedTitle, Strings.SavedText(path) + notes, issues != RecordingIssues.None, path),
+            RecordingEnd.DisplayChanged => new(Strings.DisplayChangedTitle, Strings.SavedText(path) + notes, true, path),
+            RecordingEnd.DiskFull => exists ? new(Strings.DiskFullTitle, Strings.SavedText(path), true, path) : new(Strings.DiskFullTitle, path, true, null),
             // Something broke after frames were written: they are in the file, which stays playable up to there.
-            RecordingEnd.CutShort when exists => new(App.Strings.RecordingFailedTitle, App.Strings.RecordingCutShort(path), true, path),
-            RecordingEnd.Failed or RecordingEnd.CutShort => new(App.Strings.RecordingFailedTitle, App.Strings.RecordingFailedText, true, null),
-            RecordingEnd.NoMediaFoundation => new(App.Strings.NoMediaFoundationTitle, App.Strings.NoMediaFoundationText, true, null),
+            RecordingEnd.CutShort when exists => new(Strings.RecordingFailedTitle, Strings.RecordingCutShort(path), true, path),
+            RecordingEnd.Failed or RecordingEnd.CutShort => new(Strings.RecordingFailedTitle, Strings.RecordingFailedText, true, null),
+            RecordingEnd.NoMediaFoundation => new(Strings.NoMediaFoundationTitle, Strings.NoMediaFoundationText, true, null),
             _ => null,
         };
     }

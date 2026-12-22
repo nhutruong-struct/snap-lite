@@ -25,7 +25,7 @@ public class VideoPlanTests
     {
         var plan = VideoPlan.For(new RectI(-1920, 0, 5120, 2880), new RectI(-1920, 0, 5120, 2880));
         Assert.Equal((3520, 1440, 1), (plan.Width, plan.Height, plan.Halvings));
-        Assert.Contains(SnapLite.App.Strings.HalfSize, IssueText.Short(RecordingIssues.HalfSize));
+        Assert.Contains(Strings.HalfSize, IssueText.Short(RecordingIssues.HalfSize));
     }
 
     [Fact]
@@ -60,9 +60,10 @@ public class VideoPlanTests
     public void Bitrate_grows_with_size_and_frame_rate()
     {
         var hd = VideoPlan.For(new RectI(0, 0, 1920, 1080), Monitor);
-        Assert.Equal(6_220_800u, hd.Bitrate(30));
-        Assert.Equal(12_441_600u, hd.Bitrate(60));
-        Assert.Equal(1_000_000u, VideoPlan.For(new RectI(0, 0, 64, 64), Monitor).Bitrate(30));
+        Assert.Equal(6_220_800u, VideoPlan.Bitrate(hd.Width, hd.Height, 30));
+        Assert.Equal(12_441_600u, VideoPlan.Bitrate(hd.Width, hd.Height, 60));
+        var tiny = VideoPlan.For(new RectI(0, 0, 64, 64), Monitor);
+        Assert.Equal(1_000_000u, VideoPlan.Bitrate(tiny.Width, tiny.Height, 30));
     }
 }
 
@@ -149,7 +150,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         nint reader = 0, type = Mf.CreateMediaType();
         try
         {
-            Com.Check(Mf.MFCreateSourceReaderFromURL(path, 0, out reader), "MFCreateSourceReaderFromURL");
+            reader = SourceReader.Open(path);
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeAudio);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatPcm);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstAudio), 0, type), "SetCurrentMediaType");
@@ -188,7 +189,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         try
         {
             Mf.SetUInt32(attributes, new Guid("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d"), 1); // MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING
-            Com.Check(Mf.MFCreateSourceReaderFromURL(path, attributes, out reader), "MFCreateSourceReaderFromURL");
+            reader = SourceReader.Open(path, attributes);
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeVideo);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatRgb32);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstVideo), 0, type), "SetCurrentMediaType");
@@ -401,6 +402,20 @@ public class RecordingFlowTests
     }
 
     [Fact]
+    public void An_overlay_that_could_not_open_leaves_nothing_to_wait_for()
+    {
+        var rec = new FakeRecorder();
+        var flow = new RecordingFlow(rec);
+        Assert.True(flow.Choose());
+        flow.Chosen(null, ""); // opening the overlay threw, before any recorder was started
+        Assert.Equal(RecordingStage.Idle, flow.Stage);
+        Assert.False(flow.TakeQueued());
+        Assert.True(flow.Choose());
+        Assert.True(flow.Launch());
+        Assert.Equal(["launch"], rec.Calls);
+    }
+
+    [Fact]
     public void A_recorder_that_fails_while_the_user_chooses_is_reported_and_the_shortcut_works_again()
     {
         var rec = new FakeRecorder();
@@ -574,7 +589,7 @@ public class RecordingReportTests
     public void A_saved_video_lists_what_was_missing_and_a_cancelled_one_says_nothing()
     {
         var r = RecordingReport.For(RecordingEnd.Saved, RecordingIssues.HalfSize, "a.mp4", exists: true)!.Value;
-        Assert.Contains(SnapLite.App.Strings.HalfSizeText, r.Text);
+        Assert.Contains(Strings.HalfSizeText, r.Text);
         Assert.True(r.Warning);
         Assert.False(RecordingReport.For(RecordingEnd.Saved, RecordingIssues.None, "a.mp4", true)!.Value.Warning);
         Assert.Null(RecordingReport.For(RecordingEnd.NothingRecorded, RecordingIssues.None, "a.mp4", true));
@@ -586,9 +601,9 @@ public class RecorderBarTests
     [Fact]
     public void The_bar_says_preparing_until_the_first_frame_then_shows_the_time()
     {
-        Assert.Equal(SnapLite.App.Strings.PreparingVideo, RecorderBarLayout.TimeText(null, stopping: false));
+        Assert.Equal(Strings.PreparingVideo, RecorderBarLayout.TimeText(null, stopping: false));
         Assert.Equal("00:00:05", RecorderBarLayout.TimeText(TimeSpan.FromSeconds(5), stopping: false));
-        Assert.Equal(SnapLite.App.Strings.SavingVideo, RecorderBarLayout.TimeText(null, stopping: true));
+        Assert.Equal(Strings.SavingVideo, RecorderBarLayout.TimeText(null, stopping: true));
     }
 
     [Theory]
@@ -628,9 +643,18 @@ public class RecorderBarTests
     {
         Assert.Null(IssueText.Short(RecordingIssues.None));
         string both = IssueText.Short(RecordingIssues.NoSpeakers | RecordingIssues.MicrophoneBlocked)!;
-        Assert.Contains(SnapLite.App.Strings.NoSpeakers, both);
-        Assert.Contains(SnapLite.App.Strings.MicrophoneBlocked, both);
+        Assert.Contains(Strings.NoSpeakers, both);
+        Assert.Contains(Strings.MicrophoneBlocked, both);
         Assert.Equal(2, IssueText.Long(RecordingIssues.NoSpeakers | RecordingIssues.NoMicrophone).Split('\n').Length);
+    }
+
+    [Fact]
+    public void A_failing_sound_device_is_not_called_missing_computer_sound()
+    {
+        // The microphone may be the one that failed.
+        Assert.Equal(Strings.AudioFailed, IssueText.Short(RecordingIssues.AudioFailed));
+        Assert.DoesNotContain(Strings.NoSpeakers, IssueText.Short(RecordingIssues.AudioFailed)!);
+        Assert.Equal(2, IssueText.Short(RecordingIssues.AudioFailed | RecordingIssues.NoSpeakers)!.Split(", ").Length);
     }
 }
 
