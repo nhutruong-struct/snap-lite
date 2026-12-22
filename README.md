@@ -1,20 +1,68 @@
+<div align="center">
+
+<img src="docs/icon.svg" width="96" height="96" alt="">
+
 # SnapLite
 
-A lightweight screenshot tool for Windows with the everyday features of Lightshot, which can also record the screen to MP4. It is a single exe, needs no .NET installation, and never sends anything over the network.
+**A lightweight screenshot tool for Windows**
 
-The app speaks Vietnamese (default), English and Japanese.
+[![Latest release](https://img.shields.io/github/v/release/nhutruong-struct/snap-lite?label=release&color=0f62a8)](https://github.com/nhutruong-struct/snap-lite/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-14b8a6)](LICENSE)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows%20x64-33414b)
+![.NET 10 Native AOT](https://img.shields.io/badge/.NET%2010-Native%20AOT-33414b)
 
-## Getting started
+[Website](https://nhutruong-struct.github.io/snap-lite/) ·
+[Download](https://github.com/nhutruong-struct/snap-lite/releases/latest) ·
+[Report a problem](https://github.com/nhutruong-struct/snap-lite/issues) ·
+[Design notes](PLAN.md)
 
-Download `SnapLite.exe` from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest) and run it. It stays in the notification area next to the clock.
+<a href="https://nhutruong-struct.github.io/snap-lite/"><img src="docs/poster.jpg" width="820" alt="A selected part of an app with a red box, an arrow, a note and pixelated email addresses, and SnapLite's toolbars beside it. Opens the website with the intro video."></a>
 
-The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it.
+<sub>Click the picture to watch the 45-second intro.</sub>
+
+</div>
+
+SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It has the everyday features of Lightshot in a single exe that needs no .NET installation and never sends anything over the network.
+
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Usage](#usage)
+- [Screen recording (next version)](#screen-recording-next-version)
+- [Settings](#settings)
+- [Performance](#performance)
+- [Good to know](#good-to-know)
+- [Build from source](#build-from-source)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Features
+
+- **Capture what you mean.** A region, part of an app, a whole window, or the full screen with or without the taskbar.
+- **Draw on the picture.** Pen, line, arrow, rectangle, highlighter, text and pixelate, with undo and redo.
+- **Copy or save.** Copy to the clipboard, or save as PNG or JPG.
+- **Small.** A 1.86 MB exe that uses about 3.4 MB of private memory and no CPU while it waits.
+- **Private.** No upload, no account, no network access.
+- **Portable.** Keep `settings.ini` next to the exe and take both with you.
+- **Three languages.** Vietnamese (default), English and Japanese.
+
+## Install
+
+1. Download `SnapLite.exe` from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest).
+2. Run it. It stays in the notification area next to the clock.
+3. Press `PrtSc` to start a capture.
+
+> [!NOTE]
+> The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it. The release notes list its SHA256.
 
 **Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), then pick English or 日本語 under **Ngôn ngữ** (Language).
 
-## What to capture
+## Usage
 
-Start a capture, then choose one of these:
+### Choose what to capture
+
+Press `PrtSc` or click the tray icon, then choose one of these:
 
 | To capture | Do this |
 |---|---|
@@ -28,36 +76,7 @@ Right-click to go back and choose something else. What you have drawn stays in t
 
 `Shift+PrtSc` saves the full screen straight to a file. Whether that includes the taskbar is an option in the settings, and the tray menu offers both.
 
-A window is captured as it appears on the screen, so anything on top of it is in the picture too.
-
-## Recording the screen
-
-Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu. Choose what to record exactly as for a picture (see the table above): drag a region, click a lit part of an app (the wheel makes it larger or smaller), press `A` for the app window, `F` or `W` for the screen with or without the taskbar, `Ctrl+A` for the monitor or all monitors. You can resize the selection, right-click to choose again or press `Esc` to cancel. Then press `Enter` or click the red record button.
-
-While recording, a small bar next to the area shows the time and a **Stop** button; it is not in the video. It appears as soon as you have chosen, saying **Đang chuẩn bị…** (Preparing) for the second or two until recording begins. The tray icon turns into a red dot. The screen does not turn off and the computer does not sleep while recording. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again.
-
-The video is saved as `SnapLite_<date>_<time>.mp4` in the save folder, in H.264 with AAC sound, and includes the mouse pointer. The sound of the computer is recorded unless you turn it off in the settings; the microphone only if you turn it on. If there are no speakers, or Windows does not let apps use the microphone, the video is recorded without that sound and the notification at the end says so.
-
-The video is ready as soon as you stop: it is encoded while you record, so there is no waiting for it to render.
-
-A video that is cut short, by a crash or by the power going off, still plays up to the last second or so before it stopped.
-
-## Shortcuts
-
-| Action | Keys |
-|---|---|
-| Start a capture | `PrtSc`, or click the tray icon |
-| Save the full screen immediately | `Shift+PrtSc` |
-| Record the screen, or stop recording | `Ctrl+PrtSc` |
-| Copy | `Ctrl+C` or `Enter` |
-| Save | `Ctrl+S` |
-| Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
-| Select the app window under the mouse | `A`, while nothing is selected |
-| Select the monitor with / without the taskbar | `F` / `W` |
-| Select the whole monitor | `Ctrl+A`, press again for all monitors |
-| Choose again, or close when nothing is selected | right mouse button |
-| Move / resize the selection by 1 pixel | arrow keys / `Shift` + arrow keys |
-| Close | `Esc` |
+### Draw
 
 | Tool | Key |
 |---|---|
@@ -71,23 +90,65 @@ A video that is cut short, by a crash or by the power going off, still plays up 
 
 Press a tool's key again to put it away. Scroll the mouse wheel to change the line width. Hold `Shift` while drawing for 45° lines and squares.
 
+### Shortcuts
+
+| Action | Keys |
+|---|---|
+| Start a capture | `PrtSc`, or click the tray icon |
+| Save the full screen immediately | `Shift+PrtSc` |
+| Copy | `Ctrl+C` or `Enter` |
+| Save | `Ctrl+S` |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
+| Select the app window under the mouse | `A`, while nothing is selected |
+| Select the monitor with / without the taskbar | `F` / `W` |
+| Select the whole monitor | `Ctrl+A`, press again for all monitors |
+| Choose again, or close when nothing is selected | right mouse button |
+| Move / resize the selection by 1 pixel | arrow keys / `Shift` + arrow keys |
+| Close | `Esc` |
+
+## Screen recording (next version)
+
+> [!IMPORTANT]
+> Recording is in the source code but not in the 1.2.0 download. To use it now, [build SnapLite from source](#build-from-source).
+
+Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu. Choose what to record [as for a picture](#choose-what-to-capture), then press `Enter` or click the red record button.
+
+A small bar next to the area shows the time and a **Stop** button; it is not in the video. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again. The video is encoded while you record, so it is ready as soon as you stop.
+
+- **File:** `SnapLite_<date>_<time>.mp4` in the save folder, H.264 with AAC sound, 30 or 60 frames per second, with the mouse pointer.
+- **Sound:** the sound of the computer unless you turn it off in the settings; the microphone only if you turn it on. If one of them is not available, the video is recorded without it and the notification at the end says so.
+- **While recording:** the screen does not turn off and the computer does not sleep. It can take a few seconds until recording begins; the bar says **Đang chuẩn bị…** (Preparing) until then.
+- **If it is cut short** by a crash or a power cut, the video still plays up to the last second or so.
+- **Large areas:** anything larger than 4096×2304, such as several monitors together, is recorded at half its size, and the bar says so.
+- **Needs** Windows 10 version 1903 or later.
+
 ## Settings
 
-Right-click the tray icon to change the shortcuts, save folder, image format (PNG or JPG), language, whether full-screen images include the taskbar, and whether the app starts with Windows. For recordings you can choose 30 or 60 frames per second and whether to record the sound of the computer and the microphone.
+Right-click the tray icon to change the shortcuts, save folder, image format (PNG or JPG), language, whether full-screen images include the taskbar, and whether the app starts with Windows. The next version adds the frame rate and the sound sources for recordings.
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
+
+## Performance
+
+| | Measured | Version and conditions |
+|---|---|---|
+| Size of the exe | 1.86 MB | 1.2.0 |
+| Private memory when idle | 3.4 MB | 1.2.0 |
+| CPU when idle | 0 ms over 3 seconds | 1.0.0 |
+| Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
+
+More measurements, and the decisions behind them, are in the [design notes](PLAN.md).
 
 ## Good to know
 
 - Windows 11 reserves plain `PrtSc` for Snipping Tool. SnapLite catches that one key with a keyboard hook and passes every other key on untouched. If you choose a different shortcut, the hook is not installed.
-- The parts of an app come from Windows UI Automation, the interface that screen readers use. Browsers and apps built on them prepare this list only when asked, so their parts can take a second or two to light up the first time. Some apps, such as games, do not offer it; their whole window is selected instead.
-- Recording needs Windows 10 version 1903 or later. Nothing to do with video is loaded until you start a recording: it runs in a second `SnapLite.exe` process that ends when the video is saved, so the app stays as small as before when you are not recording.
-- An area larger than 4096×2304, such as several monitors together, is recorded at half its size, which is the largest size most hardware encoders accept; the recording bar says so. Over Remote Desktop the screen changes about 30 times a second, so 60 fps adds no smoothness there.
+- The parts of an app come from Windows UI Automation, the interface that screen readers use. Browsers and apps built on them can take a second or two to light up the first time. Some apps, such as games, do not offer it; their whole window is selected instead.
+- A window is captured as it appears on the screen, so anything on top of it is in the picture too.
 - Tested on Windows 11 with a single monitor. Windows 10 and several monitors with different scaling have not been tested yet.
 
-See [PLAN.md](PLAN.md) for the design decisions, measurements and known limitations.
+The full list is under [known limitations](PLAN.md#known-limitations).
 
-## Building
+## Build from source
 
 You need the .NET 10 SDK and Visual Studio with the C++ build tools.
 
@@ -97,9 +158,26 @@ cd snap-lite
 .\build.ps1 -Test
 ```
 
-The exe is written to `dist\`. Set the `SNAPLITE_TRACE` environment variable to a file path to log how long each step of a capture takes.
+This runs the tests and writes the exe to `dist\`. Set the `SNAPLITE_TRACE` environment variable to a file path to log how long each step of a capture takes.
 
-All user-visible text lives in [Strings.cs](src/SnapLite/App/Strings.cs), with the languages side by side.
+| Folder | Contents |
+|---|---|
+| `src/SnapLite/App` | Start-up, tray icon, shortcuts, settings and [all user-visible text](src/SnapLite/App/Strings.cs) |
+| `src/SnapLite/Overlay` | Choosing an area, the toolbars and the drawing tools |
+| `src/SnapLite/Imaging` | Screen capture, finding windows and parts of apps, image files |
+| `src/SnapLite/Recording` | Screen recording |
+| `src/SnapLite/Interop` | Win32 and COM declarations |
+| `tests/SnapLite.Tests` | Tests |
+| `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/) |
+| `tools` | Scripts that draw the icon and the intro video |
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome.
+
+- **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with your Windows version, the number of monitors and their scaling, and what you did. Reports from Windows 10 and from several monitors help most, as neither has been tested yet.
+- **Code:** for anything larger than a fix, open an issue first. Run `.\build.ps1 -Test` before you send a pull request. SnapLite is meant to stay small and to work offline, so changes that add a dependency or use the network need a good reason.
+- **Translations:** all texts are in [Strings.cs](src/SnapLite/App/Strings.cs), with the languages side by side. A missing translation is a compile error.
 
 ## License
 
