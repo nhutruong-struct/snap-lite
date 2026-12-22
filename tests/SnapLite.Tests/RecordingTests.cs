@@ -92,6 +92,73 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Sound_plays_at_the_time_it_was_written(bool hardware)
+    {
+        string path = Path.Combine(_folder, $"sync-{hardware}.mp4");
+        using (var writer = new Mp4Writer(path, 320, 240, 30, audio: true, device: 0, allowHardware: hardware))
+        {
+            // Silence, then a tone from exactly 1 s, written as the sound thread does: 100 ms at a time.
+            var chunk = new short[4800 * 2];
+            for (int i = 0; i < 20; i++)
+            {
+                for (int f = 0; f < 4800; f++)
+                    chunk[f * 2] = chunk[f * 2 + 1] = i < 10 ? (short)0 : (short)(Math.Sin((i * 4800 + f) * 2 * Math.PI * 440 / 48000) * 12000);
+                writer.WriteAudio(chunk, i * 1_000_000L);
+            }
+            for (int slot = 0; slot < 60; slot++)
+            {
+                nint frame = writer.NewFrame();
+                writer.Fill(frame, (rows, pitch) => Pattern(rows, pitch, 320, 240, 0));
+                writer.WriteFrame(frame, slot);
+            }
+            Assert.Equal(0, writer.Finish());
+        }
+        long onset = SoundOnset(path);
+        // Within 20 ms: AAC starts a little early, which the decoder takes away again.
+        Assert.True(Math.Abs(onset - 10_000_000) <= 200_000, $"tone heard at {onset}"); // measured: 0.1 ms
+    }
+
+    /// <summary>When the decoded sound first gets loud, in 100 ns units.</summary>
+    private static long SoundOnset(string path)
+    {
+        const uint firstAudio = 0xFFFFFFFD;
+        nint reader = 0, type = Mf.CreateMediaType();
+        try
+        {
+            Com.Check(Mf.MFCreateSourceReaderFromURL(path, 0, out reader), "MFCreateSourceReaderFromURL");
+            Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeAudio);
+            Mf.SetGuid(type, Mf.Subtype, Mf.FormatPcm);
+            Com.Check(Com.Call(reader, 7, unchecked((nint)firstAudio), 0, type), "SetCurrentMediaType");
+            while (true)
+            {
+                uint actual, flags;
+                long time;
+                nint sample;
+                Com.Check(((delegate* unmanaged<nint, uint, uint, uint*, uint*, long*, nint*, int>)Com.Slot(reader, 9))(reader, firstAudio, 0, &actual, &flags, &time, &sample), "ReadSample");
+                if ((flags & 2) != 0 || sample == 0) return -1;
+                nint buffer = Com.Get(sample, 41, "ConvertToContiguousBuffer");
+                byte* data;
+                uint max, length;
+                Com.Check(Com.Call(buffer, 3, (nint)(&data), (nint)(&max), (nint)(&length)), "Lock");
+                long found = -1;
+                for (int i = 0; i < length / 4 && found < 0; i++)
+                    if (Math.Abs((int)((short*)data)[i * 2]) > 3000) found = time + i * 10_000_000L / 48000;
+                Com.Call(buffer, 4);
+                Com.Release(buffer);
+                Com.Release(sample);
+                if (found >= 0) return found;
+            }
+        }
+        finally
+        {
+            Com.Release(type);
+            Com.Release(reader);
+        }
+    }
+
     /// <summary>Decodes one frame and gives the green value, near enough the brightness, in the middle of two rows.</summary>
     private static (int, int) BrightnessAt(string path, int frame, int row1, int row2)
     {
@@ -394,5 +461,91 @@ public class RecorderBarTests
         Assert.Contains(SnapLite.App.Strings.NoSpeakers, both);
         Assert.Contains(SnapLite.App.Strings.MicrophoneBlocked, both);
         Assert.Equal(2, AudioText.Long(AudioIssues.NoSpeakers | AudioIssues.NoMicrophone).Split('\n').Length);
+    }
+}
+
+/// <summary>The mixer with made-up sound: the computer's and a microphone's, as WASAPI hands them over.</summary>
+public class AudioMixerTests
+{
+    private static float[] Constant(int frames, float value) => Enumerable.Repeat(value, frames * AudioMixer.Channels).ToArray();
+
+    private static short[] TakeAll(AudioMixer mixer, long upTo)
+    {
+        var output = new short[(upTo - mixer.Taken) * AudioMixer.Channels];
+        Assert.Equal((int)(upTo - mixer.Taken), mixer.Take(upTo, output));
+        return output;
+    }
+
+    [Fact]
+    public void Two_sources_add_up_and_gaps_are_silence()
+    {
+        var mixer = new AudioMixer(2);
+        mixer.Add(0, 0, Constant(4800, 0.25f));      // computer sound, the first 100 ms
+        mixer.Add(1, 2400, Constant(4800, 0.5f));    // microphone, from 50 ms to 150 ms
+        var mixed = TakeAll(mixer, 9600);
+        short Frame(int f) => mixed[f * 2];
+        Assert.Equal(8192, Frame(100));              // 0.25
+        Assert.Equal(24575, Frame(3000));            // 0.25 + 0.5
+        Assert.Equal(16384, Frame(6000));            // 0.5
+        Assert.Equal(0, Frame(8000));                // nothing: silence
+        Assert.Equal(0, mixer.Dropped);
+    }
+
+    [Fact]
+    public void Loud_sound_is_clipped_not_wrapped()
+    {
+        var mixer = new AudioMixer(2);
+        mixer.Add(0, 0, Constant(10, 0.9f));
+        mixer.Add(1, 0, Constant(10, 0.9f));
+        Assert.All(TakeAll(mixer, 10), s => Assert.Equal(short.MaxValue, s));
+    }
+
+    [Fact]
+    public void Jitter_is_absorbed_so_packets_follow_on()
+    {
+        var mixer = new AudioMixer(1);
+        mixer.Add(0, 0, Constant(480, 0.5f));
+        // The next packet says it starts 5 ms late, then one 5 ms early: both are taken as following on.
+        mixer.Add(0, 480 + 240, Constant(480, 0.5f));
+        mixer.Add(0, 960 - 240, Constant(480, 0.5f));
+        var mixed = TakeAll(mixer, 1440);
+        Assert.All(mixed, s => Assert.Equal(16384, s));
+        Assert.Equal(0, mixer.Dropped);
+    }
+
+    [Fact]
+    public void A_long_gap_stays_a_gap_and_late_sound_is_dropped()
+    {
+        var mixer = new AudioMixer(1);
+        mixer.Add(0, 0, Constant(480, 0.5f));
+        mixer.Add(0, 48000, Constant(480, 0.5f));    // a second later: nothing played in between
+        var first = TakeAll(mixer, 48000 + 480);
+        Assert.Equal(0, first[24000 * 2]);
+        Assert.Equal(16384, first[(48000 + 10) * 2]);
+        // Sound for a time already written is dropped rather than shifting what follows.
+        mixer.Add(0, 40000, Constant(480, 0.5f));
+        Assert.Equal(480, mixer.Dropped);
+    }
+
+    [Fact]
+    public void Sound_from_before_the_first_frame_is_cut_off()
+    {
+        var mixer = new AudioMixer(1);
+        mixer.Add(0, -1000, Constant(2000, 0.5f));
+        var mixed = TakeAll(mixer, 1500);
+        Assert.Equal(16384, mixed[0]);
+        Assert.Equal(16384, mixed[999 * 2]);
+        Assert.Equal(0, mixed[1000 * 2]);
+        Assert.Equal(0, mixer.Dropped);
+    }
+
+    [Fact]
+    public void Frames_and_times_convert_both_ways_without_drift()
+    {
+        Assert.Equal(48000, AudioMixer.FrameAt(10_000_000));
+        Assert.Equal(10_000_000, AudioMixer.TimeOf(48000));
+        Assert.Equal(48000L * 3600, AudioMixer.FrameAt(10_000_000L * 3600));
+        Assert.Equal(-1, AudioMixer.FrameAt(-1));
+        Assert.Equal(0, AudioMixer.FrameAt(208));
     }
 }

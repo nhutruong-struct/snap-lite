@@ -15,6 +15,9 @@ internal sealed unsafe class RecordingSession
     public static long MinFreeBytes { get; set; } = 200L << 20;
 
     private readonly int _fps;
+    private readonly bool _systemSound, _microphone;
+    private AudioCapture? _sound;
+    private long _videoEnd;
     private readonly Action _ended;
     private readonly nint _start = Win32.CreateEventW(0, 1, 0, 0), _stop = Win32.CreateEventW(0, 1, 0, 0);
     private RectI _area;
@@ -26,9 +29,9 @@ internal sealed unsafe class RecordingSession
     private readonly Thread _thread;
     private RecordingEnd? _stopReason;
 
-    public RecordingSession(int fps, Action started, Action ended)
+    public RecordingSession(int fps, bool systemSound, bool microphone, Action started, Action ended)
     {
-        _fps = fps;
+        (_fps, _systemSound, _microphone) = (fps, systemSound, microphone);
         Started = started;
         _ended = ended;
         // In the foreground: the file must be finished even while the process is on its way out.
@@ -75,6 +78,8 @@ internal sealed unsafe class RecordingSession
             Win32.GetCursorPos(out var mouse);
             (_device, _context) = Direct3D.CreateDevice(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2));
             Trace.Mark($"ready on {Direct3D.AdapterName(_device)}");
+            _sound = new AudioCapture(_systemSound, _microphone);
+            Issues = _sound.Issues;
             nint* events = stackalloc nint[] { _start, _stop };
             if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) != 0) return;
             Record();
@@ -87,6 +92,7 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
+            _sound?.Dispose();
             Com.Release(ref _context);
             Com.Release(ref _device);
             if (mf) Mf.MFShutdown();
@@ -137,6 +143,11 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
+            if (_sound != null)
+            {
+                _sound.Finish(_videoEnd);
+                Issues |= _sound.Issues;
+            }
             int hr = _writer.Finish();
             _writer.Dispose();
             Trace.Mark($"finished: 0x{hr:X8}");
@@ -153,7 +164,7 @@ internal sealed unsafe class RecordingSession
         {
             try
             {
-                var writer = new Mp4Writer(_path, plan.Width, plan.Height, _fps, audio: false, device, hardware);
+                var writer = new Mp4Writer(_path, plan.Width, plan.Height, _fps, audio: _sound?.HasSound == true, device, hardware);
                 Trace.Mark($"encoder: {writer.Encoder} ({(writer.HardwareEncoder ? "hardware" : "software")}, frames {(writer.OnGpu ? "on the GPU" : "in memory")})");
                 return writer;
             }
@@ -222,6 +233,8 @@ internal sealed unsafe class RecordingSession
                 }
                 if (written++ == 0)
                 {
+                    // Sound starts with the first frame, on the same clock.
+                    _sound?.Start(start, _writer);
                     Volatile.Write(ref _started, start);
                     Started();
                 }
@@ -231,6 +244,7 @@ internal sealed unsafe class RecordingSession
         finally
         {
             Win32.CloseHandle(timer);
+            _videoEnd = clock.TimeOf(clock.Next);
             Trace.Mark($"{written} frames, {clock.Skipped} slots skipped of {clock.Next}");
         }
     }

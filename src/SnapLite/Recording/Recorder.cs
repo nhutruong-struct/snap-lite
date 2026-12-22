@@ -52,7 +52,7 @@ internal static unsafe class Recorder
         Win32.SetWindowDisplayAffinity(s_bar, ExcludeFromCapture);
         int round = 2; // DWMWCP_ROUND; Windows 10 ignores it and keeps square corners
         Win32.DwmSetWindowAttribute(s_bar, 33, &round, sizeof(int));
-        s_session = new RecordingSession(settings.RecordFps,
+        s_session = new RecordingSession(settings.RecordFps, settings.RecordSystemAudio, settings.RecordMicrophone,
             started: () => Win32.PostMessageW(s_bar, BeganMessage, 0, 0),
             ended: () => Win32.PostMessageW(s_bar, EndedMessage, 0, 0));
         Win32.SetTimer(s_bar, Tick, 500, 0);

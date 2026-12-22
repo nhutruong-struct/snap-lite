@@ -1,0 +1,233 @@
+using System.Diagnostics;
+using SnapLite.App;
+using SnapLite.Interop;
+using Trace = SnapLite.App.Trace;
+
+namespace SnapLite.Recording;
+
+/// <summary>
+/// Records the sound the computer plays (WASAPI loopback) and the microphone, each when asked, in 48 kHz stereo
+/// float that Windows converts to, and gives it to the writer on the video's clock. A source that cannot be used is
+/// reported in <see cref="Issues"/> and the recording goes on without it.
+/// </summary>
+internal sealed unsafe class AudioCapture : IDisposable
+{
+    private const int Render = 0, CaptureFlow = 1, ConsoleRole = 0, ClsctxAll = 0x17;
+    private const uint Loopback = 0x00020000, AutoConvertPcm = 0x80000000, SrcDefaultQuality = 0x08000000;
+    private const uint Silent = 0x2;
+    private const int NotFound = unchecked((int)0x80070490), AccessDenied = unchecked((int)0x80070005);
+    private const int DeviceInvalidated = unchecked((int)0x88890004);
+    /// <summary>Sound is taken this long after it was recorded, so that what is still on its way is not cut off.</summary>
+    private const long Margin = 2_000_000;
+
+    private static readonly Guid s_enumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    private static readonly Guid s_enumerator = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
+    private static readonly Guid s_audioClient = new("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
+    private static readonly Guid s_captureClient = new("C8ADBD64-E71E-48a0-A4DE-185C395CD317");
+    private static readonly Guid s_ieeeFloat = new("00000003-0000-0010-8000-00aa00389b71");
+
+    private sealed class Source(int flow)
+    {
+        public readonly int Flow = flow;
+        public nint Client, Capture;
+        public long Packets, NextRetry;
+    }
+
+    private readonly List<Source> _sources = [];
+    private readonly AudioMixer _mixer;
+    private readonly short[] _chunk = new short[AudioMixer.Rate / 10 * AudioMixer.Channels];
+    private Thread? _thread;
+    private volatile bool _stop;
+    private long _start;
+    private Mp4Writer? _writer;
+
+    public AudioIssues Issues { get; private set; }
+    public bool HasSound => _sources.Count > 0;
+
+    /// <summary>Opens the sources that were asked for, ready to start. Call on a thread with COM.</summary>
+    public AudioCapture(bool system, bool microphone)
+    {
+        if (system) TryAdd(Render, AudioIssues.NoSpeakers, AudioIssues.NoSpeakers);
+        if (microphone) TryAdd(CaptureFlow, AudioIssues.NoMicrophone, AudioIssues.MicrophoneBlocked);
+        _mixer = new AudioMixer(Math.Max(1, _sources.Count));
+    }
+
+    private void TryAdd(int flow, AudioIssues missing, AudioIssues denied)
+    {
+        var source = new Source(flow);
+        int hr = Open(source);
+        Trace.Mark($"audio {(flow == Render ? "of the computer" : "of the microphone")}: 0x{hr:X8}");
+        if (hr >= 0) _sources.Add(source);
+        else Issues |= hr == NotFound ? missing : hr == AccessDenied ? denied : AudioIssues.AudioFailed;
+    }
+
+    private static int Open(Source source)
+    {
+        nint enumerator = 0, device = 0;
+        try
+        {
+            int hr = Win32.CoCreateInstance(s_enumeratorClass, 0, ClsctxAll, s_enumerator, out enumerator);
+            if (hr < 0) return hr;
+            hr = ((delegate* unmanaged<nint, int, int, nint*, int>)Com.Slot(enumerator, 4))(enumerator, source.Flow, ConsoleRole, &device);
+            if (hr < 0) return hr;
+            if (device == 0) return NotFound;
+            var iid = s_audioClient;
+            nint client;
+            hr = ((delegate* unmanaged<nint, Guid*, uint, nint, nint*, int>)Com.Slot(device, 3))(device, &iid, ClsctxAll, 0, &client);
+            if (hr < 0) return hr;
+            source.Client = client;
+            // WAVEFORMATEXTENSIBLE, packed: 48 kHz stereo 32-bit float; Windows converts from whatever the device uses.
+            byte* format = stackalloc byte[40];
+            *(ushort*)format = 0xFFFE;
+            *(ushort*)(format + 2) = AudioMixer.Channels;
+            *(uint*)(format + 4) = AudioMixer.Rate;
+            *(uint*)(format + 8) = AudioMixer.Rate * AudioMixer.Channels * 4;
+            *(ushort*)(format + 12) = AudioMixer.Channels * 4;
+            *(ushort*)(format + 14) = 32;
+            *(ushort*)(format + 16) = 22;
+            *(ushort*)(format + 18) = 32;
+            *(uint*)(format + 20) = 0x3; // front left and right
+            *(Guid*)(format + 24) = s_ieeeFloat;
+            uint flags = AutoConvertPcm | SrcDefaultQuality | (source.Flow == Render ? Loopback : 0);
+            hr = ((delegate* unmanaged<nint, int, uint, long, long, byte*, Guid*, int>)Com.Slot(client, 3))(client, 0, flags, 2_000_000, 0, format, null);
+            if (hr < 0) return hr;
+            iid = s_captureClient;
+            nint capture;
+            hr = ((delegate* unmanaged<nint, Guid*, nint*, int>)Com.Slot(client, 14))(client, &iid, &capture);
+            if (hr < 0) return hr;
+            source.Capture = capture;
+            return 0;
+        }
+        finally
+        {
+            Com.Release(device);
+            Com.Release(enumerator);
+            if (source.Capture == 0) Com.Release(ref source.Client);
+        }
+    }
+
+    /// <summary>Starts recording; <paramref name="start"/> is the <see cref="Stopwatch"/> time of the first video frame.</summary>
+    public void Start(long start, Mp4Writer writer)
+    {
+        if (!HasSound || _thread != null) return;
+        (_start, _writer) = (ToTime(start), writer);
+        foreach (var s in _sources) Com.Call(s.Client, 10);
+        _thread = new Thread(Run, 256 * 1024) { Name = "Sound" };
+        _thread.Start();
+    }
+
+    /// <summary>Stops and writes the sound up to the end of the video, silence where there was none.</summary>
+    public void Finish(long videoEnd)
+    {
+        if (_thread == null) return;
+        _stop = true;
+        _thread.Join();
+        _thread = null;
+        try { Read(); }
+        catch (Exception ex) when (ex is ComException) { Issues |= AudioIssues.AudioFailed; }
+        Write(AudioMixer.FrameAt(videoEnd));
+        foreach (var s in _sources) if (s.Client != 0) Com.Call(s.Client, 11);
+        Trace.Mark($"sound: {string.Join(", ", _sources.Select(s => s.Packets))} packets, {_mixer.Dropped} frames dropped, {_mixer.Taken} written");
+    }
+
+    private void Run()
+    {
+        Win32.CoInitializeEx(0, 0);
+        try
+        {
+            while (!_stop)
+            {
+                Thread.Sleep(10);
+                Read();
+                Write(AudioMixer.FrameAt(ToTime(Stopwatch.GetTimestamp()) - _start - Margin));
+            }
+        }
+        catch (Exception ex)
+        {
+            // The video goes on; the rest of the sound is silence.
+            ErrorLog.Write(ex);
+            Issues |= AudioIssues.AudioFailed;
+        }
+    }
+
+    private void Read()
+    {
+        for (int i = 0; i < _sources.Count; i++)
+        {
+            var s = _sources[i];
+            if (s.Capture == 0)
+            {
+                Reopen(s);
+                continue;
+            }
+            while (true)
+            {
+                byte* data;
+                uint frames, flags;
+                long position, qpc;
+                int hr = ((delegate* unmanaged<nint, byte**, uint*, uint*, long*, long*, int>)Com.Slot(s.Capture, 3))(s.Capture, &data, &frames, &flags, &position, &qpc);
+                if (hr == DeviceInvalidated)
+                {
+                    // Unplugged, or the default device changed: carry on with the new default one.
+                    Trace.Mark("audio device lost");
+                    Close(s);
+                    break;
+                }
+                Com.Check(hr, "IAudioCaptureClient.GetBuffer");
+                if (hr != 0 || frames == 0) break; // AUDCLNT_S_BUFFER_EMPTY
+                var samples = new ReadOnlySpan<float>(data, (int)frames * AudioMixer.Channels);
+                long at = AudioMixer.FrameAt(qpc - _start);
+                if ((flags & Silent) != 0) AddSilence(i, at, (int)frames);
+                else _mixer.Add(i, at, samples);
+                Com.Call(s.Capture, 4, (nint)frames);
+                s.Packets++;
+            }
+        }
+    }
+
+    private void AddSilence(int source, long at, int frames)
+    {
+        Span<float> zeros = stackalloc float[512 * AudioMixer.Channels];
+        zeros.Clear();
+        for (int done = 0; done < frames; done += 512)
+            _mixer.Add(source, at + done, zeros[..(Math.Min(512, frames - done) * AudioMixer.Channels)]);
+    }
+
+    private void Reopen(Source s)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (now < s.NextRetry) return;
+        s.NextRetry = now + Stopwatch.Frequency;
+        if (Open(s) >= 0) Com.Call(s.Client, 10);
+        else Close(s);
+    }
+
+    private void Write(long upTo)
+    {
+        while (true)
+        {
+            long from = _mixer.Taken;
+            int frames = _mixer.Take(upTo, _chunk);
+            if (frames == 0) return;
+            _writer!.WriteAudio(_chunk.AsSpan(0, frames * AudioMixer.Channels), AudioMixer.TimeOf(from));
+        }
+    }
+
+    private static long ToTime(long timestamp) =>
+        timestamp / Stopwatch.Frequency * 10_000_000 + timestamp % Stopwatch.Frequency * 10_000_000 / Stopwatch.Frequency;
+
+    private static void Close(Source s)
+    {
+        Com.Release(ref s.Capture);
+        if (s.Client != 0) Com.Call(s.Client, 11);
+        Com.Release(ref s.Client);
+    }
+
+    public void Dispose()
+    {
+        _stop = true;
+        _thread?.Join();
+        foreach (var s in _sources) Close(s);
+        _sources.Clear();
+    }
+}
