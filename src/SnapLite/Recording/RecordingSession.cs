@@ -24,8 +24,9 @@ internal sealed unsafe class RecordingSession
     private RectI _area;
     private string _path = "";
     private nint _device, _context;
-    private long _started;
+    private long _started, _chosenAt;
     private Mp4Writer _writer = null!;
+    private ScreenSource? _source;
 
     private readonly Thread _thread;
     private RecordingEnd? _stopReason;
@@ -50,7 +51,7 @@ internal sealed unsafe class RecordingSession
 
     public void Begin(RectI area, string path)
     {
-        (_area, _path) = (area, path);
+        (_area, _path, _chosenAt) = (area, path, Stopwatch.GetTimestamp());
         Win32.SetEvent(_start);
     }
 
@@ -103,12 +104,16 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
+            // The file is complete: the tray app can go on while the capture and the devices close, which takes up
+            // to a second.
+            _ended();
+            _source?.Dispose();
+            Trace.Mark("capture closed");
             _sound?.Dispose();
             Com.Release(ref _context);
             Com.Release(ref _device);
             if (mf) Mf.MFShutdown();
             Trace.Flush();
-            _ended();
         }
     }
 
@@ -137,11 +142,12 @@ internal sealed unsafe class RecordingSession
         {
             if (Stopped) return;
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
-            using var source = new ScreenSource(_device, _context, monitors, plan);
+            var source = _source = new ScreenSource(_device, _context, monitors, plan);
             Trace.Mark("capture started");
-            // The overlay has just closed: give the compositor a moment so that it is not in the first frame, taking
-            // pictures meanwhile so that the pool keeps the newest. The first one may take longer; time starts with it.
-            long now = Stopwatch.GetTimestamp(), settled = now + Stopwatch.Frequency * 15 / 100, until = now + Stopwatch.Frequency * 2;
+            // The overlay closed when the area was sent: give the compositor a moment from then so that it is not in
+            // the first frame, taking pictures meanwhile so that the pool keeps the newest. The first one may take
+            // longer; time starts with it.
+            long now = Stopwatch.GetTimestamp(), settled = _chosenAt + Stopwatch.Frequency * 15 / 100, until = now + Stopwatch.Frequency * 2;
             while (true)
             {
                 source.Update();
@@ -156,7 +162,7 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
-            Trace.Mark("capture closed");
+            Trace.Mark("frames done");
             if (_sound != null)
             {
                 _sound.Finish(_videoEnd);
