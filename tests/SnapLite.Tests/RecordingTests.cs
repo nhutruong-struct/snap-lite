@@ -401,6 +401,20 @@ public class RecordingFlowTests
     }
 
     [Fact]
+    public void An_overlay_that_could_not_open_leaves_nothing_to_wait_for()
+    {
+        var rec = new FakeRecorder();
+        var flow = new RecordingFlow(rec);
+        Assert.True(flow.Choose());
+        flow.Chosen(null, ""); // opening the overlay threw, before any recorder was started
+        Assert.Equal(RecordingStage.Idle, flow.Stage);
+        Assert.False(flow.TakeQueued());
+        Assert.True(flow.Choose());
+        Assert.True(flow.Launch());
+        Assert.Equal(["launch"], rec.Calls);
+    }
+
+    [Fact]
     public void A_recorder_that_fails_while_the_user_chooses_is_reported_and_the_shortcut_works_again()
     {
         var rec = new FakeRecorder();

@@ -31,7 +31,10 @@ internal static unsafe class RecordingControl
     public static void Toggle()
     {
         if (s_flow.RequestStop()) { Changed?.Invoke(); return; }
-        if (OverlayWindow.IsOpen || !s_flow.Choose()) return;
+        if (OverlayWindow.IsOpen) return;
+        // Choosing without an overlay: the last one could not open (the screen could not be read, for example).
+        s_flow.Chosen(null, "");
+        if (!s_flow.Choose()) return;
         OverlayWindow.Open(s_settings, (_, _, _) => { }, Chosen);
         if (OverlayWindow.IsOpen) Win32.PostMessageW(s_hwnd, LaunchMessage, 0, 0);
         else s_flow.Chosen(null, "");

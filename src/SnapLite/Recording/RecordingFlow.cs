@@ -83,13 +83,18 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         process.Stop();
     }
 
-    /// <summary>The overlay closed: with an area to record, or null when the user cancelled.</summary>
+    /// <summary>
+    /// The overlay closed: with an area to record, or null when the user cancelled or the overlay could not be
+    /// opened at all.
+    /// </summary>
     public void Chosen(RectI? area, string path)
     {
         if (Stage != RecordingStage.Choosing) return;
         if (area is not { } a)
         {
-            Stage = RecordingStage.Stopping;
+            // Without a recorder there is nothing to wait for.
+            if (!_launched) Reset();
+            else Stage = RecordingStage.Stopping;
             if (_ready) StopProcess();
             return;
         }
