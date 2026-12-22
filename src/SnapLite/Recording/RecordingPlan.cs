@@ -2,11 +2,28 @@ namespace SnapLite.Recording;
 
 /// <summary>
 /// The part of the screen that is recorded and the size of the video. H.264 with 4:2:0 colour needs even sizes, and
-/// encoders accept at most 4096×2304 (level 5.1): larger areas are halved, as often as needed.
+/// encoders accept at most 4096×2304 (level 5.1): larger areas are reduced to fit. Areas smaller than Full HD are
+/// enlarged to it by whole numbers, each pixel becoming 2×2, 3×3 and so on: a player that fills the screen then has
+/// little left to blur, and colours, of which H.264 keeps one for every 2×2 pixels, stay as sharp as the screen's.
 /// </summary>
-internal readonly record struct VideoPlan(RectI Source, int Width, int Height, int Halvings)
+internal readonly record struct VideoPlan(RectI Source, int Width, int Height)
 {
-    public const int MaxWidth = 4096, MaxHeight = 2304, MinSize = 32;
+    public const int MaxWidth = 4096, MaxHeight = 2304, FullWidth = 1920, FullHeight = 1080, MinSize = 32;
+
+    public bool IsEnlarged => Width > Source.Width;
+    public bool IsReduced => Width < Source.Width;
+    /// <summary>How often the area can be halved without getting smaller than the video.</summary>
+    public int Halvings
+    {
+        get
+        {
+            int n = 0;
+            while (Source.Width >> (n + 1) >= Width && Source.Height >> (n + 1) >= Height) n++;
+            return n;
+        }
+    }
+    /// <summary>The same without enlarging, for encoders to which every pixel is work for the processor.</summary>
+    public VideoPlan NotEnlarged => IsEnlarged ? new VideoPlan(Source, Source.Width, Source.Height) : this;
 
     /// <param name="area">What the user chose, in screen pixels.</param>
     /// <param name="bounds">The monitor it is on; a tiny area grows inside it to the smallest size encoders accept.</param>
@@ -19,16 +36,25 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height, i
             int x = Math.Clamp(area.L + (area.Width - w) / 2, bounds.L, bounds.R - w), y = Math.Clamp(area.T + (area.Height - h) / 2, bounds.T, bounds.B - h);
             area = RectI.FromSize(x, y, w, h);
         }
-        int halvings = 0;
-        while ((area.Width >> halvings) > MaxWidth || (area.Height >> halvings) > MaxHeight) halvings++;
-        // A multiple of 2^(halvings+1), so that every halving and the final even size come out exact.
-        int mask = ~((2 << halvings) - 1);
-        var source = RectI.FromSize(area.L, area.T, area.Width & mask, area.Height & mask);
-        return new VideoPlan(source, source.Width >> halvings, source.Height >> halvings, halvings);
+        var source = RectI.FromSize(area.L, area.T, area.Width & ~1, area.Height & ~1);
+        int width = source.Width, height = source.Height;
+        if (width > MaxWidth || height > MaxHeight)
+        {
+            bool wide = (long)width * MaxHeight > (long)height * MaxWidth;
+            return new VideoPlan(source,
+                wide ? MaxWidth : Math.Max(MinSize, (int)((long)width * MaxHeight / height) & ~1),
+                wide ? Math.Max(MinSize, (int)((long)height * MaxWidth / width) & ~1) : MaxHeight);
+        }
+        int full = Math.Min((FullWidth + width - 1) / width, (FullHeight + height - 1) / height); // one side at least is Full HD
+        int times = Math.Max(1, Math.Min(full, Math.Min(MaxWidth / width, MaxHeight / height)));
+        return new VideoPlan(source, width * times, height * times);
     }
 
-    /// <summary>Bits per second: about 0.1 bit per pixel and frame, which keeps text sharp in screen recordings.</summary>
-    public static uint Bitrate(int width, int height, int fps) => (uint)Math.Clamp((long)width * height * fps / 10, 1_000_000, 40_000_000);
+    /// <summary>
+    /// Bits per second for encoders that cannot keep a constant quality: 0.2 bit per pixel and frame, so that text is
+    /// sharp again soon after the screen changed.
+    /// </summary>
+    public static uint Bitrate(int width, int height, int fps) => (uint)Math.Clamp((long)width * height * fps / 5, 2_000_000, 80_000_000);
 }
 
 /// <summary>
@@ -81,7 +107,7 @@ internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRec
 
 /// <summary>What the user is told about a recording that goes ahead anyway: sound that could not be recorded, a smaller video.</summary>
 [Flags]
-internal enum RecordingIssues { None = 0, NoSpeakers = 1, NoMicrophone = 2, MicrophoneBlocked = 4, AudioFailed = 8, HalfSize = 16 }
+internal enum RecordingIssues { None = 0, NoSpeakers = 1, NoMicrophone = 2, MicrophoneBlocked = 4, AudioFailed = 8, Reduced = 16 }
 
 internal static class IssueText
 {
@@ -91,7 +117,7 @@ internal static class IssueText
         (RecordingIssues.NoMicrophone, Strings.NoMicrophone, Strings.NoMicrophoneText),
         (RecordingIssues.MicrophoneBlocked, Strings.MicrophoneBlocked, Strings.MicrophoneBlockedText),
         (RecordingIssues.AudioFailed, Strings.AudioFailed, Strings.AudioFailedText),
-        (RecordingIssues.HalfSize, Strings.HalfSize, Strings.HalfSizeText),
+        (RecordingIssues.Reduced, Strings.Reduced, Strings.ReducedText),
     ];
 
     /// <summary>For the recording bar, or null when all is well.</summary>

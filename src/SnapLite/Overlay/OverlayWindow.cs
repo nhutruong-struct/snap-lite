@@ -34,7 +34,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     /// <summary>Closes the overlay as if the user had cancelled.</summary>
     public static void CloseCurrent() => s_current?.Close();
 
-    /// <param name="settings">User settings; drawing colour and width are written back to it.</param>
+    /// <param name="settings">User settings; drawing colour and width and what to record are written back to it.</param>
     /// <param name="save">Encodes and writes the picture in the background.</param>
     /// <param name="record">
     /// Set to choose an area to record instead: receives it in screen pixels, or null when the user closed the overlay.
@@ -58,7 +58,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         _settings = settings;
         _save = save;
         _record = record;
-        _controller = new OverlayController(image, settings.Style, this, windows, record != null);
+        _controller = new OverlayController(image, settings.Style, this, windows, record != null ? settings.Recording : null);
         if (!s_registered)
         {
             Win32.RegisterClass(ClassName, &WndProc);
@@ -223,6 +223,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         _record = null;
         record?.Invoke(null);
     }
+
+    public void SetupChanged(Recording.RecordingSetup setup) => _settings.Recording = setup;
 
     public void Record(RectI area)
     {

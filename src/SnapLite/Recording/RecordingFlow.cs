@@ -18,7 +18,9 @@ internal interface IRecorderProcess
 {
     /// <summary>Starts the recorder; it says when it is ready. False when it could not be started.</summary>
     bool Launch();
-    void Start(RectI area, string path);
+    void Start(RecordingRequest request);
+    /// <summary>Pauses the recording, or goes on with a paused one.</summary>
+    void TogglePause();
     /// <summary>Stops the recording, or closes the recorder when nothing was started.</summary>
     void Stop();
 }
@@ -30,11 +32,13 @@ internal interface IRecorderProcess
 internal sealed class RecordingFlow(IRecorderProcess process)
 {
     private bool _launched, _ready, _stopSent, _queued;
-    private (RectI Area, string Path)? _pending;
+    private RecordingRequest? _pending;
 
     public RecordingStage Stage { get; private set; }
     /// <summary>The file being recorded, once the area is chosen.</summary>
     public string? Path { get; private set; }
+    /// <summary>Whether the recording stands still, as the recorder last said.</summary>
+    public bool Paused { get; private set; }
 
     /// <summary>
     /// The user wants to choose an area: true to open the overlay now. A recorder left over from a choice that was
@@ -84,13 +88,13 @@ internal sealed class RecordingFlow(IRecorderProcess process)
     }
 
     /// <summary>
-    /// The overlay closed: with an area to record, or null when the user cancelled or the overlay could not be
+    /// The overlay closed: with something to record, or null when the user cancelled or the overlay could not be
     /// opened at all.
     /// </summary>
-    public void Chosen(RectI? area, string path)
+    public void Chosen(RecordingRequest? chosen)
     {
         if (Stage != RecordingStage.Choosing) return;
-        if (area is not { } a)
+        if (chosen is not { } request)
         {
             // Without a recorder there is nothing to wait for.
             if (!_launched) Reset();
@@ -99,9 +103,9 @@ internal sealed class RecordingFlow(IRecorderProcess process)
             return;
         }
         Stage = RecordingStage.Starting;
-        Path = path;
-        if (_ready) process.Start(a, path);
-        else _pending = (a, path);
+        Path = request.Path;
+        if (_ready) process.Start(request);
+        else _pending = request;
     }
 
     /// <summary>The recorder has prepared the GPU and the encoder.</summary>
@@ -110,10 +114,10 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         if (_ready) return;
         _ready = true;
         if (Stage == RecordingStage.Stopping) StopProcess();
-        else if (_pending is { } p)
+        else if (_pending is { } request)
         {
             _pending = null;
-            process.Start(p.Area, p.Path);
+            process.Start(request);
         }
     }
 
@@ -122,11 +126,26 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         if (Stage == RecordingStage.Starting) Stage = RecordingStage.Recording;
     }
 
+    /// <summary>The user asked to pause or to go on. False when nothing is being recorded.</summary>
+    public bool TogglePause()
+    {
+        if (Stage != RecordingStage.Recording) return false;
+        process.TogglePause();
+        return true;
+    }
+
+    /// <summary>The recorder paused or went on, also when the user used its own bar for that.</summary>
+    public void PauseChanged(bool paused)
+    {
+        if (Stage == RecordingStage.Recording) Paused = paused;
+    }
+
     /// <summary>The user asked to stop. False when there is nothing to stop.</summary>
     public bool RequestStop()
     {
         if (Stage is not (RecordingStage.Starting or RecordingStage.Recording)) return false;
         Stage = RecordingStage.Stopping;
+        Paused = false;
         // Before it is ready the recorder has not been told the area yet: it just closes.
         _pending = null;
         if (_ready) StopProcess();
@@ -147,7 +166,7 @@ internal sealed class RecordingFlow(IRecorderProcess process)
     private void Reset()
     {
         Stage = RecordingStage.Idle;
-        (_launched, _ready, _stopSent, _pending) = (false, false, false, null);
+        (_launched, _ready, _stopSent, _pending, Paused) = (false, false, false, null, false);
     }
 
     /// <summary>

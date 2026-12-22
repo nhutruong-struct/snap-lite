@@ -10,6 +10,11 @@ namespace SnapLite.Recording;
 internal sealed unsafe class Mp4Writer : IDisposable
 {
     public const int AudioRate = 48000, AudioChannels = 2, PoolSize = 6;
+    /// <summary>
+    /// Out of 100. Text is within 1 dB of what 90 gives, while a moving picture takes a fifth of the space (4 against
+    /// 21 Mbit/s at 1080p30).
+    /// </summary>
+    private const uint Quality = 80;
 
     private readonly Lock _lock = new();
     private nint _writer, _allocator, _manager;
@@ -31,7 +36,7 @@ internal sealed unsafe class Mp4Writer : IDisposable
     public Mp4Writer(string path, int width, int height, int fps, bool audio, nint device, bool allowHardware)
     {
         (Width, Height, HasAudio, _clock) = (width, height, audio, new FrameClock(fps));
-        nint attributes = 0, output = 0, input = 0;
+        nint attributes = 0, output = 0, input = 0, encoding = 0;
         try
         {
             attributes = Mf.CreateAttributes(4);
@@ -56,6 +61,11 @@ internal sealed unsafe class Mp4Writer : IDisposable
             Mf.SetUInt32(output, Mf.AvgBitrate, VideoPlan.Bitrate(width, height, fps));
             SetVideoShape(output, width, height, fps);
             Mf.SetUInt32(output, Mf.Mpeg2Profile, 100); // High
+            // Players guess the colours of a file that does not name them, and not all guess the same.
+            Mf.SetUInt32(output, Mf.YuvMatrix, 1); // BT.709, as are the next two
+            Mf.SetUInt32(output, Mf.Primaries, 2);
+            Mf.SetUInt32(output, Mf.TransferFunction, 5);
+            Mf.SetUInt32(output, Mf.NominalRange, 2); // 16-235
             _video = AddStream(output);
 
             input = Mf.CreateMediaType();
@@ -64,7 +74,13 @@ internal sealed unsafe class Mp4Writer : IDisposable
             SetVideoShape(input, width, height, fps);
             Mf.SetUInt32(input, Mf.DefaultStride, (uint)(width * 4)); // top-down rows
             Mf.SetUInt32(input, Mf.AllSamplesIndependent, 1);
-            Com.Check(Com.Call(_writer, 4, (nint)_video, input, 0), "SetInputMediaType video");
+            // The same quality for every picture. With a bit rate to keep instead, text turned blurry whenever the
+            // screen changed and took seconds to get sharp again; that is left for encoders that offer nothing else.
+            encoding = Mf.CreateAttributes(2);
+            Mf.SetUInt32(encoding, Mf.RateControlMode, 3); // eAVEncCommonRateControlMode_Quality
+            Mf.SetUInt32(encoding, Mf.EncoderQuality, Quality);
+            if (Com.Call(_writer, 4, (nint)_video, input, encoding) < 0)
+                Com.Check(Com.Call(_writer, 4, (nint)_video, input, 0), "SetInputMediaType video");
 
             if (audio)
             {
@@ -91,6 +107,7 @@ internal sealed unsafe class Mp4Writer : IDisposable
             Com.Release(attributes);
             Com.Release(output);
             Com.Release(input);
+            Com.Release(encoding);
         }
     }
 

@@ -28,8 +28,10 @@ internal sealed unsafe class ScreenSource : IDisposable
 
     private readonly nint _device, _context;
     private readonly VideoPlan _plan;
+    private readonly bool _pointer;
     private readonly List<Monitor> _monitors = [];
-    private nint _winrtDevice, _current, _mips, _mipsView, _staging;
+    private readonly PictureScaler? _scaler;
+    private nint _winrtDevice, _current, _staging;
 
     /// <summary>A monitor changed size or went away; the recording has to end.</summary>
     public bool Lost { get; private set; }
@@ -37,20 +39,14 @@ internal sealed unsafe class ScreenSource : IDisposable
     public bool HasPicture { get; private set; }
 
     /// <param name="monitors">The monitors the plan's source overlaps, with their bounds in screen pixels.</param>
-    public ScreenSource(nint device, nint context, IReadOnlyList<(nint Handle, RectI Bounds)> monitors, VideoPlan plan)
+    /// <param name="pointer">Whether the mouse pointer is in the pictures.</param>
+    public ScreenSource(nint device, nint context, IReadOnlyList<(nint Handle, RectI Bounds)> monitors, VideoPlan plan, bool pointer)
     {
-        (_device, _context, _plan) = (device, context, plan);
+        (_device, _context, _plan, _pointer) = (device, context, plan, pointer);
         try
         {
             _current = Direct3D.CreateTexture(device, TextureDesc.Bgra(plan.Width, plan.Height));
-            if (plan.Halvings > 0)
-            {
-                var desc = TextureDesc.Bgra(plan.Source.Width, plan.Source.Height);
-                desc.MipLevels = (uint)plan.Halvings + 1;
-                desc.Misc = Direct3D.GenerateMipsFlag;
-                _mips = Direct3D.CreateTexture(device, desc);
-                _mipsView = Direct3D.CreateView(device, _mips);
-            }
+            if (plan.IsEnlarged || plan.IsReduced) _scaler = new PictureScaler(device, plan, _current);
             // Parts of the area that no monitor shows (monitors of different sizes side by side) stay black.
             Direct3D.Clear(device, context, Whole);
 
@@ -81,8 +77,8 @@ internal sealed unsafe class ScreenSource : IDisposable
         return part.IsEmpty ? null : (part.Offset(-monitor.L, -monitor.T), new PointI(part.L - area.L, part.T - area.T));
     }
 
-    /// <summary>Where the monitors' pictures are put together: the video itself, or the full-size level to halve.</summary>
-    private nint Whole => _mips != 0 ? _mips : _current;
+    /// <summary>Where the monitors' pictures are put together: the video itself, or the picture to draw at another size.</summary>
+    private nint Whole => _scaler?.Picture ?? _current;
 
     private void Start(Monitor m, nint monitor)
     {
@@ -108,7 +104,7 @@ internal sealed unsafe class ScreenSource : IDisposable
         nint session2 = Com.Query(m.Session, s_session2);
         if (session2 != 0)
         {
-            Com.Call(session2, 7, 1); // put_IsCursorCaptureEnabled
+            Com.Call(session2, 7, _pointer ? 1 : 0); // put_IsCursorCaptureEnabled
             Com.Release(session2);
         }
         // Without this, Windows draws a yellow frame around the monitor while recording. Older builds lack it.
@@ -127,11 +123,7 @@ internal sealed unsafe class ScreenSource : IDisposable
         bool changed = false;
         foreach (var m in _monitors) changed |= Update(m);
         if (Lost || !changed) return false;
-        if (_mips != 0)
-        {
-            Direct3D.GenerateMips(_context, _mipsView);
-            Direct3D.CopyRegion(_context, _current, 0, _mips, (uint)_plan.Halvings, null);
-        }
+        _scaler?.Run(_context);
         HasPicture = _monitors.TrueForAll(m => m.Seen);
         return true;
     }
@@ -202,8 +194,7 @@ internal sealed unsafe class ScreenSource : IDisposable
         _monitors.Clear();
         Com.Release(ref _winrtDevice);
         Com.Release(ref _staging);
-        Com.Release(ref _mipsView);
-        Com.Release(ref _mips);
+        _scaler?.Dispose();
         Com.Release(ref _current);
     }
 }

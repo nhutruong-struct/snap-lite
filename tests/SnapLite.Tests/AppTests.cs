@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
+using SnapLite.Recording;
 
 namespace SnapLite.Tests;
 
@@ -14,23 +15,34 @@ public class SettingsTests
         {
             RegionHotkey = new Hotkey(Modifiers.Ctrl | Modifiers.Shift, 'X'), ScreenHotkey = default, SaveFolder = @"D:\Screenshots\2026 = ảnh 画像",
             Format = ImageFormat.Jpg, JpegQuality = 75, AskWhereToSave = false, CaptureCursor = true, IncludeTaskbar = false, NotifyAfterSave = false, Language = Language.Japanese,
-            RecordHotkey = new Hotkey(Modifiers.Alt, 'R'), RecordFps = 60, RecordSystemAudio = false, RecordMicrophone = true,
+            RecordHotkey = new Hotkey(Modifiers.Alt, 'R'), PauseHotkey = new Hotkey(Modifiers.Alt, 'P'), VideoFolder = @"E:\Video = 動画", ShowVideoInFolder = false,
+            Recording = new RecordingSetup(Fps: 60, Countdown: 10, SystemSound: false, Microphone: true, Pointer: false, ClickSound: true),
         };
         s.Style.Color = 0xFF0A84FF;
         s.Style.Width = 8;
         var back = Settings.Parse(s.ToLines());
         Assert.Equal(s.ToLines(), back.ToLines());
-        Assert.Equal((new Hotkey(Modifiers.Alt, 'R'), 60, false, true), (back.RecordHotkey, back.RecordFps, back.RecordSystemAudio, back.RecordMicrophone));
+        Assert.Equal((s.RecordHotkey, s.PauseHotkey, s.Recording), (back.RecordHotkey, back.PauseHotkey, back.Recording));
+        Assert.Equal((s.SaveFolder, s.VideoFolder, false), (back.SaveFolder, back.VideoFolder, back.ShowVideoInFolder));
     }
 
     [Fact]
     public void Recording_defaults_keep_the_microphone_off()
     {
-        var s = Settings.Parse(["RecordFps=45", "RecordMicrophone=maybe"]);
-        Assert.Equal(30, s.RecordFps);
-        Assert.True(s.RecordSystemAudio);
-        Assert.False(s.RecordMicrophone);
+        var s = Settings.Parse(["RecordFps=45", "RecordMicrophone=maybe", "RecordCountdown=4", "VideoFolder=relative"]);
+        Assert.Equal(new RecordingSetup(Fps: 30, Countdown: 3, SystemSound: true, Microphone: false, Pointer: true, ClickSound: false), s.Recording);
         Assert.Equal(new Hotkey(Modifiers.Ctrl, Win32.VK_SNAPSHOT), s.RecordHotkey);
+        Assert.Equal(Settings.DefaultVideoFolder, s.VideoFolder);
+        Assert.True(s.ShowVideoInFolder);
+    }
+
+    [Fact]
+    public void Every_shortcut_is_different_by_default()
+    {
+        var s = new Settings();
+        Hotkey[] keys = [s.RegionHotkey, s.ScreenHotkey, s.RecordHotkey, s.PauseHotkey];
+        Assert.Equal(keys.Length, keys.Distinct().Count());
+        Assert.All(keys, k => Assert.True(k.IsUsable));
     }
 
     [Fact]

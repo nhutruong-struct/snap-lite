@@ -40,6 +40,10 @@ internal static unsafe partial class Mf
     public static readonly Guid DefaultStride = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
     public static readonly Guid AllSamplesIndependent = new("c9173739-5e56-461c-b713-46fb995cb95f");
     public static readonly Guid Mpeg2Profile = new("ad76a80b-2d5c-4e0b-b375-64e520137036");
+    public static readonly Guid YuvMatrix = new("3e23d450-2c75-4d25-a00e-b91670d12327");
+    public static readonly Guid NominalRange = new("c21b8ee5-b956-4071-8daf-325edf5cab11");
+    public static readonly Guid Primaries = new("dbfbe4d7-0740-4ee0-8192-850ab0e21935");
+    public static readonly Guid TransferFunction = new("5fb0fce9-be5c-4935-a811-ec838f8eed93");
     public static readonly Guid AudioChannels = new("37e48bf5-645e-4c5b-89de-ada9e29b696a");
     public static readonly Guid AudioSampleRate = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
     public static readonly Guid AudioBitsPerSample = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
@@ -55,6 +59,9 @@ internal static unsafe partial class Mf
     public static readonly Guid AllocatorBindFlags = new("eacf97ad-065c-4408-bee3-fdcbfd128be2");
     public static readonly Guid TransformHardwareUrl = new("2fb866ac-b078-4942-ab6c-003d05cda674");
     public static readonly Guid TransformFriendlyName = new("314ffbae-5b41-4c95-9c19-4e7d586face3");
+    // Encoder settings (codecapi.h).
+    public static readonly Guid RateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
+    public static readonly Guid EncoderQuality = new("fcbf57a3-7ea5-4b0c-9644-69b40c39c391");
     public static readonly Guid CategoryVideoEncoder = new("f79eac7d-e545-4387-bdee-d647d7bde42a");
 
     // ---- interfaces

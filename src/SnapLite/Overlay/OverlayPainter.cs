@@ -1,4 +1,5 @@
 using SnapLite.Imaging;
+using SnapLite.Recording;
 
 namespace SnapLite.Overlay;
 
@@ -92,6 +93,54 @@ internal static class OverlayPainter
         }
     }
 
+    /// <summary>What is on is lit in the accent colour; what is off is dim and struck through.</summary>
+    public static void RecordBar(Surface s, RecordBar bar, RecordingSetup setup, ButtonId hover)
+    {
+        if (!bar.Panel.Intersects(s.Area)) return;
+        float k = bar.Scale;
+        int text = TextPainter.LineHeight(bar.LabelSize);
+        using (var g = new Graphics2D(s, edgeAligned: true))
+        {
+            g.RoundRect(bar.Panel, 8 * k, BarFill, BarBorder);
+            foreach (var (id, rect) in bar.Buttons)
+            {
+                if (id == ButtonId.Record)
+                {
+                    g.RoundRect(rect.Inflate(-(int)(4 * k)), 6 * k, id == hover ? 0xFFFF5A50 : 0xFFE5342A);
+                    float dot = 10 * k;
+                    g.FillEllipse(0xFFFFFFFF, rect.L + 16 * k, rect.T + (rect.Height - dot) / 2, dot, dot);
+                    continue;
+                }
+                if (id == hover) g.RoundRect(rect.Inflate(-(int)k), 5 * k, Hover);
+                bool choice = id != ButtonId.Close, on = Overlay.RecordBar.IsOn(id, setup);
+                var icon = choice ? rect with { B = rect.B - text - (int)(3 * k) } : rect;
+                DrawIcon(g, id, icon, !choice ? Icon : on ? Accent : IconOff, 0, k);
+                if (!on) Strike(g, icon, k);
+            }
+        }
+        s.Fill(bar.Divider, BarBorder);
+        foreach (var (id, rect) in bar.Buttons)
+        {
+            if (id == ButtonId.Close) continue;
+            if (id == ButtonId.Record)
+            {
+                TextPainter.Draw(s, Strings.Record, rect.L + (int)(34 * k), rect.T + (rect.Height - TextPainter.LineHeight(bar.ButtonTextSize)) / 2, bar.ButtonTextSize, 0xFFFFFFFF);
+                continue;
+            }
+            string label = Overlay.RecordBar.LabelOf(id, setup);
+            TextPainter.Draw(s, label, rect.L + (rect.Width - TextPainter.MeasureWidth(label, bar.LabelSize)) / 2, rect.B - text - (int)(4 * k), bar.LabelSize,
+                Overlay.RecordBar.IsOn(id, setup) ? Icon : IconOff);
+        }
+    }
+
+    /// <summary>A line across an icon, with a gap in the colour of the bar so that it stands out from the icon.</summary>
+    private static void Strike(in Graphics2D g, RectI icon, float k)
+    {
+        float x = (icon.L + icon.R) / 2f, y = (icon.T + icon.B) / 2f, d = 7.5f * k, off = 1.4f * k;
+        g.Lines(BarFill, 1.8f * k, new PointF(x - d + off, y - d), new PointF(x + d + off, y + d));
+        g.Lines(IconOff, 1.6f * k, new PointF(x - d, y - d), new PointF(x + d, y + d));
+    }
+
     public static void Palette(Surface s, PaletteLayout p, uint color, int width, PointI mouse, float scale)
     {
         if (!p.Panel.Intersects(s.Area)) return;
@@ -179,9 +228,35 @@ internal static class OverlayPainter
                 g.Lines(ink, w, P(6.5f, 16.5f), P(6.5f, 11), P(13.5f, 11), P(13.5f, 16.5f));
                 g.Lines(ink, w, P(6.5f, 3.5f), P(6.5f, 7), P(11.5f, 7), P(11.5f, 3.5f));
                 break;
-            case ButtonId.Record:
-                g.FillEllipse(0xFFFF3B30, ox + 4 * k, oy + 4 * k, 12 * k, 12 * k);
-                g.Ellipse(ink, w, ox + 2 * k, oy + 2 * k, 16 * k, 16 * k);
+            case ButtonId.SystemSound:
+                g.FillPolygon(ink, P(3, 7.5f), P(6, 7.5f), P(10, 4), P(10, 16), P(6, 12.5f), P(3, 12.5f));
+                g.Arc(ink, w, ox + 9 * k, oy + 7 * k, 5 * k, 6 * k, -60, 120);
+                g.Arc(ink, w, ox + 7 * k, oy + 4 * k, 10.5f * k, 12 * k, -55, 110);
+                break;
+            case ButtonId.Microphone:
+                g.Lines(ink, 5.5f * k, P(10, 5.5f), P(10, 9.5f));
+                g.Arc(ink, w, ox + 4.8f * k, oy + 4 * k, 10.4f * k, 10.4f * k, 10, 160);
+                g.Lines(ink, w, P(10, 14.6f), P(10, 17.2f));
+                g.Lines(ink, w, P(7, 17.2f), P(13, 17.2f));
+                break;
+            case ButtonId.Pointer:
+                g.FillPolygon(ink, P(5, 2.5f), P(5, 15.6f), P(8.3f, 12.6f), P(10.6f, 17.6f), P(13, 16.5f), P(10.7f, 11.7f), P(15, 11.4f));
+                break;
+            case ButtonId.ClickSound:
+                g.FillPolygon(ink, P(8, 7), P(8, 17.4f), P(10.6f, 15), P(12.4f, 18.6f), P(14.2f, 17.8f), P(12.5f, 14.2f), P(16, 13.9f));
+                g.Lines(ink, w, P(8, 1.8f), P(8, 3.8f));
+                g.Lines(ink, w, P(2.6f, 7.2f), P(4.6f, 7.2f));
+                g.Lines(ink, w, P(4.1f, 3.3f), P(5.5f, 4.7f));
+                g.Lines(ink, w, P(11.9f, 3.3f), P(10.5f, 4.7f));
+                break;
+            case ButtonId.Countdown:
+                g.Ellipse(ink, w, ox + 3.5f * k, oy + 4.5f * k, 13 * k, 13 * k);
+                g.Lines(ink, w, P(10, 7.8f), P(10, 11), P(12.4f, 12.6f));
+                g.Lines(ink, w, P(8, 1.9f), P(12, 1.9f));
+                break;
+            case ButtonId.FrameRate:
+                g.Rectangle(ink, w, ox + 2.8f * k, oy + 4.5f * k, 14.4f * k, 11 * k);
+                g.FillPolygon(ink, P(8.2f, 7.2f), P(12.8f, 10), P(8.2f, 12.8f));
                 break;
             case ButtonId.Close:
                 g.Lines(ink, w * 1.1f, P(5, 5), P(15, 15));

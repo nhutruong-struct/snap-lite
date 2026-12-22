@@ -1,6 +1,7 @@
 using SnapLite.Imaging;
 using SnapLite.Interop;
 using SnapLite.Overlay;
+using SnapLite.Recording;
 
 namespace SnapLite.Tests;
 
@@ -21,9 +22,9 @@ public unsafe class OverlayTests
     {
         using var s = new Session(record: true);
         s.Drag(101, 51, 420, 290);
-        Assert.Equal([ButtonId.Record, ButtonId.Close], s.C.Toolbars!.Buttons.Select(b => b.Id).ToArray());
-        Assert.True(s.C.Toolbars.Tools.IsEmpty);
-        Assert.False(s.C.KeyDown('P', ctrl: false, shift: false));
+        Assert.Null(s.C.Toolbars);
+        Assert.Equal([ButtonId.Record, ButtonId.Close], s.C.RecordBar!.Buttons.Select(b => b.Id).TakeLast(2).ToArray());
+        Assert.False(s.C.KeyDown('B', ctrl: false, shift: false));
         Assert.False(s.C.KeyDown('C', ctrl: true, shift: false));
         Assert.False(s.C.KeyDown('S', ctrl: true, shift: false));
         Assert.Equal(default, s.Host.Copied);
@@ -35,6 +36,65 @@ public unsafe class OverlayTests
         s.C.KeyDown('F', ctrl: false, shift: false);
         s.Click(ButtonId.Record);
         Assert.Equal(s.Host.Monitor, s.Host.Recorded);
+    }
+
+    [Fact]
+    public void What_goes_into_the_video_is_chosen_on_the_bar_with_the_mouse_or_a_key()
+    {
+        using var s = new Session(record: true);
+        Assert.False(s.C.KeyDown('M', ctrl: false, shift: false)); // no bar yet, so nothing would show the change
+        s.Drag(300, 200, 900, 600);
+        s.Shot("record-bar");
+        var was = RecordingSetup.Default;
+        s.Click(ButtonId.Microphone);
+        Assert.Equal(was with { Microphone = true }, s.Host.Setup);
+        s.Click(ButtonId.SystemSound);
+        s.Click(ButtonId.Pointer);
+        s.Click(ButtonId.ClickSound);
+        Assert.Equal(was with { Microphone = true, SystemSound = false, Pointer = false, ClickSound = true }, s.Host.Setup);
+        s.Shot("record-bar-changed");
+        foreach (char key in "SMPC") Assert.True(s.C.KeyDown(key, ctrl: false, shift: false));
+        Assert.Equal(was, s.Host.Setup);
+
+        var waits = new List<int>();
+        for (int i = 0; i < RecordingSetup.Countdowns.Length; i++)
+        {
+            s.C.KeyDown('T', ctrl: false, shift: false);
+            waits.Add(s.Host.Setup!.Value.Countdown);
+        }
+        Assert.Equal([5, 10, 0, 3], waits);
+        s.Click(ButtonId.FrameRate);
+        Assert.Equal(60, s.Host.Setup!.Value.Fps);
+        Assert.Equal(default, s.Host.Recorded);
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void The_record_bar_stays_on_the_monitor_and_keeps_its_size_when_a_choice_changes(float scale)
+    {
+        var monitor = new RectI(0, 0, (int)(1024 * scale), (int)(768 * scale));
+        RectI[] areas = [monitor, new(0, 0, 40, 40), new(monitor.R - 40, monitor.B - 40, monitor.R, monitor.B), new(200, 100, 700, 500)];
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            Strings.Language = language;
+            try
+            {
+                foreach (var area in areas)
+                {
+                    var bar = new RecordBar(area, monitor, scale);
+                    Assert.True(monitor.Contains(bar.Panel), $"{language} {area}: {bar.Panel}");
+                    Assert.All(bar.Buttons, b => Assert.True(bar.Panel.Contains(b.Rect)));
+                    for (int i = 1; i < bar.Buttons.Length; i++) Assert.True(bar.Buttons[i].Rect.L >= bar.Buttons[i - 1].Rect.R);
+                    // Every label fits under its icon, whatever is chosen.
+                    foreach (int wait in RecordingSetup.Countdowns)
+                        foreach (var (id, rect) in bar.Buttons)
+                            Assert.True(TextPainter.MeasureWidth(RecordBar.LabelOf(id, RecordingSetup.Default with { Countdown = wait }), bar.LabelSize) <= rect.Width);
+                }
+            }
+            finally { Strings.Language = Language.Vietnamese; }
+        }
     }
 
     [Fact]

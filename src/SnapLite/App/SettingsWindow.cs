@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using SnapLite.Imaging;
 using SnapLite.Interop;
+using SnapLite.Recording;
 
 namespace SnapLite.App;
 
@@ -13,13 +14,15 @@ internal static unsafe class SettingsWindow
     private const string ClassName = "SnapLite.Settings";
     private const uint Style = Win32.WS_POPUP | Win32.WS_CAPTION | Win32.WS_SYSMENU | Win32.WS_CLIPCHILDREN;
     private const int Ok = 1, Cancel = 2;
-    private enum Id { Region = 100, Screen, Folder, Browse, Png, Jpg, Quality, Ask, Cursor, Notify, AutoStart, Vietnamese, English, Japanese, Taskbar, Record, Fps30, Fps60, SystemAudio, Microphone }
+    private enum Id { Region = 100, Screen, Folder, Browse, Png, Jpg, Quality, Ask, Cursor, Notify, AutoStart, Vietnamese, English, Japanese, Taskbar, Record, Pause,
+        VideoFolder, BrowseVideos, Fps30, Fps60, SystemSound, Microphone, Pointer, ClickSound, ShowVideo,
+        Countdown = 200 } // and one for each of RecordingSetup.Countdowns
 
     // Layout in 96-dpi pixels, in two columns; Left and Right are the edges of the controls in a column.
     // Labels, boxes and buttons are all Row tall, so their text lines up.
-    private const int Width = 940, Height = 468, Left = 36, Right = 444, ColumnShift = 460, Row = 32, TextInset = 10;
+    private const int Width = 940, Height = 524, Left = 36, Right = 444, ColumnShift = 460, Row = 32, TextInset = 10;
     private static readonly RectI[] s_cards =
-        [new(20, 42, 460, 202), new(20, 240, 460, 404), new(480, 42, 920, 172), new(480, 210, 920, 356)];
+        [new(20, 42, 460, 242), new(20, 280, 460, 504), new(480, 42, 920, 318), new(480, 356, 920, 450)];
     /// <summary>Added to the x of every control created, to place it in the second column.</summary>
     private static int s_shift;
 
@@ -86,7 +89,7 @@ internal static unsafe class SettingsWindow
     private static void CreateControls()
     {
         const uint tab = Win32.WS_TABSTOP, autoScroll = 0x80, readOnly = 0x800, digitsOnly = 0x2000, centred = 0x200, checkBox = 0x3, radio = 0x9, group = 0x20000;
-        const int column = 116; // where the boxes of the "save" card start
+        const int column = 116, wide = 144; // where the boxes start, after short and after longer labels
         s_controls.Clear();
         s_hotkeys.Clear();
         s_shift = 0;
@@ -95,8 +98,8 @@ internal static unsafe class SettingsWindow
         void Label(string text, int x, int y, int right) => Add(Kind.Normal, "STATIC", text, centred, x, y, right);
         nint Field(Id id, string text, uint style, int x, int y, int right) => Add(Kind.Field, "EDIT", text, style | tab, x, y, right, Row, (int)id);
         void Button(int id, string text, uint style, int x, int y, int right) => Add(Kind.Normal, "BUTTON", text, style | tab, x, y, right, Row, id);
-        void Check(Id id, string text, int y, bool on, uint style = 0) =>
-            Win32.SendMessageW(Add(Kind.Normal, "BUTTON", text, checkBox | tab | style, Left, y, Right, 28, (int)id), 0xF1, on ? 1 : 0, 0);
+        void Check(Id id, string text, int y, bool on, uint style = 0, int x = Left, int right = Right) =>
+            Win32.SendMessageW(Add(Kind.Normal, "BUTTON", text, checkBox | tab | style, x, y, right, 28, (int)id), 0xF1, on ? 1 : 0, 0);
         void Radio(Id id, string text, uint style, int x, int y, int right, bool on, Kind kind = Kind.Normal) =>
             Win32.SendMessageW(Add(kind, "BUTTON", text, radio | tab | style, x, y, right, Row, (int)id), 0xF1, on ? 1 : 0, 0);
         void HotkeyField(Id id, int y, Hotkey value)
@@ -113,41 +116,60 @@ internal static unsafe class SettingsWindow
         HotkeyField(Id.Screen, 96, s_settings.ScreenHotkey);
         Label(Strings.RecordScreen, Left, 136, 236);
         HotkeyField(Id.Record, 136, s_settings.RecordHotkey);
-        Add(Kind.Hint, "STATIC", Strings.ShortcutHint, centred, Left, 174, Right, 18);
+        Label(Strings.PauseOrResume, Left, 176, 236);
+        HotkeyField(Id.Pause, 176, s_settings.PauseHotkey);
+        Add(Kind.Hint, "STATIC", Strings.ShortcutHint, centred, Left, 214, Right, 18);
 
-        Header(Strings.SavingImages, 212);
-        Label(Strings.Folder, Left, 254, column);
-        Field(Id.Folder, s_settings.SaveFolder, autoScroll, column, 254, 352);
-        Button((int)Id.Browse, Strings.Browse, 0, 360, 254, Right);
-        Label(Strings.Format, Left, 294, column);
-        Radio(Id.Png, "PNG", group, column, 294, 180, s_settings.Format == ImageFormat.Png);
-        Radio(Id.Jpg, "JPG", 0, 188, 294, 252, s_settings.Format == ImageFormat.Jpg);
-        Label(Strings.JpegQuality, 268, 294, 376);
-        Field(Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, 384, 294, Right);
-        Check(Id.Ask, Strings.AskWhereToSave, 334, s_settings.AskWhereToSave);
-        Check(Id.Notify, Strings.NotifyAfterSave, 364, s_settings.NotifyAfterSave);
+        Header(Strings.SavingImages, 252);
+        Label(Strings.Folder, Left, 294, column);
+        Field(Id.Folder, s_settings.SaveFolder, autoScroll, column, 294, 352);
+        Button((int)Id.Browse, Strings.Browse, 0, 360, 294, Right);
+        Label(Strings.Format, Left, 334, column);
+        Radio(Id.Png, "PNG", group, column, 334, 180, s_settings.Format == ImageFormat.Png);
+        Radio(Id.Jpg, "JPG", 0, 188, 334, 252, s_settings.Format == ImageFormat.Jpg);
+        Label(Strings.JpegQuality, 268, 334, 376);
+        Field(Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, 384, 334, Right);
+        Check(Id.Ask, Strings.AskWhereToSave, 374, s_settings.AskWhereToSave);
+        Check(Id.Notify, Strings.NotifyAfterSave, 404, s_settings.NotifyAfterSave);
+        Check(Id.Cursor, Strings.CaptureCursor, 434, s_settings.CaptureCursor);
+        Check(Id.Taskbar, Strings.IncludeTaskbar, 464, s_settings.IncludeTaskbar);
 
         s_shift = ColumnShift;
+        var setup = s_settings.Recording;
         Header(Strings.Recording, 14);
-        Label(Strings.FrameRate, Left, 56, 236);
-        Radio(Id.Fps30, "30", group, 244, 56, 300, s_settings.RecordFps != 60);
-        Radio(Id.Fps60, "60", 0, 308, 56, 364, s_settings.RecordFps == 60);
-        Check(Id.SystemAudio, Strings.RecordSystemAudio, 96, s_settings.RecordSystemAudio, group);
-        Check(Id.Microphone, Strings.RecordMicrophone, 126, s_settings.RecordMicrophone);
+        Label(Strings.Folder, Left, 56, wide);
+        Field(Id.VideoFolder, s_settings.VideoFolder, autoScroll, wide, 56, 352);
+        Button((int)Id.BrowseVideos, Strings.Browse, 0, 360, 56, Right);
+        Check(Id.ShowVideo, Strings.ShowVideoInFolder, 94, s_settings.ShowVideoInFolder);
+        Label(Strings.FrameRate, Left, 132, wide);
+        Radio(Id.Fps30, "30", group, wide, 132, 212, setup.Fps != 60);
+        Radio(Id.Fps60, "60", 0, 220, 132, 288, setup.Fps == 60);
+        Label(Strings.Countdown, Left, 172, wide);
+        for (int i = 0; i < RecordingSetup.Countdowns.Length; i++)
+        {
+            int seconds = RecordingSetup.Countdowns[i], x = wide + i * 76;
+            Radio(Id.Countdown + i, seconds == 0 ? Strings.Off : Strings.Seconds(seconds), i == 0 ? group : 0, x, 172, x + 72, setup.Countdown == seconds);
+        }
+        const int half = 296;
+        Label(Strings.Sound, Left, 212, wide);
+        Check(Id.SystemSound, Strings.ComputerSound, 214, setup.SystemSound, group, wide, half - 8);
+        Check(Id.Microphone, Strings.Microphone, 214, setup.Microphone, 0, half);
+        Label(Strings.Mouse, Left, 252, wide);
+        Check(Id.Pointer, Strings.Pointer, 254, setup.Pointer, 0, wide, half - 8);
+        Check(Id.ClickSound, Strings.ClickSound, 254, setup.ClickSound, 0, half);
+        Add(Kind.Hint, "STATIC", Strings.RecordingHint, centred, Left, 290, Right, 18);
 
-        Header(Strings.General, 182);
-        Label(Strings.LanguageLabel, Left, 222, column);
+        Header(Strings.General, 328);
+        Label(Strings.LanguageLabel, Left, 370, column);
         Choice(Id.Vietnamese, Language.Vietnamese, group, column, 220);
         Choice(Id.English, Language.English, 0, 228, 316);
         Choice(Id.Japanese, Language.Japanese, 0, 324, Right);
         void Choice(Id id, Language language, uint style, int x, int right) =>
-            Radio(id, Strings.NameOf(language), style, x, 222, right, s_settings.Language == language, Kind.LanguageName);
-        Check(Id.Cursor, Strings.CaptureCursor, 260, s_settings.CaptureCursor, group);
-        Check(Id.Taskbar, Strings.IncludeTaskbar, 290, s_settings.IncludeTaskbar);
-        Check(Id.AutoStart, Strings.StartWithWindows, 320, AutoStart.Enabled);
+            Radio(id, Strings.NameOf(language), style, x, 370, right, s_settings.Language == language, Kind.LanguageName);
+        Check(Id.AutoStart, Strings.StartWithWindows, 410, AutoStart.Enabled, group);
 
-        Button(Ok, "OK", 0x1, 272, 420, 362);
-        Button(Cancel, Strings.Cancel, 0, 370, 420, 460);
+        Button(Ok, "OK", 0x1, 272, 472, 362);
+        Button(Cancel, Strings.Cancel, 0, 370, 472, 460);
         s_shift = 0;
     }
 
@@ -276,8 +298,14 @@ internal static unsafe class SettingsWindow
         {
             case Ok: if (Apply()) Win32.DestroyWindow(s_hwnd); break;
             case Cancel: Win32.DestroyWindow(s_hwnd); break;
-            case (int)Id.Browse: if (FileDialogs.PickFolder(s_hwnd) is { } folder) Win32.SetWindowTextW(Item(Id.Folder), folder); break;
+            case (int)Id.Browse: Browse(Id.Folder); break;
+            case (int)Id.BrowseVideos: Browse(Id.VideoFolder); break;
         }
+    }
+
+    private static void Browse(Id field)
+    {
+        if (FileDialogs.PickFolder(s_hwnd) is { } folder) Win32.SetWindowTextW(Item(field), folder);
     }
 
     /// <summary>Checks the input and stores it. Returns false, after telling the user why, if something is wrong.</summary>
@@ -290,25 +318,40 @@ internal static unsafe class SettingsWindow
             return false;
         }
 
-        Hotkey region = s_hotkeys[Item(Id.Region)], screen = s_hotkeys[Item(Id.Screen)], record = s_hotkeys[Item(Id.Record)];
-        if (region.IsSet && region == screen) return Fail(Id.Screen, Strings.ShortcutsMustDiffer);
-        if (record.IsSet && (record == region || record == screen)) return Fail(Id.Record, Strings.ShortcutsMustDiffer);
-        string folder = Win32.GetText(Item(Id.Folder)).Trim();
-        if (!Path.IsPathFullyQualified(folder)) return Fail(Id.Folder, Strings.FolderMustBeFullPath);
-        try { Directory.CreateDirectory(folder); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        bool UsableFolder(Id id, out string folder)
         {
-            return Fail(Id.Folder, Strings.FolderUnusable(ex.Message));
+            folder = Win32.GetText(Item(id)).Trim();
+            if (!Path.IsPathFullyQualified(folder)) return Fail(id, Strings.FolderMustBeFullPath);
+            try
+            {
+                folder = Path.GetFullPath(folder);
+                Directory.CreateDirectory(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return Fail(id, Strings.FolderUnusable(ex.Message));
+            }
+            return true;
         }
+
+        Id[] boxes = [Id.Region, Id.Screen, Id.Record, Id.Pause];
+        var keys = Array.ConvertAll(boxes, id => s_hotkeys[Item(id)]);
+        for (int i = 1; i < keys.Length; i++)
+            if (keys[i].IsSet && Array.IndexOf(keys, keys[i]) < i) return Fail(boxes[i], Strings.ShortcutsMustDiffer);
+        if (!UsableFolder(Id.Folder, out string folder) || !UsableFolder(Id.VideoFolder, out string videoFolder)) return false;
         if (!int.TryParse(Win32.GetText(Item(Id.Quality)), out int quality) || quality is < 10 or > 100)
             return Fail(Id.Quality, Strings.QualityOutOfRange);
 
-        s_settings.RegionHotkey = region;
-        s_settings.ScreenHotkey = screen;
-        s_settings.RecordHotkey = record;
-        s_settings.RecordFps = IsChecked(Id.Fps60) ? 60 : 30;
-        s_settings.RecordSystemAudio = IsChecked(Id.SystemAudio);
-        s_settings.RecordMicrophone = IsChecked(Id.Microphone);
+        int countdown = 0;
+        for (int i = 0; i < RecordingSetup.Countdowns.Length; i++) if (IsChecked(Id.Countdown + i)) countdown = RecordingSetup.Countdowns[i];
+
+        (s_settings.RegionHotkey, s_settings.ScreenHotkey, s_settings.RecordHotkey, s_settings.PauseHotkey) = (keys[0], keys[1], keys[2], keys[3]);
+        s_settings.VideoFolder = videoFolder;
+        s_settings.Recording = new RecordingSetup(
+            Fps: IsChecked(Id.Fps60) ? 60 : 30, countdown,
+            SystemSound: IsChecked(Id.SystemSound), Microphone: IsChecked(Id.Microphone),
+            Pointer: IsChecked(Id.Pointer), ClickSound: IsChecked(Id.ClickSound));
+        s_settings.ShowVideoInFolder = IsChecked(Id.ShowVideo);
         s_settings.SaveFolder = folder;
         s_settings.Format = IsChecked(Id.Jpg) ? ImageFormat.Jpg : ImageFormat.Png;
         s_settings.JpegQuality = quality;

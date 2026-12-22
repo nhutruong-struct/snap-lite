@@ -77,13 +77,13 @@ internal struct TextMetric
 internal static unsafe partial class Win32
 {
     public const uint WM_DESTROY = 0x2, WM_SETFOCUS = 0x7, WM_KILLFOCUS = 0x8, WM_SETFONT = 0x30, WM_PAINT = 0xF, WM_CLOSE = 0x10, WM_ERASEBKGND = 0x14, WM_SETCURSOR = 0x20,
-        WM_DISPLAYCHANGE = 0x7E, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_CHAR = 0x102, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105,
+        WM_DISPLAYCHANGE = 0x7E, WM_NCHITTEST = 0x84, WM_NCMOUSEMOVE = 0xA0, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_CHAR = 0x102, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105,
         WM_IME_STARTCOMPOSITION = 0x10D, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_CTLCOLOREDIT = 0x133, WM_CTLCOLORBTN = 0x135, WM_CTLCOLORSTATIC = 0x138, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201,
         WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_MOUSEWHEEL = 0x20A, WM_CAPTURECHANGED = 0x215, WM_DPICHANGED = 0x2E0, WM_HOTKEY = 0x312,
         WM_QUERYENDSESSION = 0x11, WM_ENDSESSION = 0x16, WM_COPYDATA = 0x4A, WM_APP = 0x8000;
     public const uint WS_POPUP = 0x80000000, WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_CAPTION = 0xC00000, WS_SYSMENU = 0x80000,
         WS_TABSTOP = 0x10000, WS_CLIPCHILDREN = 0x2000000;
-    public const uint WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80;
+    public const uint WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
     public const int GWL_EXSTYLE = -20;
     public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
     public const uint SRCCOPY = 0x00CC0020;
@@ -123,6 +123,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial nint SetCapture(nint hwnd);
     [LibraryImport("user32")] public static partial int ReleaseCapture();
     [LibraryImport("user32")] public static partial short GetKeyState(int vk);
+    [LibraryImport("user32")] public static partial short GetAsyncKeyState(int vk);
     [LibraryImport("user32", SetLastError = true)] public static partial int RegisterHotKey(nint hwnd, int id, uint mod, uint vk);
     [LibraryImport("user32")] public static partial int UnregisterHotKey(nint hwnd, int id);
     [LibraryImport("user32")] public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
@@ -154,6 +155,9 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial nint SetFocus(nint hwnd);
     [LibraryImport("user32")] public static partial nint GetFocus();
     [LibraryImport("user32")] public static partial int GetClientRect(nint hwnd, out RectI rect);
+    [LibraryImport("user32")] public static partial int GetWindowRect(nint hwnd, out RectI rect);
+    [LibraryImport("user32")] public static partial nint WindowFromPoint(PointI p);
+    [LibraryImport("user32")] public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [LibraryImport("user32")] public static partial uint GetDpiForWindow(nint hwnd);
     [LibraryImport("user32")] public static partial int AdjustWindowRectExForDpi(ref RectI rect, uint style, int menu, uint exStyle, uint dpi);
     [LibraryImport("user32")] public static partial int GetDlgCtrlID(nint hwnd);
@@ -199,6 +203,9 @@ internal static unsafe partial class Win32
     [LibraryImport("shcore")] public static partial int GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);
     [LibraryImport("shell32")] public static partial int Shell_NotifyIconW(uint msg, NotifyIconData* data);
     [LibraryImport("shell32", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ShellExecuteW(nint hwnd, string? verb, string file, string? args, string? dir, int show);
+    [LibraryImport("shell32", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ILCreateFromPathW(string path);
+    [LibraryImport("shell32")] public static partial void ILFree(nint list);
+    [LibraryImport("shell32")] public static partial int SHOpenFolderAndSelectItems(nint folder, uint count, nint items, uint flags);
     [LibraryImport("comdlg32")] public static partial int GetSaveFileNameW(OpenFileName* ofn);
     [LibraryImport("ole32")] public static partial int OleInitialize(nint reserved);
     [LibraryImport("ole32")] public static partial int CoInitializeEx(nint reserved, uint model);
@@ -266,9 +273,21 @@ internal static unsafe partial class Win32
     /// </summary>
     public static void BringToFront(nint hwnd)
     {
+        SendNothing();
+        SetForegroundWindow(hwnd);
+    }
+
+    /// <summary>Lets a window of another process, such as Explorer, come to the front on behalf of this one.</summary>
+    public static void LetOthersComeToFront()
+    {
+        SendNothing();
+        AllowSetForegroundWindow(-1);
+    }
+
+    private static void SendNothing()
+    {
         var nothing = new EmptyInput();
         SendInput(1, &nothing, sizeof(EmptyInput));
-        SetForegroundWindow(hwnd);
     }
 
     public static nint LoadAppIcon(int size) => LoadImageW(GetModuleHandleW(0), 32512, 1, size, size, 0);
