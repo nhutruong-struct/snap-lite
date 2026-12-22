@@ -53,7 +53,7 @@ internal sealed unsafe class Session : IDisposable
 
     public void Drag(int x1, int y1, int x2, int y2, bool shift = false)
     {
-        C.MouseDown(new PointI(x1, y1), shift);
+        C.MouseDown(new PointI(x1, y1));
         for (int i = 1; i <= 8; i++) C.MouseMove(new PointI(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8), shift);
         C.MouseUp(new PointI(x2, y2), shift);
     }

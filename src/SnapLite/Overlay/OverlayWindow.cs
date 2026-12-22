@@ -117,7 +117,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
             case Win32.WM_SETCURSOR: return 1;
             case Win32.WM_LBUTTONDOWN:
                 Win32.SetCapture(_hwnd);
-                _controller.MouseDown(Win32.PointFrom(lp), Win32.IsDown(Win32.VK_SHIFT));
+                _controller.MouseDown(Win32.PointFrom(lp));
                 return 0;
             case Win32.WM_MOUSEMOVE: _controller.MouseMove(Win32.PointFrom(lp), Win32.IsDown(Win32.VK_SHIFT)); return 0;
             case Win32.WM_LBUTTONUP:
