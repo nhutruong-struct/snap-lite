@@ -24,7 +24,8 @@ internal sealed class RecorderBarLayout
         int x = pad + (int)(8 * scale);
         Dot = RectI.FromSize(x, pad + (height - dot) / 2, dot, dot);
         x = Dot.R + (int)(8 * scale);
-        Time = RectI.FromSize(x, pad, Math.Max(TextPainter.MeasureWidth("00:00:00", FontSize), TextPainter.MeasureWidth(Strings.SavingVideo, FontSize)), height);
+        int time = Math.Max(TextPainter.MeasureWidth("00:00:00", FontSize), TextPainter.MeasureWidth(Strings.SavingVideo, FontSize));
+        Time = RectI.FromSize(x, pad, Math.Max(time, TextPainter.MeasureWidth(Strings.PreparingVideo, FontSize)), height);
         x = Time.R + gap;
         if (note != null)
         {
@@ -34,6 +35,11 @@ internal sealed class RecorderBarLayout
         Stop = RectI.FromSize(x, pad, (int)(36 * scale) + TextPainter.MeasureWidth(Strings.Stop, FontSize), height);
         Panel = new RectI(0, 0, Stop.R + pad, height + 2 * pad);
     }
+
+    /// <summary>What the bar shows where the time goes: preparing until the first frame, saving once stopped.</summary>
+    /// <param name="elapsed">Since the first frame, or null before it.</param>
+    public static string TimeText(TimeSpan? elapsed, bool stopping) =>
+        stopping ? Strings.SavingVideo : elapsed is { } e ? Elapsed(e) : Strings.PreparingVideo;
 
     /// <summary>
     /// Above the recorded area, else below it, else inside at the top. It is left out of the video in any case, so

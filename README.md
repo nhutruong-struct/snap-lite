@@ -34,7 +34,7 @@ A window is captured as it appears on the screen, so anything on top of it is in
 
 Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu. Choose what to record exactly as for a picture (see the table above): drag a region, click a lit part of an app (the wheel makes it larger or smaller), press `A` for the app window, `F` or `W` for the screen with or without the taskbar, `Ctrl+A` for the monitor or all monitors. You can resize the selection, right-click to choose again or press `Esc` to cancel. Then press `Enter` or click the red record button.
 
-While recording, a small bar next to the area shows the time and a **Stop** button; it is not in the video. The tray icon turns into a red dot. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again.
+While recording, a small bar next to the area shows the time and a **Stop** button; it is not in the video. It appears as soon as you have chosen, saying **Đang chuẩn bị…** (Preparing) for the second or two until recording begins. The tray icon turns into a red dot. The screen does not turn off and the computer does not sleep while recording. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again.
 
 The video is saved as `SnapLite_<date>_<time>.mp4` in the save folder, in H.264 with AAC sound, and includes the mouse pointer. The sound of the computer is recorded unless you turn it off in the settings; the microphone only if you turn it on. If there are no speakers, or Windows does not let apps use the microphone, the video is recorded without that sound and the notification at the end says so.
 

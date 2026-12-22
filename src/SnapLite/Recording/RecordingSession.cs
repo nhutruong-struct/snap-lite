@@ -55,6 +55,8 @@ internal sealed unsafe class RecordingSession
 
     public void Stop() => Win32.SetEvent(_stop);
 
+    private bool Stopped => Win32.WaitForSingleObject(_stop, 0) == 0;
+
     /// <summary>Stops because something outside changed; the reason is reported if the recording was going well.</summary>
     public void Stop(RecordingEnd reason)
     {
@@ -88,7 +90,7 @@ internal sealed unsafe class RecordingSession
         {
             ErrorLog.Write(ex);
             Error = ex.Message;
-            End = IsDiskFull(ex) ? RecordingEnd.DiskFull : RecordingEnd.Failed;
+            End = IsDiskFull(ex) ? RecordingEnd.DiskFull : StartedAt != 0 ? RecordingEnd.CutShort : RecordingEnd.Failed;
         }
         finally
         {
@@ -120,9 +122,11 @@ internal sealed unsafe class RecordingSession
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
         if (FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; return; }
 
+        if (Stopped) return; // stopped while the area was on its way: no file at all
         _writer = OpenWriter(plan, onGpu: true);
         try
         {
+            if (Stopped) return;
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
             using var source = new ScreenSource(_device, _context, monitors, plan);
             Trace.Mark("capture started");
@@ -152,7 +156,10 @@ internal sealed unsafe class RecordingSession
             int hr = _writer.Finish();
             _writer.Dispose();
             Trace.Mark($"finished: 0x{hr:X8}");
-            if (hr < 0 && End == RecordingEnd.Saved) End = IsDiskFull(new ComException(hr, "")) ? RecordingEnd.DiskFull : RecordingEnd.Failed;
+            // A file without a single frame is of no use, also when the tray app is not there to clean up.
+            if (StartedAt == 0) TryDelete(_path);
+            // The fragments written before still play.
+            if (hr < 0 && End == RecordingEnd.Saved) End = IsDiskFull(new ComException(hr, "")) ? RecordingEnd.DiskFull : RecordingEnd.CutShort;
         }
     }
 

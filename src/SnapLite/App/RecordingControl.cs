@@ -37,8 +37,12 @@ internal static unsafe class RecordingControl
         else s_flow.Chosen(null, "");
     }
 
-    private static void Chosen(RectI? area) =>
+    private static void Chosen(RectI? area)
+    {
         s_flow.Chosen(area, area == null ? "" : ImageExport.NewFilePath(s_settings.SaveFolder, ".mp4", DateTime.Now));
+        // The tray shows the recording from now on, while the recorder gets its first frame.
+        if (area != null) Changed?.Invoke();
+    }
 
     public static bool Handle(uint msg, nint wp, nint lp)
     {
@@ -61,6 +65,7 @@ internal static unsafe class RecordingControl
                 s_link.Forget();
                 Changed?.Invoke();
                 Finished((RecordingEnd)wp, (RecordingIssues)lp, path);
+                ChooseIfQueued();
                 return true;
             case Win32.WM_TIMER when (nuint)wp == WatchTimer:
                 if (!s_link.HasExited) return true;
@@ -69,6 +74,7 @@ internal static unsafe class RecordingControl
                 s_link.Forget();
                 Changed?.Invoke();
                 if (unexpected) Report?.Invoke(Strings.RecordingFailedTitle, lost != null && File.Exists(lost) ? Strings.RecorderLost(lost) : Strings.RecordingFailedText, true, lost);
+                ChooseIfQueued();
                 return true;
         }
         return false;
@@ -77,15 +83,15 @@ internal static unsafe class RecordingControl
     private static void Finished(RecordingEnd end, RecordingIssues issues, string? path)
     {
         if (path == null) return; // cancelled before anything was chosen
-        string audio = issues == RecordingIssues.None ? "" : "\n" + IssueText.Long(issues);
-        switch (end)
-        {
-            case RecordingEnd.Saved: Report?.Invoke(Strings.VideoSavedTitle, Strings.SavedText(path) + audio, issues != RecordingIssues.None, path); break;
-            case RecordingEnd.DisplayChanged: Report?.Invoke(Strings.DisplayChangedTitle, Strings.SavedText(path), true, path); break;
-            case RecordingEnd.DiskFull: Report?.Invoke(Strings.DiskFullTitle, File.Exists(path) ? Strings.SavedText(path) : path, true, path); break;
-            case RecordingEnd.Failed: Report?.Invoke(Strings.RecordingFailedTitle, Strings.RecordingFailedText, true, null); break;
-            case RecordingEnd.NothingRecorded: TryDelete(path); break;
-        }
+        // A file without a frame is of no use.
+        if (end is RecordingEnd.NothingRecorded or RecordingEnd.Failed) TryDelete(path);
+        if (RecordingReport.For(end, issues, path, File.Exists(path)) is { } r) Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
+    }
+
+    /// <summary>The user pressed the record shortcut while the last recorder was closing: choose now that it is gone.</summary>
+    private static void ChooseIfQueued()
+    {
+        if (s_flow.TakeQueued()) Toggle();
     }
 
     private static void TryDelete(string path)

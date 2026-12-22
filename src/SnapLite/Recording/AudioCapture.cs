@@ -30,7 +30,9 @@ internal sealed unsafe class AudioCapture : IDisposable
     {
         public readonly int Flow = flow;
         public nint Client, Capture;
-        public long Packets, NextRetry;
+        public long Packets, NextRetry, NextCheck;
+        /// <summary>The default device the stream was opened on.</summary>
+        public string? Device;
     }
 
     private readonly List<Source> _sources = [];
@@ -61,16 +63,34 @@ internal sealed unsafe class AudioCapture : IDisposable
         else Issues |= hr == NotFound ? missing : hr == AccessDenied ? denied : RecordingIssues.AudioFailed;
     }
 
+    /// <summary>The default device of a flow and its id, which changes when the user picks other speakers or plugs in headphones.</summary>
+    private static int DefaultDevice(int flow, out nint device, out string? id)
+    {
+        (device, id) = (0, null);
+        int hr = Win32.CoCreateInstance(s_enumeratorClass, 0, ClsctxAll, s_enumerator, out nint enumerator);
+        if (hr < 0) return hr;
+        nint found;
+        hr = ((delegate* unmanaged<nint, int, int, nint*, int>)Com.Slot(enumerator, 4))(enumerator, flow, ConsoleRole, &found);
+        Com.Release(enumerator);
+        if (hr < 0) return hr;
+        if (found == 0) return NotFound;
+        char* text;
+        if (((delegate* unmanaged<nint, char**, int>)Com.Slot(found, 5))(found, &text) >= 0 && text != null) // GetId
+        {
+            id = new string(text);
+            Win32.CoTaskMemFree((nint)text);
+        }
+        device = found;
+        return 0;
+    }
+
     private static int Open(Source source)
     {
-        nint enumerator = 0, device = 0;
+        nint device = 0;
         try
         {
-            int hr = Win32.CoCreateInstance(s_enumeratorClass, 0, ClsctxAll, s_enumerator, out enumerator);
+            int hr = DefaultDevice(source.Flow, out device, out source.Device);
             if (hr < 0) return hr;
-            hr = ((delegate* unmanaged<nint, int, int, nint*, int>)Com.Slot(enumerator, 4))(enumerator, source.Flow, ConsoleRole, &device);
-            if (hr < 0) return hr;
-            if (device == 0) return NotFound;
             var iid = s_audioClient;
             nint client;
             hr = ((delegate* unmanaged<nint, Guid*, uint, nint, nint*, int>)Com.Slot(device, 3))(device, &iid, ClsctxAll, 0, &client);
@@ -101,7 +121,6 @@ internal sealed unsafe class AudioCapture : IDisposable
         finally
         {
             Com.Release(device);
-            Com.Release(enumerator);
             if (source.Capture == 0) Com.Release(ref source.Client);
         }
     }
@@ -155,7 +174,7 @@ internal sealed unsafe class AudioCapture : IDisposable
         for (int i = 0; i < _sources.Count; i++)
         {
             var s = _sources[i];
-            if (s.Capture == 0)
+            if (s.Capture == 0 || DefaultChanged(s))
             {
                 Reopen(s);
                 continue;
@@ -191,6 +210,28 @@ internal sealed unsafe class AudioCapture : IDisposable
         zeros.Clear();
         for (int done = 0; done < frames; done += 512)
             _mixer.Add(source, at + done, zeros[..(Math.Min(512, frames - done) * AudioMixer.Channels)]);
+    }
+
+    /// <summary>
+    /// A stream opened on a device stays on it when the user picks another default one: Windows routes streams only
+    /// for apps that activate the default device through ActivateAudioInterfaceAsync. So the default device is
+    /// checked about once a second, and a change closes the stream to be opened again on the new one.
+    /// </summary>
+    private static bool DefaultChanged(Source s)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (now < s.NextCheck) return false;
+        s.NextCheck = now + Stopwatch.Frequency;
+        if (DefaultDevice(s.Flow, out nint device, out string? id) < 0 || id == s.Device)
+        {
+            Com.Release(device);
+            return false;
+        }
+        Com.Release(device);
+        Trace.Mark("default audio device changed");
+        Close(s);
+        s.NextRetry = 0;
+        return true;
     }
 
     private void Reopen(Source s)

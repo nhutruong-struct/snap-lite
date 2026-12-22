@@ -91,8 +91,18 @@ internal static unsafe class Recorder
                 s_area = *(RectI*)data->Pointer;
                 string path = new((char*)(data->Pointer + sizeof(RectI)), 0, (data->Size - sizeof(RectI)) / 2);
                 s_session.Begin(s_area, path);
+                // Keep the screen on and the computer awake while recording, even with nobody at the mouse. A
+                // screen that goes dark could also change the display and end the recording. Undone when the
+                // process exits.
+                const uint continuous = 0x80000000, systemRequired = 1, displayRequired = 2;
+                Win32.SetThreadExecutionState(continuous | systemRequired | displayRequired);
+                // The bar shows at once, saying it is preparing, so that the user sees the recording coming.
+                Show();
                 return 1;
-            case BeganMessage: Show(); return 0;
+            case BeganMessage:
+                Show();
+                Win32.PostMessageW(s_main, StartedMessage, (nint)s_issues, 0);
+                return 0;
             case EndedMessage: Ended(); return 0;
             case StopMessage: Stop(); return 0;
             case Win32.WM_CLOSE: Stop(); return 0;
@@ -137,7 +147,6 @@ internal static unsafe class Recorder
     private static void Show()
     {
         s_issues = s_session.Issues;
-        Win32.PostMessageW(s_main, StartedMessage, (nint)s_issues, 0);
         nint monitor = Win32.MonitorFromRect(s_area, 2);
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
         Win32.GetMonitorInfoW(monitor, ref info);
@@ -145,12 +154,14 @@ internal static unsafe class Recorder
         s_layout = new RecorderBarLayout(IssueText.Short(s_issues), scale);
         var p = RecorderBarLayout.Place(s_layout.Panel, s_area, info.Monitor, scale);
         Win32.SetWindowPos(s_bar, -1, p.X, p.Y, s_layout.Panel.Width, s_layout.Panel.Height, 0x10 | 0x40); // no activate, show
+        Repaint();
     }
 
     private static void Ended()
     {
         if (s_ended) return;
         s_ended = true;
+        Win32.SetThreadExecutionState(0x80000000); // the screen may turn off again
         Win32.PostMessageW(s_main, FinishedMessage, (nint)s_session.End, (nint)s_session.Issues);
         Win32.DestroyWindow(s_bar);
     }
@@ -175,8 +186,8 @@ internal static unsafe class Recorder
             s.Fill(panel, RecorderBarLayout.Background);
             long started = s_session.StartedAt;
             var elapsed = started == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(started);
-            string time = s_stopping ? Strings.SavingVideo : RecorderBarLayout.Elapsed(elapsed);
-            s_layout.Paint(s, time, blinkOn: s_stopping || elapsed.Milliseconds < 500, s_hoverStop && !s_stopping);
+            string time = RecorderBarLayout.TimeText(started == 0 ? null : elapsed, s_stopping);
+            s_layout.Paint(s, time, blinkOn: s_stopping || started == 0 || elapsed.Milliseconds < 500, s_hoverStop && !s_stopping);
             Win32.GdiFlush();
             Win32.BitBlt(dc, 0, 0, panel.Width, panel.Height, s_buffer.Hdc, 0, 0, Win32.SRCCOPY);
         }

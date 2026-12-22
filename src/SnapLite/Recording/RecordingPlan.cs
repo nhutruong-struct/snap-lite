@@ -73,7 +73,8 @@ internal sealed class FrameClock(int fps)
 }
 
 /// <summary>How a recording ended, sent from the recorder process to the tray app.</summary>
-internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRecorded }
+/// <summary>How a recording ended. <see cref="CutShort"/>: an error stopped it after frames were written, which are in the file.</summary>
+internal enum RecordingEnd { Saved, DisplayChanged, DiskFull, Failed, NothingRecorded, CutShort }
 
 /// <summary>Sound that the user asked for but that could not be recorded.</summary>
 [Flags]

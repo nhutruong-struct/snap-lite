@@ -130,11 +130,16 @@ internal static class Strings
         $"The recorder closed unexpectedly. What was recorded so far is in:\n{path}",
         $"Trình quay bị tắt đột ngột. Phần đã quay được lưu ở:\n{path}",
         $"録画が予期せず終了しました。録画できた部分は次の場所にあります:\n{path}");
+    public static string RecordingCutShort(string path) => T(
+        $"An error stopped the recording; details are in error.log. What was recorded so far is in:\n{path}",
+        $"Có lỗi nên đã dừng quay, chi tiết trong error.log. Phần đã quay được lưu ở:\n{path}",
+        $"エラーのため録画を停止しました。詳細は error.log にあります。録画できた部分は次の場所にあります:\n{path}");
     public static string RecorderFailed(int code) => T($"The recorder could not be started (code {code}).", $"Không mở được trình quay (mã {code}).", $"録画を開始できませんでした (コード {code})。");
 
     // ---- recording bar and sound problems
     public static string Stop => T("Stop", "Dừng", "停止");
     public static string SavingVideo => T("Saving…", "Đang lưu…", "保存中…");
+    public static string PreparingVideo => T("Preparing…", "Đang chuẩn bị…", "準備中…");
     public static string NoSpeakers => T("no computer sound", "không có âm thanh máy", "パソコンの音なし");
     public static string NoMicrophone => T("no microphone", "không có micro", "マイクなし");
     public static string MicrophoneBlocked => T("microphone blocked", "micro bị chặn", "マイクがブロックされています");

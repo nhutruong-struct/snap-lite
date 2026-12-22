@@ -394,11 +394,71 @@ public class RecordingFlowTests
         flow.Launch();
         flow.Chosen(null, "");
         Assert.Equal(RecordingStage.Stopping, flow.Stage);
-        Assert.False(flow.Choose()); // the old recorder is still closing
         flow.Ready();
         Assert.Equal(["launch", "stop"], rec.Calls);
         Assert.False(flow.Exited()); // nothing was being recorded
         Assert.True(flow.Choose());
+    }
+
+    [Fact]
+    public void Recording_again_right_after_cancelling_uses_the_recorder_still_getting_ready()
+    {
+        var rec = new FakeRecorder();
+        var flow = new RecordingFlow(rec);
+        flow.Choose();
+        flow.Launch();
+        flow.Chosen(null, ""); // Esc before the recorder is ready
+        Assert.True(flow.Choose());
+        Assert.Equal(RecordingStage.Choosing, flow.Stage);
+        Assert.True(flow.Launch());
+        flow.Ready();
+        flow.Chosen(Area, "f.mp4");
+        Assert.Equal(["launch", "start 10,20,330,260 f.mp4"], rec.Calls); // one process, never stopped
+    }
+
+    [Fact]
+    public void Recording_again_while_the_last_recorder_closes_opens_the_overlay_once_it_is_gone()
+    {
+        var rec = new FakeRecorder();
+        var flow = new RecordingFlow(rec);
+        flow.Choose();
+        flow.Launch();
+        flow.Ready();
+        flow.Chosen(null, ""); // Esc: the ready recorder is told to close
+        Assert.False(flow.Choose());
+        Assert.False(flow.TakeQueued()); // not gone yet
+        Assert.False(flow.Exited());
+        Assert.True(flow.TakeQueued());
+        Assert.False(flow.TakeQueued()); // only once
+        Assert.True(flow.Choose());
+        Assert.True(flow.Launch());
+        Assert.Equal(["launch", "stop", "launch"], rec.Calls);
+    }
+
+    [Fact]
+    public void Recording_again_while_a_video_is_being_saved_waits_for_it()
+    {
+        var flow = new RecordingFlow(new FakeRecorder());
+        flow.Choose();
+        flow.Launch();
+        flow.Ready();
+        flow.Chosen(Area, "g.mp4");
+        flow.Started();
+        Assert.True(flow.RequestStop());
+        Assert.False(flow.Choose());
+        flow.Finished();
+        Assert.True(flow.TakeQueued());
+    }
+
+    [Fact]
+    public void The_tray_shows_the_recording_from_the_moment_the_area_is_chosen()
+    {
+        var flow = new RecordingFlow(new FakeRecorder());
+        flow.Choose();
+        flow.Launch();
+        flow.Chosen(Area, "h.mp4");
+        Assert.Equal(RecordingStage.Starting, flow.Stage); // RecordingControl.IsRecording covers Starting
+        Assert.True(flow.RequestStop()); // and stopping then is possible
     }
 
     [Fact]
@@ -440,8 +500,45 @@ public class RecordingFlowTests
     }
 }
 
+public class RecordingReportTests
+{
+    [Fact]
+    public void An_error_after_frames_were_written_says_where_the_video_is()
+    {
+        var r = RecordingReport.For(RecordingEnd.CutShort, RecordingIssues.None, @"C:\v\a.mp4", exists: true)!.Value;
+        Assert.Equal(@"C:\v\a.mp4", r.File);
+        Assert.Contains(@"C:\v\a.mp4", r.Text);
+        Assert.True(r.Warning);
+    }
+
+    [Fact]
+    public void An_error_before_any_frame_offers_no_file()
+    {
+        Assert.Null(RecordingReport.For(RecordingEnd.Failed, RecordingIssues.None, "a.mp4", exists: true)!.Value.File);
+        Assert.Null(RecordingReport.For(RecordingEnd.CutShort, RecordingIssues.None, "a.mp4", exists: false)!.Value.File);
+    }
+
+    [Fact]
+    public void A_saved_video_lists_what_was_missing_and_a_cancelled_one_says_nothing()
+    {
+        var r = RecordingReport.For(RecordingEnd.Saved, RecordingIssues.HalfSize, "a.mp4", exists: true)!.Value;
+        Assert.Contains(SnapLite.App.Strings.HalfSizeText, r.Text);
+        Assert.True(r.Warning);
+        Assert.False(RecordingReport.For(RecordingEnd.Saved, RecordingIssues.None, "a.mp4", true)!.Value.Warning);
+        Assert.Null(RecordingReport.For(RecordingEnd.NothingRecorded, RecordingIssues.None, "a.mp4", true));
+    }
+}
+
 public class RecorderBarTests
 {
+    [Fact]
+    public void The_bar_says_preparing_until_the_first_frame_then_shows_the_time()
+    {
+        Assert.Equal(SnapLite.App.Strings.PreparingVideo, RecorderBarLayout.TimeText(null, stopping: false));
+        Assert.Equal("00:00:05", RecorderBarLayout.TimeText(TimeSpan.FromSeconds(5), stopping: false));
+        Assert.Equal(SnapLite.App.Strings.SavingVideo, RecorderBarLayout.TimeText(null, stopping: true));
+    }
+
     [Theory]
     [InlineData(0, "00:00:00")]
     [InlineData(61, "00:01:01")]
