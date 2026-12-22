@@ -87,11 +87,11 @@ internal static class IssueText
 {
     private static IEnumerable<(RecordingIssues Issue, string Short, string Long)> All =>
     [
-        (RecordingIssues.NoSpeakers, App.Strings.NoSpeakers, App.Strings.NoSpeakersText),
-        (RecordingIssues.NoMicrophone, App.Strings.NoMicrophone, App.Strings.NoMicrophoneText),
-        (RecordingIssues.MicrophoneBlocked, App.Strings.MicrophoneBlocked, App.Strings.MicrophoneBlockedText),
-        (RecordingIssues.AudioFailed, App.Strings.AudioFailed, App.Strings.AudioFailedText),
-        (RecordingIssues.HalfSize, App.Strings.HalfSize, App.Strings.HalfSizeText),
+        (RecordingIssues.NoSpeakers, Strings.NoSpeakers, Strings.NoSpeakersText),
+        (RecordingIssues.NoMicrophone, Strings.NoMicrophone, Strings.NoMicrophoneText),
+        (RecordingIssues.MicrophoneBlocked, Strings.MicrophoneBlocked, Strings.MicrophoneBlockedText),
+        (RecordingIssues.AudioFailed, Strings.AudioFailed, Strings.AudioFailedText),
+        (RecordingIssues.HalfSize, Strings.HalfSize, Strings.HalfSizeText),
     ];
 
     /// <summary>For the recording bar, or null when all is well.</summary>

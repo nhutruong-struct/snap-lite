@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
-using Trace = SnapLite.App.Trace;
 
 namespace SnapLite.Overlay;
 

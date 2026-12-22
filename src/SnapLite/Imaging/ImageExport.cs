@@ -92,7 +92,7 @@ internal static unsafe class ImageExport
         if (status != 0)
         {
             File.Delete(temp);
-            throw new IOException(App.Strings.EncodeFailed(status));
+            throw new IOException(Strings.EncodeFailed(status));
         }
         File.Move(temp, path, overwrite: true);
     }

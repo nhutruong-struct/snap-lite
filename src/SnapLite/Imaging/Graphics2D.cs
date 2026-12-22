@@ -15,7 +15,7 @@ internal static unsafe partial class GdiPlus
         if (s_token != 0) return;
         var input = new StartupInput { Version = 1 };
         int status = GdiplusStartup(out s_token, &input, 0);
-        if (status != 0) throw new InvalidOperationException(App.Strings.GdiPlusFailed(status));
+        if (status != 0) throw new InvalidOperationException(Strings.GdiPlusFailed(status));
     }
 
     [LibraryImport("gdiplus")] private static partial int GdiplusStartup(out nuint token, StartupInput* input, nint output);

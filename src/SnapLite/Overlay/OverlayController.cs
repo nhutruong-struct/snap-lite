@@ -1,4 +1,3 @@
-using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
 

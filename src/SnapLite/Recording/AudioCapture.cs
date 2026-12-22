@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using SnapLite.App;
 using SnapLite.Interop;
-using Trace = SnapLite.App.Trace;
 
 namespace SnapLite.Recording;
 

@@ -21,7 +21,7 @@ internal static unsafe class ScreenCapture
         {
             // Happens on the lock screen and on UAC prompts, which Windows does not let apps read.
             bitmap.Dispose();
-            throw new InvalidOperationException(App.Strings.ScreenUnreadable);
+            throw new InvalidOperationException(Strings.ScreenUnreadable);
         }
         if (includeCursor) DrawCursor(bitmap, screen);
         Win32.GdiFlush();

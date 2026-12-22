@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace SnapLite.App;
+namespace SnapLite;
 
 /// <summary>
 /// Timing log, off unless the SNAPLITE_TRACE environment variable names a file. Steps are marked from the recorder's
@@ -57,8 +57,8 @@ internal static class ErrorLog
     {
         try
         {
-            string file = Path.Combine(Settings.Folder, "error.log");
-            Directory.CreateDirectory(Settings.Folder);
+            string file = Path.Combine(App.Settings.Folder, "error.log");
+            Directory.CreateDirectory(App.Settings.Folder);
             if (File.Exists(file) && new FileInfo(file).Length > MaxBytes) File.Delete(file);
             File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ex}\n\n");
         }

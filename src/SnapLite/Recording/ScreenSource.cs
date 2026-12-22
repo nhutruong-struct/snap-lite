@@ -62,7 +62,7 @@ internal sealed unsafe class ScreenSource : IDisposable
                 _monitors.Add(m);
                 Start(m, monitors[i].Handle);
             }
-            if (_monitors.Count == 0) throw new InvalidOperationException(App.Strings.ScreenUnreadable);
+            if (_monitors.Count == 0) throw new InvalidOperationException(Strings.ScreenUnreadable);
         }
         catch
         {

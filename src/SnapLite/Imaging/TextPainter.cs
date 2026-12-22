@@ -13,7 +13,7 @@ internal static unsafe class TextPainter
 
     private static nint Font(int px, bool typed)
     {
-        string face = typed ? App.Strings.TextFace : App.Strings.LabelFace;
+        string face = typed ? Strings.TextFace : Strings.LabelFace;
         if (!s_fonts.TryGetValue((face, px, typed), out nint font))
             s_fonts[(face, px, typed)] = font = Win32.CreateFontW(-px, 0, 0, 0, typed ? 600 : 400, 0, 0, 0, 1, 0, 0, 4, 0, face);
         return font;

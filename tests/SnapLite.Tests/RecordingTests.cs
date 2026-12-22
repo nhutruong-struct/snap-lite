@@ -25,7 +25,7 @@ public class VideoPlanTests
     {
         var plan = VideoPlan.For(new RectI(-1920, 0, 5120, 2880), new RectI(-1920, 0, 5120, 2880));
         Assert.Equal((3520, 1440, 1), (plan.Width, plan.Height, plan.Halvings));
-        Assert.Contains(SnapLite.App.Strings.HalfSize, IssueText.Short(RecordingIssues.HalfSize));
+        Assert.Contains(Strings.HalfSize, IssueText.Short(RecordingIssues.HalfSize));
     }
 
     [Fact]
@@ -589,7 +589,7 @@ public class RecordingReportTests
     public void A_saved_video_lists_what_was_missing_and_a_cancelled_one_says_nothing()
     {
         var r = RecordingReport.For(RecordingEnd.Saved, RecordingIssues.HalfSize, "a.mp4", exists: true)!.Value;
-        Assert.Contains(SnapLite.App.Strings.HalfSizeText, r.Text);
+        Assert.Contains(Strings.HalfSizeText, r.Text);
         Assert.True(r.Warning);
         Assert.False(RecordingReport.For(RecordingEnd.Saved, RecordingIssues.None, "a.mp4", true)!.Value.Warning);
         Assert.Null(RecordingReport.For(RecordingEnd.NothingRecorded, RecordingIssues.None, "a.mp4", true));
@@ -601,9 +601,9 @@ public class RecorderBarTests
     [Fact]
     public void The_bar_says_preparing_until_the_first_frame_then_shows_the_time()
     {
-        Assert.Equal(SnapLite.App.Strings.PreparingVideo, RecorderBarLayout.TimeText(null, stopping: false));
+        Assert.Equal(Strings.PreparingVideo, RecorderBarLayout.TimeText(null, stopping: false));
         Assert.Equal("00:00:05", RecorderBarLayout.TimeText(TimeSpan.FromSeconds(5), stopping: false));
-        Assert.Equal(SnapLite.App.Strings.SavingVideo, RecorderBarLayout.TimeText(null, stopping: true));
+        Assert.Equal(Strings.SavingVideo, RecorderBarLayout.TimeText(null, stopping: true));
     }
 
     [Theory]
@@ -643,8 +643,8 @@ public class RecorderBarTests
     {
         Assert.Null(IssueText.Short(RecordingIssues.None));
         string both = IssueText.Short(RecordingIssues.NoSpeakers | RecordingIssues.MicrophoneBlocked)!;
-        Assert.Contains(SnapLite.App.Strings.NoSpeakers, both);
-        Assert.Contains(SnapLite.App.Strings.MicrophoneBlocked, both);
+        Assert.Contains(Strings.NoSpeakers, both);
+        Assert.Contains(Strings.MicrophoneBlocked, both);
         Assert.Equal(2, IssueText.Long(RecordingIssues.NoSpeakers | RecordingIssues.NoMicrophone).Split('\n').Length);
     }
 
@@ -652,8 +652,8 @@ public class RecorderBarTests
     public void A_failing_sound_device_is_not_called_missing_computer_sound()
     {
         // The microphone may be the one that failed.
-        Assert.Equal(SnapLite.App.Strings.AudioFailed, IssueText.Short(RecordingIssues.AudioFailed));
-        Assert.DoesNotContain(SnapLite.App.Strings.NoSpeakers, IssueText.Short(RecordingIssues.AudioFailed)!);
+        Assert.Equal(Strings.AudioFailed, IssueText.Short(RecordingIssues.AudioFailed));
+        Assert.DoesNotContain(Strings.NoSpeakers, IssueText.Short(RecordingIssues.AudioFailed)!);
         Assert.Equal(2, IssueText.Short(RecordingIssues.AudioFailed | RecordingIssues.NoSpeakers)!.Split(", ").Length);
     }
 }

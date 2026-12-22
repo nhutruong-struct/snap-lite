@@ -92,7 +92,7 @@ internal sealed unsafe class RegionFinder : IDisposable
         catch (Exception ex)
         {
             // Whole windows can still be picked.
-            App.ErrorLog.Write(ex);
+            ErrorLog.Write(ex);
         }
         finally
         {

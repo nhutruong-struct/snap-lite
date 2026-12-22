@@ -1,4 +1,4 @@
-namespace SnapLite.App;
+namespace SnapLite;
 
 internal enum Language { Vietnamese, English, Japanese }
 
