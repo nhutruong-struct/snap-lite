@@ -60,9 +60,10 @@ public class VideoPlanTests
     public void Bitrate_grows_with_size_and_frame_rate()
     {
         var hd = VideoPlan.For(new RectI(0, 0, 1920, 1080), Monitor);
-        Assert.Equal(6_220_800u, hd.Bitrate(30));
-        Assert.Equal(12_441_600u, hd.Bitrate(60));
-        Assert.Equal(1_000_000u, VideoPlan.For(new RectI(0, 0, 64, 64), Monitor).Bitrate(30));
+        Assert.Equal(6_220_800u, VideoPlan.Bitrate(hd.Width, hd.Height, 30));
+        Assert.Equal(12_441_600u, VideoPlan.Bitrate(hd.Width, hd.Height, 60));
+        var tiny = VideoPlan.For(new RectI(0, 0, 64, 64), Monitor);
+        Assert.Equal(1_000_000u, VideoPlan.Bitrate(tiny.Width, tiny.Height, 30));
     }
 }
 

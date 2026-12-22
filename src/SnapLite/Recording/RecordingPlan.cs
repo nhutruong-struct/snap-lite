@@ -28,7 +28,7 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height, i
     }
 
     /// <summary>Bits per second: about 0.1 bit per pixel and frame, which keeps text sharp in screen recordings.</summary>
-    public uint Bitrate(int fps) => (uint)Math.Clamp((long)Width * Height * fps / 10, 1_000_000, 40_000_000);
+    public static uint Bitrate(int width, int height, int fps) => (uint)Math.Clamp((long)width * height * fps / 10, 1_000_000, 40_000_000);
 }
 
 /// <summary>
