@@ -86,17 +86,26 @@ public sealed class StringsTests : IDisposable
         }
         Fits(nameof(Strings.CaptureRegion), 200);
         Fits(nameof(Strings.SaveScreen), 200);
+        Fits(nameof(Strings.RecordScreen), 200);
+        Fits(nameof(Strings.FrameRate), 200);
         Fits(nameof(Strings.ShortcutHint), 408, size: 12);
         foreach (string name in new[] { nameof(Strings.Folder), nameof(Strings.Format), nameof(Strings.LanguageLabel) }) Fits(name, 78);
         Fits(nameof(Strings.JpegQuality), 108);
         Fits(nameof(Strings.Browse), 70);
         Fits(nameof(Strings.Cancel), 78);
-        foreach (string name in new[] { nameof(Strings.AskWhereToSave), nameof(Strings.NotifyAfterSave), nameof(Strings.CaptureCursor), nameof(Strings.IncludeTaskbar), nameof(Strings.StartWithWindows) }) Fits(name, 380);
+        foreach (string name in new[] { nameof(Strings.AskWhereToSave), nameof(Strings.NotifyAfterSave), nameof(Strings.CaptureCursor), nameof(Strings.IncludeTaskbar), nameof(Strings.StartWithWindows),
+            nameof(Strings.RecordSystemAudio), nameof(Strings.RecordMicrophone) }) Fits(name, 380);
         var small = new RectI(0, 0, 1024, 768);
         Assert.True(small.Contains(new Overlay.StartBar(small, 1).Panel.Inflate(8)), "start bar");
 
-        foreach (string name in new[] { nameof(Strings.ReadyTitle), nameof(Strings.SavedTitle), nameof(Strings.ErrorTitle), nameof(Strings.SaveFailedTitle) })
+        Assert.True(small.Contains(new Overlay.StartBar(small, 1, record: true).Panel.Inflate(8)), "start bar when recording");
+
+        foreach (string name in new[] { nameof(Strings.ReadyTitle), nameof(Strings.SavedTitle), nameof(Strings.ErrorTitle), nameof(Strings.SaveFailedTitle),
+                     nameof(Strings.VideoSavedTitle), nameof(Strings.DisplayChangedTitle), nameof(Strings.DiskFullTitle), nameof(Strings.RecordingFailedTitle) })
             Assert.True(texts[name].Length < 64, name);
         Assert.True(Strings.ShortcutTakenTitle("Ctrl+Shift+Alt+PrtSc").Length < 64);
+        Assert.True(("SnapLite – " + texts[nameof(Strings.TrayTipRecording)]).Length < 128);
+        foreach (string name in new[] { nameof(Strings.NoSpeakersText), nameof(Strings.NoMicrophoneText), nameof(Strings.MicrophoneBlockedText) })
+            Assert.True(texts[name].Length < 128, name); // leaves room in a notification for the path
     }
 }

@@ -13,11 +13,15 @@ internal static unsafe class SettingsWindow
     private const string ClassName = "SnapLite.Settings";
     private const uint Style = Win32.WS_POPUP | Win32.WS_CAPTION | Win32.WS_SYSMENU | Win32.WS_CLIPCHILDREN;
     private const int Ok = 1, Cancel = 2;
-    private enum Id { Region = 100, Screen, Folder, Browse, Png, Jpg, Quality, Ask, Cursor, Notify, AutoStart, Vietnamese, English, Japanese, Taskbar }
+    private enum Id { Region = 100, Screen, Folder, Browse, Png, Jpg, Quality, Ask, Cursor, Notify, AutoStart, Vietnamese, English, Japanese, Taskbar, Record, Fps30, Fps60, SystemAudio, Microphone }
 
-    // Layout in 96-dpi pixels. Labels, boxes and buttons are all Row tall, so their text lines up.
-    private const int Width = 480, Height = 616, Left = 36, Right = Width - 36, Row = 32, TextInset = 10;
-    private static readonly RectI[] s_cards = [new(20, 42, 460, 162), new(20, 200, 460, 364), new(20, 402, 460, 548)];
+    // Layout in 96-dpi pixels, in two columns; Left and Right are the edges of the controls in a column.
+    // Labels, boxes and buttons are all Row tall, so their text lines up.
+    private const int Width = 940, Height = 468, Left = 36, Right = 444, ColumnShift = 460, Row = 32, TextInset = 10;
+    private static readonly RectI[] s_cards =
+        [new(20, 42, 460, 202), new(20, 240, 460, 404), new(480, 42, 920, 172), new(480, 210, 920, 356)];
+    /// <summary>Added to the x of every control created, to place it in the second column.</summary>
+    private static int s_shift;
 
     private const uint Page = 0xFFF3F3F3, Card = 0xFFFFFFFF, CardBorder = 0xFFE5E5E5, FieldBorder = 0xFFD0D0D0, FieldFocus = 0xFF0F9D8E;
     private const uint HintText = 0x006B6B6B;
@@ -75,7 +79,7 @@ internal static unsafe class SettingsWindow
     private static nint Add(Kind kind, string cls, string text, uint style, int left, int y, int right, int height = Row, int id = 0)
     {
         nint hwnd = Win32.CreateWindowExW(0, cls, text, Win32.WS_CHILD | Win32.WS_VISIBLE | style, 0, 0, 0, 0, s_hwnd, id, Win32.GetModuleHandleW(0), 0);
-        s_controls.Add(new Control(hwnd, new RectI(left, y, right, y + height), kind));
+        s_controls.Add(new Control(hwnd, new RectI(left + s_shift, y, right + s_shift, y + height), kind));
         return hwnd;
     }
 
@@ -85,6 +89,7 @@ internal static unsafe class SettingsWindow
         const int column = 116; // where the boxes of the "save" card start
         s_controls.Clear();
         s_hotkeys.Clear();
+        s_shift = 0;
 
         void Header(string text, int y) => Add(Kind.Header, "STATIC", text, centred, 22, y, Right, 24);
         void Label(string text, int x, int y, int right) => Add(Kind.Normal, "STATIC", text, centred, x, y, right);
@@ -106,33 +111,44 @@ internal static unsafe class SettingsWindow
         HotkeyField(Id.Region, 56, s_settings.RegionHotkey);
         Label(Strings.SaveScreen, Left, 96, 236);
         HotkeyField(Id.Screen, 96, s_settings.ScreenHotkey);
-        Add(Kind.Hint, "STATIC", Strings.ShortcutHint, centred, Left, 134, Right, 18);
+        Label(Strings.RecordScreen, Left, 136, 236);
+        HotkeyField(Id.Record, 136, s_settings.RecordHotkey);
+        Add(Kind.Hint, "STATIC", Strings.ShortcutHint, centred, Left, 174, Right, 18);
 
-        Header(Strings.SavingImages, 172);
-        Label(Strings.Folder, Left, 214, column);
-        Field(Id.Folder, s_settings.SaveFolder, autoScroll, column, 214, 352);
-        Button((int)Id.Browse, Strings.Browse, 0, 360, 214, Right);
-        Label(Strings.Format, Left, 254, column);
-        Radio(Id.Png, "PNG", group, column, 254, 180, s_settings.Format == ImageFormat.Png);
-        Radio(Id.Jpg, "JPG", 0, 188, 254, 252, s_settings.Format == ImageFormat.Jpg);
-        Label(Strings.JpegQuality, 268, 254, 376);
-        Field(Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, 384, 254, Right);
-        Check(Id.Ask, Strings.AskWhereToSave, 294, s_settings.AskWhereToSave);
-        Check(Id.Notify, Strings.NotifyAfterSave, 324, s_settings.NotifyAfterSave);
+        Header(Strings.SavingImages, 212);
+        Label(Strings.Folder, Left, 254, column);
+        Field(Id.Folder, s_settings.SaveFolder, autoScroll, column, 254, 352);
+        Button((int)Id.Browse, Strings.Browse, 0, 360, 254, Right);
+        Label(Strings.Format, Left, 294, column);
+        Radio(Id.Png, "PNG", group, column, 294, 180, s_settings.Format == ImageFormat.Png);
+        Radio(Id.Jpg, "JPG", 0, 188, 294, 252, s_settings.Format == ImageFormat.Jpg);
+        Label(Strings.JpegQuality, 268, 294, 376);
+        Field(Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, 384, 294, Right);
+        Check(Id.Ask, Strings.AskWhereToSave, 334, s_settings.AskWhereToSave);
+        Check(Id.Notify, Strings.NotifyAfterSave, 364, s_settings.NotifyAfterSave);
 
-        Header(Strings.General, 374);
-        Label(Strings.LanguageLabel, Left, 412, column);
+        s_shift = ColumnShift;
+        Header(Strings.Recording, 14);
+        Label(Strings.FrameRate, Left, 56, 236);
+        Radio(Id.Fps30, "30", group, 244, 56, 300, s_settings.RecordFps != 60);
+        Radio(Id.Fps60, "60", 0, 308, 56, 364, s_settings.RecordFps == 60);
+        Check(Id.SystemAudio, Strings.RecordSystemAudio, 96, s_settings.RecordSystemAudio, group);
+        Check(Id.Microphone, Strings.RecordMicrophone, 126, s_settings.RecordMicrophone);
+
+        Header(Strings.General, 182);
+        Label(Strings.LanguageLabel, Left, 222, column);
         Choice(Id.Vietnamese, Language.Vietnamese, group, column, 220);
         Choice(Id.English, Language.English, 0, 228, 316);
         Choice(Id.Japanese, Language.Japanese, 0, 324, Right);
         void Choice(Id id, Language language, uint style, int x, int right) =>
-            Radio(id, Strings.NameOf(language), style, x, 412, right, s_settings.Language == language, Kind.LanguageName);
-        Check(Id.Cursor, Strings.CaptureCursor, 450, s_settings.CaptureCursor, group);
-        Check(Id.Taskbar, Strings.IncludeTaskbar, 480, s_settings.IncludeTaskbar);
-        Check(Id.AutoStart, Strings.StartWithWindows, 510, AutoStart.Enabled);
+            Radio(id, Strings.NameOf(language), style, x, 222, right, s_settings.Language == language, Kind.LanguageName);
+        Check(Id.Cursor, Strings.CaptureCursor, 260, s_settings.CaptureCursor, group);
+        Check(Id.Taskbar, Strings.IncludeTaskbar, 290, s_settings.IncludeTaskbar);
+        Check(Id.AutoStart, Strings.StartWithWindows, 320, AutoStart.Enabled);
 
-        Button(Ok, "OK", 0x1, 272, 564, 362);
-        Button(Cancel, Strings.Cancel, 0, 370, 564, 460);
+        Button(Ok, "OK", 0x1, 272, 420, 362);
+        Button(Cancel, Strings.Cancel, 0, 370, 420, 460);
+        s_shift = 0;
     }
 
     private static void ApplyDpi(uint dpi)
@@ -274,8 +290,9 @@ internal static unsafe class SettingsWindow
             return false;
         }
 
-        Hotkey region = s_hotkeys[Item(Id.Region)], screen = s_hotkeys[Item(Id.Screen)];
+        Hotkey region = s_hotkeys[Item(Id.Region)], screen = s_hotkeys[Item(Id.Screen)], record = s_hotkeys[Item(Id.Record)];
         if (region.IsSet && region == screen) return Fail(Id.Screen, Strings.ShortcutsMustDiffer);
+        if (record.IsSet && (record == region || record == screen)) return Fail(Id.Record, Strings.ShortcutsMustDiffer);
         string folder = Win32.GetText(Item(Id.Folder)).Trim();
         if (!Path.IsPathFullyQualified(folder)) return Fail(Id.Folder, Strings.FolderMustBeFullPath);
         try { Directory.CreateDirectory(folder); }
@@ -288,6 +305,10 @@ internal static unsafe class SettingsWindow
 
         s_settings.RegionHotkey = region;
         s_settings.ScreenHotkey = screen;
+        s_settings.RecordHotkey = record;
+        s_settings.RecordFps = IsChecked(Id.Fps60) ? 60 : 30;
+        s_settings.RecordSystemAudio = IsChecked(Id.SystemAudio);
+        s_settings.RecordMicrophone = IsChecked(Id.Microphone);
         s_settings.SaveFolder = folder;
         s_settings.Format = IsChecked(Id.Jpg) ? ImageFormat.Jpg : ImageFormat.Png;
         s_settings.JpegQuality = quality;

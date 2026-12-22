@@ -23,6 +23,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private readonly OverlayController _controller;
     private readonly Settings _settings;
     private readonly Action<PixelCopy, string, ImageFormat> _save;
+    private Action<RectI?>? _record;
     private Bitmap32? _tile;
     private RegionFinder? _finder;
     private (AppWindow Window, PointI Point)? _firstRequest;
@@ -34,7 +35,10 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
 
     /// <param name="settings">User settings; drawing colour and width are written back to it.</param>
     /// <param name="save">Encodes and writes the picture in the background.</param>
-    public static void Open(Settings settings, Action<PixelCopy, string, ImageFormat> save)
+    /// <param name="record">
+    /// Set to choose an area to record instead: receives it in screen pixels, or null when the user closed the overlay.
+    /// </param>
+    public static void Open(Settings settings, Action<PixelCopy, string, ImageFormat> save, Action<RectI?>? record = null)
     {
         if (s_current != null) return;
         Trace.Start("capture");
@@ -43,16 +47,17 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         Trace.Mark("captured");
         var windows = WindowList.Find(screen);
         Trace.Mark($"{windows.Count} windows found");
-        s_current = new OverlayWindow(screen, image, windows, settings, save);
+        s_current = new OverlayWindow(screen, image, windows, settings, save, record);
         s_current.Show();
     }
 
-    private OverlayWindow(RectI screen, Bitmap32 image, List<AppWindow> windows, Settings settings, Action<PixelCopy, string, ImageFormat> save)
+    private OverlayWindow(RectI screen, Bitmap32 image, List<AppWindow> windows, Settings settings, Action<PixelCopy, string, ImageFormat> save, Action<RectI?>? record)
     {
         _screen = screen;
         _settings = settings;
         _save = save;
-        _controller = new OverlayController(image, settings.Style, this, windows);
+        _record = record;
+        _controller = new OverlayController(image, settings.Style, this, windows, record != null);
         if (!s_registered)
         {
             Win32.RegisterClass(ClassName, &WndProc);
@@ -207,6 +212,18 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
         Trace.Mark("closed");
         Trace.Flush();
+        // Told last, once the overlay is gone, so that it is not in the recording.
+        var record = _record;
+        _record = null;
+        record?.Invoke(null);
+    }
+
+    public void Record(RectI area)
+    {
+        var record = _record;
+        _record = null;
+        Close();
+        record?.Invoke(area.Offset(_screen.L, _screen.T));
     }
 
     // ---- IOverlayHost

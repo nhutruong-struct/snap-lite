@@ -21,6 +21,8 @@ internal interface IOverlayHost
     string? ClipboardText();
     void Copy(RectI area);
     void Save(RectI area);
+    /// <summary>Closes the overlay and records the area.</summary>
+    void Record(RectI area);
     void Close();
 }
 
@@ -43,6 +45,7 @@ internal sealed class OverlayController : IDisposable
     private readonly SelectionModel _selection;
     private readonly EditHistory _history;
     private readonly List<AppWindow> _windows;
+    private readonly bool _record;
 
     private ButtonId _tool, _hover, _pressed;
     private Shape? _drawing;
@@ -64,8 +67,10 @@ internal sealed class OverlayController : IDisposable
     /// <param name="style">Colour and width, written back when the user changes them.</param>
     /// <param name="host">The window showing the overlay.</param>
     /// <param name="windows">App windows from front to back, which a click selects.</param>
-    public OverlayController(Bitmap32 image, DrawingStyle style, IOverlayHost host, List<AppWindow>? windows = null)
+    /// <param name="record">Choose an area to record: no drawing tools, and the action is to record.</param>
+    public OverlayController(Bitmap32 image, DrawingStyle style, IOverlayHost host, List<AppWindow>? windows = null, bool record = false)
     {
+        _record = record;
         _windows = windows ?? [];
         _image = image;
         _style = style;
@@ -83,6 +88,7 @@ internal sealed class OverlayController : IDisposable
     public ToolbarLayout? Toolbars => _ui;
     public PaletteLayout? Palette => _palette;
     public bool IsTyping => _text != null;
+    public bool IsRecording => _record;
     public PointI CaretPosition => _text?.CaretPosition ?? default;
     public int TextSize => (int)((_style.Width * 4 + 8) * _scale);
 
@@ -245,6 +251,7 @@ internal sealed class OverlayController : IDisposable
             return true;
         }
         if (IsBusy) return false;
+        if (_record) return RecordKey(vk, ctrl, shift);
         if (ctrl) return CtrlKey(vk, shift);
         if (_text != null) return TextKey(vk);
 
@@ -267,6 +274,29 @@ internal sealed class OverlayController : IDisposable
             case 'W': SelectMonitor(taskbar: false); return true;
             default: return false;
         }
+    }
+
+    /// <summary>Choosing what to record: selecting works as usual, but there is nothing to draw, copy or save.</summary>
+    private bool RecordKey(int vk, bool ctrl, bool shift)
+    {
+        switch (vk)
+        {
+            case 'A' when ctrl: SelectAll(); return true;
+            case Win32.VK_RETURN when !ctrl: Record(); return true;
+            case Win32.VK_LEFT when !ctrl: MoveSelection(-1, 0, shift); return true;
+            case Win32.VK_RIGHT when !ctrl: MoveSelection(1, 0, shift); return true;
+            case Win32.VK_UP when !ctrl: MoveSelection(0, -1, shift); return true;
+            case Win32.VK_DOWN when !ctrl: MoveSelection(0, 1, shift); return true;
+            case 'A' when !ctrl && !_selection.HasSelection: SelectWindow(); return true;
+            case 'F' when !ctrl: SelectMonitor(taskbar: true); return true;
+            case 'W' when !ctrl: SelectMonitor(taskbar: false); return true;
+            default: return false;
+        }
+    }
+
+    private void Record()
+    {
+        if (_selection.HasSelection) _host.Record(_selection.Rect);
     }
 
     /// <summary>Text typed by the user, one UTF-16 unit at a time.</summary>
@@ -346,6 +376,7 @@ internal sealed class OverlayController : IDisposable
             case ButtonId.Copy: Copy(); break;
             case ButtonId.Save: Save(); break;
             case ButtonId.Close: _host.Close(); break;
+            case ButtonId.Record: Record(); break;
             case ButtonId.FullScreen: SelectMonitor(taskbar: true); break;
             case ButtonId.NoTaskbar: SelectMonitor(taskbar: false); break;
             default: Toggle(id); break;
@@ -553,7 +584,7 @@ internal sealed class OverlayController : IDisposable
         _start = null;
         if (!wanted) return;
         var (monitor, _, scale) = _host.MonitorAt(RectI.Spanning(_mouse, _mouse));
-        _start = new StartBar(monitor, scale);
+        _start = new StartBar(monitor, scale, _record);
         _host.Invalidate(_start.Panel);
     }
 
@@ -575,7 +606,7 @@ internal sealed class OverlayController : IDisposable
         _ui = null;
         SetHover(ButtonId.None);
         if (!_selection.HasSelection || _selection.IsDragging) return;
-        _ui = new ToolbarLayout(_selection.Rect, _monitor, _scale);
+        _ui = new ToolbarLayout(_selection.Rect, _monitor, _scale, _record);
         _host.Invalidate(_ui.Tools);
         _host.Invalidate(_ui.Actions);
     }
@@ -646,6 +677,7 @@ internal sealed class OverlayController : IDisposable
         ButtonId.Copy => Strings.Copy,
         ButtonId.Save => Strings.Save,
         ButtonId.Close => Strings.Close,
+        ButtonId.Record => Strings.RecordButton,
         _ => "",
     };
 

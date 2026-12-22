@@ -17,6 +17,27 @@ public unsafe class OverlayTests
     }
 
     [Fact]
+    public void Choosing_what_to_record_offers_no_drawing_and_records_on_enter_or_the_button()
+    {
+        using var s = new Session(record: true);
+        s.Drag(101, 51, 420, 290);
+        Assert.Equal([ButtonId.Record, ButtonId.Close], s.C.Toolbars!.Buttons.Select(b => b.Id).ToArray());
+        Assert.True(s.C.Toolbars.Tools.IsEmpty);
+        Assert.False(s.C.KeyDown('P', ctrl: false, shift: false));
+        Assert.False(s.C.KeyDown('C', ctrl: true, shift: false));
+        Assert.False(s.C.KeyDown('S', ctrl: true, shift: false));
+        Assert.Equal(default, s.Host.Copied);
+        Assert.Equal(default, s.Host.Saved);
+        s.C.KeyDown(Win32.VK_RETURN, ctrl: false, shift: false);
+        Assert.Equal(new RectI(101, 51, 421, 291), s.Host.Recorded);
+
+        s.Host.Recorded = default;
+        s.C.KeyDown('F', ctrl: false, shift: false);
+        s.Click(ButtonId.Record);
+        Assert.Equal(s.Host.Monitor, s.Host.Recorded);
+    }
+
+    [Fact]
     public void Dragging_backwards_and_past_the_edge_stays_inside_the_image()
     {
         using var s = new Session();

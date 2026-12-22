@@ -59,7 +59,7 @@ internal static class OverlayPainter
         }
         void Text(string text, RectI r, uint color) => TextPainter.Draw(s, text, r.L + (int)(11 * bar.Scale),
             r.T + (r.Height - TextPainter.LineHeight(bar.FontSize)) / 2, bar.FontSize, color);
-        Text(App.Strings.StartHint, bar.Hint, HintText);
+        Text(bar.HintText, bar.Hint, HintText);
         foreach (var (id, rect) in bar.Buttons) Text(StartBar.TextOf(id), rect, id == hover ? 0xFFFFFFFF : Icon);
     }
 
@@ -80,7 +80,7 @@ internal static class OverlayPainter
     {
         if (!s.Area.Intersects(ui.Tools) && !s.Area.Intersects(ui.Actions)) return;
         using var g = new Graphics2D(s, edgeAligned: true);
-        g.RoundRect(ui.Tools, 7 * scale, BarFill, BarBorder);
+        if (!ui.Tools.IsEmpty) g.RoundRect(ui.Tools, 7 * scale, BarFill, BarBorder);
         g.RoundRect(ui.Actions, 7 * scale, BarFill, BarBorder);
         foreach (var (id, rect) in ui.Buttons)
         {
@@ -178,6 +178,10 @@ internal static class OverlayPainter
                 g.Polygon(ink, w, P(3.5f, 3.5f), P(13.5f, 3.5f), P(16.5f, 6.5f), P(16.5f, 16.5f), P(3.5f, 16.5f));
                 g.Lines(ink, w, P(6.5f, 16.5f), P(6.5f, 11), P(13.5f, 11), P(13.5f, 16.5f));
                 g.Lines(ink, w, P(6.5f, 3.5f), P(6.5f, 7), P(11.5f, 7), P(11.5f, 3.5f));
+                break;
+            case ButtonId.Record:
+                g.FillEllipse(0xFFFF3B30, ox + 4 * k, oy + 4 * k, 12 * k, 12 * k);
+                g.Ellipse(ink, w, ox + 2 * k, oy + 2 * k, 16 * k, 16 * k);
                 break;
             case ButtonId.Close:
                 g.Lines(ink, w * 1.1f, P(5, 5), P(15, 15));

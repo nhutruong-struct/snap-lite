@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using SnapLite.Imaging;
 using SnapLite.Interop;
 using SnapLite.Overlay;
+using SnapLite.Recording;
 
 namespace SnapLite.App;
 
@@ -12,13 +13,13 @@ internal static unsafe class MainWindow
     public const string ClassName = "SnapLite.Main";
     public const uint ShowSettingsMessage = Win32.WM_APP + 1;
     private const uint TrayMessage = Win32.WM_APP + 2, SavedMessage = Win32.WM_APP + 3;
-    private const int RegionId = 1, ScreenId = 2;
-    private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3;
-    private enum Command { Region = 1, Screen, ScreenNoTaskbar, OpenFolder, Settings, About, Exit }
+    private const int RegionId = 1, ScreenId = 2, RecordId = 3;
+    private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3, RecordTimer = 5;
+    private enum Command { Region = 1, Screen, ScreenNoTaskbar, Record, OpenFolder, Settings, About, Exit }
 
     private static readonly ConcurrentQueue<(string Path, string? Error)> s_saved = new();
     private static Settings s_settings = new();
-    private static nint s_hwnd, s_icon;
+    private static nint s_hwnd, s_icon, s_recordingIcon;
     private static uint s_taskbarCreated;
     private static string? s_balloonFile;
     private static bool s_balloonOpensSettings;
@@ -30,6 +31,13 @@ internal static unsafe class MainWindow
         s_taskbarCreated = Win32.RegisterWindowMessageW("TaskbarCreated");
         Win32.RegisterClass(ClassName, &WndProc, icon: Win32.LoadAppIcon(32));
         s_hwnd = Win32.CreateWindowExW(0, ClassName, "SnapLite", Win32.WS_POPUP, 0, 0, 0, 0, 0, 0, Win32.GetModuleHandleW(0), 0);
+        RecordingControl.Init(s_hwnd, settings);
+        RecordingControl.Changed += OnRecordingChanged;
+        RecordingControl.Report += (title, text, error, file) =>
+        {
+            Balloon(title, text, error);
+            s_balloonFile = file;
+        };
         AddTrayIcon();
         bool ok = RegisterHotkeys();
         if (firstRun && ok) Balloon(Strings.ReadyTitle, Strings.ReadyText(settings.RegionHotkey.ToString()));
@@ -57,7 +65,12 @@ internal static unsafe class MainWindow
         {
             case Win32.WM_HOTKEY when wp == RegionId: CaptureRegion(); return true;
             case Win32.WM_HOTKEY when wp == ScreenId: CaptureScreen(s_settings.IncludeTaskbar); return true;
-            case Win32.WM_TIMER:
+            case Win32.WM_HOTKEY when wp == RecordId: RecordingControl.Toggle(); return true;
+            case Win32.WM_TIMER when (nuint)wp == RecordTimer:
+                Win32.KillTimer(hwnd, RecordTimer);
+                RecordingControl.Toggle();
+                return true;
+            case Win32.WM_TIMER when (nuint)wp != RecordingControl.WatchTimer:
                 Win32.KillTimer(hwnd, (nuint)wp);
                 if ((nuint)wp == RegionTimer) CaptureRegion(); else CaptureScreen(taskbar: (nuint)wp == ScreenTimer);
                 return true;
@@ -67,6 +80,7 @@ internal static unsafe class MainWindow
             case Win32.WM_ENDSESSION when wp != 0: s_settings.Save(); return true;
             case Win32.WM_CLOSE: Win32.DestroyWindow(hwnd); return true;
             case Win32.WM_DESTROY:
+                RecordingControl.Shutdown();
                 SuspendHotkeys();
                 PrintScreenHook.Stop();
                 RemoveTrayIcon();
@@ -74,6 +88,7 @@ internal static unsafe class MainWindow
                 Win32.PostQuitMessage(0);
                 return true;
         }
+        if (RecordingControl.Handle(msg, wp, lp)) return true;
         // Explorer restarted and forgot every tray icon.
         if (msg == s_taskbarCreated && msg != 0) { AddTrayIcon(); return true; }
         return false;
@@ -138,7 +153,8 @@ internal static unsafe class MainWindow
     private static bool RegisterHotkeys()
     {
         SuspendHotkeys();
-        if (!s_settings.RegionHotkey.IsPlainPrintScreen && !s_settings.ScreenHotkey.IsPlainPrintScreen) PrintScreenHook.Stop();
+        if (!s_settings.RegionHotkey.IsPlainPrintScreen && !s_settings.ScreenHotkey.IsPlainPrintScreen && !s_settings.RecordHotkey.IsPlainPrintScreen)
+            PrintScreenHook.Stop();
         string failed = "";
         void Register(int id, Hotkey key)
         {
@@ -152,6 +168,7 @@ internal static unsafe class MainWindow
         }
         Register(RegionId, s_settings.RegionHotkey);
         Register(ScreenId, s_settings.ScreenHotkey);
+        Register(RecordId, s_settings.RecordHotkey);
         if (failed == "") return true;
         if (SettingsWindow.IsOpen) return false; // reported once the window closes
         Balloon(Strings.ShortcutTakenTitle(failed), Strings.ShortcutTakenText, error: true);
@@ -170,6 +187,7 @@ internal static unsafe class MainWindow
     {
         Win32.UnregisterHotKey(s_hwnd, RegionId);
         Win32.UnregisterHotKey(s_hwnd, ScreenId);
+        Win32.UnregisterHotKey(s_hwnd, RecordId);
     }
 
     private static void OpenSettings()
@@ -183,7 +201,8 @@ internal static unsafe class MainWindow
 
     private static NotifyIconData TrayData(uint flags) => new()
     {
-        Size = sizeof(NotifyIconData), Hwnd = s_hwnd, Id = 1, Flags = flags, CallbackMessage = TrayMessage, Icon = s_icon,
+        Size = sizeof(NotifyIconData), Hwnd = s_hwnd, Id = 1, Flags = flags, CallbackMessage = TrayMessage,
+        Icon = RecordingControl.IsRecording ? RecordingIcon() : s_icon,
     };
 
     private static void SetText(char* target, int capacity, string text)
@@ -196,8 +215,33 @@ internal static unsafe class MainWindow
     private static void AddTrayIcon()
     {
         var data = TrayData(1 | 2 | 4);
-        SetText(data.Tip, 128, $"SnapLite – {Strings.TrayTip(s_settings.RegionHotkey.ToString())}");
+        SetText(data.Tip, 128, $"SnapLite – {Tip()}");
         Win32.Shell_NotifyIconW(0, &data);
+    }
+
+    private static string Tip() => RecordingControl.IsRecording ? Strings.TrayTipRecording : Strings.TrayTip(s_settings.RegionHotkey.ToString());
+
+    private static void OnRecordingChanged()
+    {
+        var data = TrayData(2 | 4);
+        SetText(data.Tip, 128, $"SnapLite – {Tip()}");
+        Win32.Shell_NotifyIconW(1, &data);
+    }
+
+    /// <summary>A red dot, the usual sign of a recording; drawn once, the first time it is needed.</summary>
+    private static nint RecordingIcon()
+    {
+        if (s_recordingIcon != 0) return s_recordingIcon;
+        int size = Win32.GetSystemMetrics(49);
+        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = size, Height = -size, Planes = 1, BitCount = 32 };
+        nint color = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
+        if (color == 0) return s_icon;
+        RecordingDot.Draw(new Span<uint>((void*)bits, size * size), size);
+        nint mask = Win32.CreateBitmap(size, size, 1, 1, null);
+        s_recordingIcon = Win32.CreateIconIndirect(new IconInfo { IsIcon = 1, Mask = mask, Color = color });
+        Win32.DeleteObject(mask);
+        Win32.DeleteObject(color);
+        return s_recordingIcon != 0 ? s_recordingIcon : s_icon;
     }
 
     private static void RemoveTrayIcon()
@@ -220,7 +264,11 @@ internal static unsafe class MainWindow
     private static void OnTray(uint msg)
     {
         const uint balloonClicked = 0x405;
-        if (msg == Win32.WM_LBUTTONUP) CaptureRegion();
+        if (msg == Win32.WM_LBUTTONUP)
+        {
+            if (RecordingControl.IsRecording) RecordingControl.Toggle();
+            else CaptureRegion();
+        }
         else if (msg == Win32.WM_RBUTTONUP) ShowMenu();
         else if (msg == balloonClicked)
         {
@@ -240,6 +288,9 @@ internal static unsafe class MainWindow
         Item(Command.ScreenNoTaskbar, Strings.SaveScreenNoTaskbar + ShortcutIf(!s_settings.IncludeTaskbar));
         string ShortcutIf(bool used) => used ? $"\t{s_settings.ScreenHotkey}" : "";
         Separator();
+        string record = s_settings.RecordHotkey.IsSet ? $"\t{s_settings.RecordHotkey}" : "";
+        Item(Command.Record, (RecordingControl.IsRecording ? Strings.StopRecording : Strings.RecordScreen) + record);
+        Separator();
         Item(Command.OpenFolder, Strings.OpenFolder);
         Item(Command.Settings, Strings.SettingsMenu);
         Item(Command.About, Strings.About);
@@ -258,6 +309,8 @@ internal static unsafe class MainWindow
             case Command.Region: Win32.SetTimer(s_hwnd, RegionTimer, 250, 0); break;
             case Command.Screen: Win32.SetTimer(s_hwnd, ScreenTimer, 250, 0); break;
             case Command.ScreenNoTaskbar: Win32.SetTimer(s_hwnd, NoTaskbarTimer, 250, 0); break;
+            case Command.Record when RecordingControl.IsRecording: RecordingControl.Toggle(); break;
+            case Command.Record: Win32.SetTimer(s_hwnd, RecordTimer, 250, 0); break;
             case Command.OpenFolder:
                 Directory.CreateDirectory(s_settings.SaveFolder);
                 Win32.ShellExecuteW(0, null, s_settings.SaveFolder, null, null, 1);

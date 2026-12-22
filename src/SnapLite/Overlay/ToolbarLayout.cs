@@ -1,6 +1,6 @@
 namespace SnapLite.Overlay;
 
-internal enum ButtonId { None, Pen, Line, Arrow, Box, Marker, Text, Pixelate, Color, Undo, Copy, Save, Close, FullScreen, NoTaskbar }
+internal enum ButtonId { None, Pen, Line, Arrow, Box, Marker, Text, Pixelate, Color, Undo, Copy, Save, Close, FullScreen, NoTaskbar, Record }
 
 internal readonly record struct UiButton(ButtonId Id, RectI Rect);
 
@@ -25,23 +25,37 @@ internal sealed class ToolbarLayout
     private static readonly ButtonId[] s_tools =
         [ButtonId.Pen, ButtonId.Line, ButtonId.Arrow, ButtonId.Box, ButtonId.Marker, ButtonId.Text, ButtonId.Pixelate, ButtonId.Color, ButtonId.Undo];
     private static readonly ButtonId[] s_actions = [ButtonId.Copy, ButtonId.Save, ButtonId.Close];
+    private static readonly ButtonId[] s_recordActions = [ButtonId.Record, ButtonId.Close];
 
+    /// <summary>Empty when recording: there is nothing to draw on a video.</summary>
     public RectI Tools { get; }
     public RectI Actions { get; }
     public UiButton[] Buttons { get; }
 
-    public ToolbarLayout(RectI selection, RectI monitor, float scale)
+    public ToolbarLayout(RectI selection, RectI monitor, float scale, bool record = false)
     {
+        ButtonId[] tools = record ? [] : s_tools, actions = record ? s_recordActions : s_actions;
         int cell = (int)(32 * scale), pad = (int)(4 * scale), gap = (int)(8 * scale);
-        int toolsW = cell + 2 * pad, toolsH = s_tools.Length * cell + 2 * pad;
-        int actionsW = s_actions.Length * cell + 2 * pad, actionsH = cell + 2 * pad;
-        (Tools, Actions) = Place(selection.Intersect(monitor) is { IsEmpty: false } s ? s : selection, monitor, gap, toolsW, toolsH, actionsW, actionsH);
+        int toolsW = cell + 2 * pad, toolsH = tools.Length * cell + 2 * pad;
+        int actionsW = actions.Length * cell + 2 * pad, actionsH = cell + 2 * pad;
+        var s = selection.Intersect(monitor) is { IsEmpty: false } inside ? inside : selection;
+        if (record) (Tools, Actions) = (default, PlaceAlone(s, monitor, gap, actionsW, actionsH));
+        else (Tools, Actions) = Place(s, monitor, gap, toolsW, toolsH, actionsW, actionsH);
 
-        Buttons = new UiButton[s_tools.Length + s_actions.Length];
-        for (int i = 0; i < s_tools.Length; i++)
-            Buttons[i] = new UiButton(s_tools[i], RectI.FromSize(Tools.L + pad, Tools.T + pad + i * cell, cell, cell));
-        for (int i = 0; i < s_actions.Length; i++)
-            Buttons[s_tools.Length + i] = new UiButton(s_actions[i], RectI.FromSize(Actions.L + pad + i * cell, Actions.T + pad, cell, cell));
+        Buttons = new UiButton[tools.Length + actions.Length];
+        for (int i = 0; i < tools.Length; i++)
+            Buttons[i] = new UiButton(tools[i], RectI.FromSize(Tools.L + pad, Tools.T + pad + i * cell, cell, cell));
+        for (int i = 0; i < actions.Length; i++)
+            Buttons[tools.Length + i] = new UiButton(actions[i], RectI.FromSize(Actions.L + pad + i * cell, Actions.T + pad, cell, cell));
+    }
+
+    /// <summary>Below the selection at its right end, else above it, else inside.</summary>
+    private static RectI PlaceAlone(RectI s, RectI m, int gap, int aw, int ah)
+    {
+        int x = Clamp(s.R - aw, m.L, m.R - aw);
+        foreach (int y in (ReadOnlySpan<int>)[s.B + gap, s.T - gap - ah, s.B - gap - ah])
+            if (m.Contains(RectI.FromSize(x, y, aw, ah))) return RectI.FromSize(x, y, aw, ah);
+        return RectI.FromSize(x, Math.Max(m.T, m.B - ah), aw, ah);
     }
 
     /// <summary>Tools beside the selection and actions below it, moving to the other side or inside when there is no room.</summary>
