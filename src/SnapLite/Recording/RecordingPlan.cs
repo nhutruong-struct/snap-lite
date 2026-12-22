@@ -90,13 +90,13 @@ internal static class IssueText
         (RecordingIssues.NoSpeakers, App.Strings.NoSpeakers, App.Strings.NoSpeakersText),
         (RecordingIssues.NoMicrophone, App.Strings.NoMicrophone, App.Strings.NoMicrophoneText),
         (RecordingIssues.MicrophoneBlocked, App.Strings.MicrophoneBlocked, App.Strings.MicrophoneBlockedText),
-        (RecordingIssues.AudioFailed, App.Strings.NoSpeakers, App.Strings.AudioFailedText),
+        (RecordingIssues.AudioFailed, App.Strings.AudioFailed, App.Strings.AudioFailedText),
         (RecordingIssues.HalfSize, App.Strings.HalfSize, App.Strings.HalfSizeText),
     ];
 
     /// <summary>For the recording bar, or null when all is well.</summary>
     public static string? Short(RecordingIssues issues) =>
-        issues == RecordingIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short).Distinct());
+        issues == RecordingIssues.None ? null : string.Join(", ", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Short));
 
     /// <summary>For the notification at the end, one line per problem.</summary>
     public static string Long(RecordingIssues issues) => string.Join("\n", All.Where(a => issues.HasFlag(a.Issue)).Select(a => a.Long));

@@ -647,6 +647,15 @@ public class RecorderBarTests
         Assert.Contains(SnapLite.App.Strings.MicrophoneBlocked, both);
         Assert.Equal(2, IssueText.Long(RecordingIssues.NoSpeakers | RecordingIssues.NoMicrophone).Split('\n').Length);
     }
+
+    [Fact]
+    public void A_failing_sound_device_is_not_called_missing_computer_sound()
+    {
+        // The microphone may be the one that failed.
+        Assert.Equal(SnapLite.App.Strings.AudioFailed, IssueText.Short(RecordingIssues.AudioFailed));
+        Assert.DoesNotContain(SnapLite.App.Strings.NoSpeakers, IssueText.Short(RecordingIssues.AudioFailed)!);
+        Assert.Equal(2, IssueText.Short(RecordingIssues.AudioFailed | RecordingIssues.NoSpeakers)!.Split(", ").Length);
+    }
 }
 
 /// <summary>The mixer with made-up sound: the computer's and a microphone's, as WASAPI hands them over.</summary>

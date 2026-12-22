@@ -148,6 +148,7 @@ internal static class Strings
     public static string NoSpeakers => T("no computer sound", "không có âm thanh máy", "パソコンの音なし");
     public static string NoMicrophone => T("no microphone", "không có micro", "マイクなし");
     public static string MicrophoneBlocked => T("microphone blocked", "micro bị chặn", "マイクがブロックされています");
+    public static string AudioFailed => T("sound error", "lỗi âm thanh", "音声エラー");
     public static string NoSpeakersText => T(
         "No speakers or headphones were found, so the sound of the computer was not recorded.",
         "Không tìm thấy loa hay tai nghe nên không ghi được âm thanh của máy tính.",
