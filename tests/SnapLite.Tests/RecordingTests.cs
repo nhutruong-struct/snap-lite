@@ -149,7 +149,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         nint reader = 0, type = Mf.CreateMediaType();
         try
         {
-            Com.Check(Mf.MFCreateSourceReaderFromURL(path, 0, out reader), "MFCreateSourceReaderFromURL");
+            reader = SourceReader.Open(path);
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeAudio);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatPcm);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstAudio), 0, type), "SetCurrentMediaType");
@@ -188,7 +188,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         try
         {
             Mf.SetUInt32(attributes, new Guid("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d"), 1); // MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING
-            Com.Check(Mf.MFCreateSourceReaderFromURL(path, attributes, out reader), "MFCreateSourceReaderFromURL");
+            reader = SourceReader.Open(path, attributes);
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeVideo);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatRgb32);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstVideo), 0, type), "SetCurrentMediaType");
