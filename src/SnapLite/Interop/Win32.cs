@@ -1,0 +1,244 @@
+using System.Runtime.InteropServices;
+
+[assembly: System.Runtime.CompilerServices.DisableRuntimeMarshalling]
+
+namespace SnapLite.Interop;
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct Msg { public nint Hwnd; public uint Message; public nint WParam, LParam; public uint Time; public PointI Pt; public uint Private; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct WndClassEx
+{
+    public int Size; public uint Style;
+    public delegate* unmanaged<nint, uint, nint, nint, nint> WndProc;
+    public int ClsExtra, WndExtra; public nint Instance, Icon, Cursor, Background; public char* MenuName, ClassName; public nint IconSm;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PaintStruct { public nint Hdc; public int Erase; public RectI Paint; public int Restore, IncUpdate; public fixed byte Reserved[32]; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct BitmapInfoHeader { public int Size, Width, Height; public short Planes, BitCount; public int Compression, SizeImage, XPels, YPels, ClrUsed, ClrImportant; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MonitorInfo { public int Size; public RectI Monitor, Work; public uint Flags; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct CursorInfo { public int Size, Flags; public nint Cursor; public PointI Pos; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct IconInfo { public int IsIcon, XHotspot, YHotspot; public nint Mask, Color; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NotifyIconData
+{
+    public int Size; public nint Hwnd; public uint Id, Flags, CallbackMessage; public nint Icon;
+    public fixed char Tip[128]; public uint State, StateMask; public fixed char Info[256]; public uint Version;
+    public fixed char InfoTitle[64]; public uint InfoFlags; public Guid Item; public nint BalloonIcon;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct OpenFileName
+{
+    public int Size; public nint Owner, Instance; public char* Filter, CustomFilter; public int MaxCustFilter, FilterIndex;
+    public char* File; public int MaxFile; public char* FileTitle; public int MaxFileTitle; public char* InitialDir, Title;
+    public uint Flags; public short FileOffset, FileExtension; public char* DefExt; public nint CustData, Hook; public char* TemplateName;
+    public nint Reserved; public int Reserved2; public uint FlagsEx;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct CompositionForm { public uint Style; public PointI Pos; public RectI Area; }
+
+/// <summary>An INPUT structure left all zero: a mouse event that does nothing.</summary>
+[StructLayout(LayoutKind.Sequential, Size = 40)]
+internal struct EmptyInput { private readonly ulong _type; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct SizeI { public int W, H; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct TextMetric
+{
+    public int Height, Ascent, Descent, InternalLeading, ExternalLeading, AveCharWidth, MaxCharWidth, Weight, Overhang, AspectX, AspectY;
+    public char First, Last, Default, Break; public byte Italic, Underlined, StruckOut, PitchAndFamily, CharSet;
+}
+
+internal static unsafe partial class Win32
+{
+    public const uint WM_DESTROY = 0x2, WM_SETFOCUS = 0x7, WM_KILLFOCUS = 0x8, WM_SETFONT = 0x30, WM_PAINT = 0xF, WM_CLOSE = 0x10, WM_ERASEBKGND = 0x14, WM_SETCURSOR = 0x20,
+        WM_DISPLAYCHANGE = 0x7E, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_CHAR = 0x102, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105,
+        WM_IME_STARTCOMPOSITION = 0x10D, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_CTLCOLOREDIT = 0x133, WM_CTLCOLORBTN = 0x135, WM_CTLCOLORSTATIC = 0x138, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201,
+        WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_MOUSEWHEEL = 0x20A, WM_CAPTURECHANGED = 0x215, WM_DPICHANGED = 0x2E0, WM_HOTKEY = 0x312,
+        WM_ENDSESSION = 0x16, WM_APP = 0x8000;
+    public const uint WS_POPUP = 0x80000000, WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_CAPTION = 0xC00000, WS_SYSMENU = 0x80000,
+        WS_TABSTOP = 0x10000, WS_CLIPCHILDREN = 0x2000000;
+    public const uint WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80;
+    public const int GWL_EXSTYLE = -20;
+    public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
+    public const uint SRCCOPY = 0x00CC0020;
+    public const int VK_BACK = 8, VK_TAB = 9, VK_RETURN = 13, VK_SHIFT = 16, VK_CONTROL = 17, VK_MENU = 18, VK_ESCAPE = 27, VK_END = 35, VK_HOME = 36,
+        VK_LEFT = 37, VK_UP = 38, VK_RIGHT = 39, VK_DOWN = 40, VK_SNAPSHOT = 44, VK_DELETE = 46, VK_LWIN = 91, VK_RWIN = 92;
+
+    // ---- user32
+    [LibraryImport("user32")] public static partial int GetSystemMetrics(int index);
+    [LibraryImport("user32")] public static partial nint GetDC(nint hwnd);
+    [LibraryImport("user32")] public static partial int ReleaseDC(nint hwnd, nint dc);
+    [LibraryImport("user32", SetLastError = true)] public static partial ushort RegisterClassExW(WndClassEx* wc);
+    [LibraryImport("user32", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateWindowExW(uint exStyle, string cls, string? title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint param);
+    [LibraryImport("user32")] public static partial nint DefWindowProcW(nint hwnd, uint msg, nint wp, nint lp);
+    [LibraryImport("user32")] public static partial nint CallWindowProcW(nint proc, nint hwnd, uint msg, nint wp, nint lp);
+    [LibraryImport("user32")] public static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+    [LibraryImport("user32")] public static partial int DestroyWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial int ShowWindow(nint hwnd, int cmd);
+    [LibraryImport("user32")] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+    [LibraryImport("user32")] public static partial int MoveWindow(nint hwnd, int x, int y, int w, int h, int repaint);
+    [LibraryImport("user32")] public static partial int SetForegroundWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial int GetMessageW(out Msg msg, nint hwnd, uint min, uint max);
+    [LibraryImport("user32")] public static partial int TranslateMessage(in Msg msg);
+    [LibraryImport("user32")] public static partial nint DispatchMessageW(in Msg msg);
+    [LibraryImport("user32")] public static partial int IsDialogMessageW(nint dlg, in Msg msg);
+    [LibraryImport("user32")] public static partial void PostQuitMessage(int code);
+    [LibraryImport("user32")] public static partial int PostMessageW(nint hwnd, uint msg, nint wp, nint lp);
+    [LibraryImport("user32")] public static partial nint SendMessageW(nint hwnd, uint msg, nint wp, nint lp);
+    [LibraryImport("user32")] public static partial int InvalidateRect(nint hwnd, in RectI rect, int erase);
+    [LibraryImport("user32")] public static partial int UpdateWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial int GetUpdateRgn(nint hwnd, nint rgn, int erase);
+    [LibraryImport("user32")] public static partial nint BeginPaint(nint hwnd, out PaintStruct ps);
+    [LibraryImport("user32")] public static partial int EndPaint(nint hwnd, in PaintStruct ps);
+    [LibraryImport("user32")] public static partial nint LoadCursorW(nint inst, nint id);
+    [LibraryImport("user32")] public static partial nint LoadImageW(nint inst, nint id, uint type, int w, int h, uint flags);
+    [LibraryImport("user32")] public static partial nint SetCursor(nint cursor);
+    [LibraryImport("user32")] public static partial nint SetCapture(nint hwnd);
+    [LibraryImport("user32")] public static partial int ReleaseCapture();
+    [LibraryImport("user32")] public static partial short GetKeyState(int vk);
+    [LibraryImport("user32", SetLastError = true)] public static partial int RegisterHotKey(nint hwnd, int id, uint mod, uint vk);
+    [LibraryImport("user32")] public static partial int UnregisterHotKey(nint hwnd, int id);
+    [LibraryImport("user32")] public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
+    [LibraryImport("user32")] public static partial int KillTimer(nint hwnd, nuint id);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string cls, string? title);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessageW(string name);
+    [LibraryImport("user32")] public static partial int AllowSetForegroundWindow(int pid);
+    [LibraryImport("user32")] public static partial nint CreatePopupMenu();
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial int AppendMenuW(nint menu, uint flags, nint id, string? text);
+    [LibraryImport("user32")] public static partial int SetMenuDefaultItem(nint menu, uint item, uint byPos);
+    [LibraryImport("user32")] public static partial int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint hwnd, nint param);
+    [LibraryImport("user32")] public static partial int DestroyMenu(nint menu);
+    [LibraryImport("user32")] public static partial int GetCursorPos(out PointI pt);
+    [LibraryImport("user32")] public static partial int GetCursorInfo(ref CursorInfo info);
+    [LibraryImport("user32")] public static partial int GetIconInfo(nint icon, out IconInfo info);
+    [LibraryImport("user32")] public static partial int DrawIconEx(nint dc, int x, int y, nint icon, int w, int h, uint step, nint brush, uint flags);
+    [LibraryImport("user32")] public static partial nint MonitorFromRect(in RectI rect, uint flags);
+    [LibraryImport("user32")] public static partial int EnumDisplayMonitors(nint dc, RectI* clip, delegate* unmanaged<nint, nint, RectI*, nint, int> visit, nint lp);
+    [LibraryImport("user32")] public static partial int GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial int MessageBoxW(nint hwnd, string text, string caption, uint type);
+    [LibraryImport("user32", SetLastError = true)] public static partial int OpenClipboard(nint hwnd);
+    [LibraryImport("user32")] public static partial int CloseClipboard();
+    [LibraryImport("user32")] public static partial int EmptyClipboard();
+    [LibraryImport("user32", SetLastError = true)] public static partial nint SetClipboardData(uint format, nint mem);
+    [LibraryImport("user32")] public static partial nint GetClipboardData(uint format);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] public static partial int SetWindowTextW(nint hwnd, string text);
+    [LibraryImport("user32")] public static partial int GetWindowTextW(nint hwnd, char* text, int max);
+    [LibraryImport("user32")] public static partial int GetWindowTextLengthW(nint hwnd);
+    [LibraryImport("user32")] public static partial nint SetFocus(nint hwnd);
+    [LibraryImport("user32")] public static partial nint GetFocus();
+    [LibraryImport("user32")] public static partial int GetClientRect(nint hwnd, out RectI rect);
+    [LibraryImport("user32")] public static partial uint GetDpiForWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial int AdjustWindowRectExForDpi(ref RectI rect, uint style, int menu, uint exStyle, uint dpi);
+    [LibraryImport("user32")] public static partial int GetDlgCtrlID(nint hwnd);
+    [LibraryImport("user32")] public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> visit, nint lp);
+    [LibraryImport("user32")] public static partial int IsWindowVisible(nint hwnd);
+    [LibraryImport("user32")] public static partial int IsIconic(nint hwnd);
+    [LibraryImport("user32")] public static partial nint GetWindowLongPtrW(nint hwnd, int index);
+    [LibraryImport("user32")] public static partial int GetClassNameW(nint hwnd, char* name, int max);
+    [LibraryImport("dwmapi")] public static partial int DwmGetWindowAttribute(nint hwnd, uint attribute, void* value, int size);
+    [LibraryImport("user32")] public static partial uint SendInput(uint count, EmptyInput* inputs, int size);
+
+    // ---- gdi32
+    [LibraryImport("gdi32")] public static partial nint CreateCompatibleDC(nint dc);
+    [LibraryImport("gdi32")] public static partial int DeleteDC(nint dc);
+    [LibraryImport("gdi32")] public static partial int DeleteObject(nint obj);
+    [LibraryImport("gdi32")] public static partial nint SelectObject(nint dc, nint obj);
+    [LibraryImport("gdi32")] public static partial int GdiFlush();
+    [LibraryImport("gdi32")] public static partial int BitBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, uint rop);
+    [LibraryImport("gdi32")] public static partial nint CreateDIBSection(nint dc, BitmapInfoHeader* bi, uint usage, out nint bits, nint section, uint offset);
+    [LibraryImport("gdi32")] public static partial nint CreateRectRgn(int l, int t, int r, int b);
+    [LibraryImport("gdi32")] public static partial uint GetRegionData(nint rgn, uint size, byte* data);
+    [LibraryImport("gdi32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateFontW(int h, int w, int esc, int orient, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrec, uint clipPrec, uint quality, uint pitch, string face);
+    [LibraryImport("gdi32")] public static partial nint CreateSolidBrush(uint color);
+    [LibraryImport("gdi32")] public static partial int SetBkMode(nint dc, int mode);
+    [LibraryImport("gdi32")] public static partial uint SetTextColor(nint dc, uint color);
+    [LibraryImport("gdi32")] public static partial int TextOutW(nint dc, int x, int y, char* text, int len);
+    [LibraryImport("gdi32")] public static partial int GetTextExtentPoint32W(nint dc, char* text, int len, out SizeI size);
+    [LibraryImport("gdi32")] public static partial int GetTextMetricsW(nint dc, out TextMetric tm);
+    [LibraryImport("gdi32")] public static partial int SaveDC(nint dc);
+    [LibraryImport("gdi32")] public static partial int RestoreDC(nint dc, int saved);
+    [LibraryImport("gdi32")] public static partial int IntersectClipRect(nint dc, int l, int t, int r, int b);
+
+    // ---- others
+    [LibraryImport("kernel32")] public static partial nint GetModuleHandleW(nint name);
+    [LibraryImport("kernel32")] public static partial nint GlobalAlloc(uint flags, nuint bytes);
+    [LibraryImport("kernel32")] public static partial nint GlobalLock(nint mem);
+    [LibraryImport("kernel32")] public static partial int GlobalUnlock(nint mem);
+    [LibraryImport("kernel32")] public static partial nint GlobalFree(nint mem);
+    [LibraryImport("kernel32")] public static partial int SetProcessWorkingSetSize(nint process, nint min, nint max);
+    [LibraryImport("kernel32")] public static partial nint GetCurrentProcess();
+    [LibraryImport("shcore")] public static partial int GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);
+    [LibraryImport("shell32")] public static partial int Shell_NotifyIconW(uint msg, NotifyIconData* data);
+    [LibraryImport("shell32", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ShellExecuteW(nint hwnd, string? verb, string file, string? args, string? dir, int show);
+    [LibraryImport("comdlg32")] public static partial int GetSaveFileNameW(OpenFileName* ofn);
+    [LibraryImport("ole32")] public static partial int OleInitialize(nint reserved);
+    [LibraryImport("ole32")] public static partial int CoInitializeEx(nint reserved, uint model);
+    [LibraryImport("ole32")] public static partial void CoUninitialize();
+    [LibraryImport("ole32")] public static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out nint obj);
+    [LibraryImport("ole32")] public static partial void CoTaskMemFree(nint mem);
+    [LibraryImport("comctl32")] public static partial int InitCommonControlsEx(in long sizeAndClasses);
+    [LibraryImport("imm32")] public static partial nint ImmGetContext(nint hwnd);
+    [LibraryImport("imm32")] public static partial int ImmReleaseContext(nint hwnd, nint imc);
+    [LibraryImport("imm32")] public static partial int ImmSetCompositionWindow(nint imc, in CompositionForm form);
+    [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegGetValueW(nint key, string sub, string value, uint flags, nint type, char* data, ref int size);
+    [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegSetKeyValueW(nint key, string sub, string value, uint type, string data, int size);
+    [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegDeleteKeyValueW(nint key, string sub, string value);
+
+    public static bool IsDown(int vk) => GetKeyState(vk) < 0;
+    public static int LoWord(nint v) => (short)(v & 0xFFFF);
+    public static int HiWord(nint v) => (short)((v >> 16) & 0xFFFF);
+    public static PointI PointFrom(nint lp) => new(LoWord(lp), HiWord(lp));
+
+    public static void RegisterClass(string name, delegate* unmanaged<nint, uint, nint, nint, nint> proc, nint background = 0, nint icon = 0)
+    {
+        fixed (char* n = name)
+        {
+            var wc = new WndClassEx
+            {
+                Size = sizeof(WndClassEx), WndProc = proc, Instance = GetModuleHandleW(0), ClassName = n,
+                Background = background, Icon = icon, IconSm = icon, Cursor = LoadCursorW(0, 32512),
+            };
+            RegisterClassExW(&wc);
+        }
+    }
+
+    public static string GetText(nint hwnd)
+    {
+        int len = GetWindowTextLengthW(hwnd);
+        if (len <= 0) return "";
+        var buffer = new char[len + 1];
+        fixed (char* p = buffer) len = GetWindowTextW(hwnd, p, buffer.Length);
+        return new string(buffer, 0, len);
+    }
+
+    /// <summary>
+    /// Shows the window in front with the keyboard focus. Windows allows that only to the process behind the
+    /// latest input, and a press caught by the PrtSc hook does not count. An empty mouse event does.
+    /// </summary>
+    public static void BringToFront(nint hwnd)
+    {
+        var nothing = new EmptyInput();
+        SendInput(1, &nothing, sizeof(EmptyInput));
+        SetForegroundWindow(hwnd);
+    }
+
+    public static nint LoadAppIcon(int size) => LoadImageW(GetModuleHandleW(0), 32512, 1, size, size, 0);
+}

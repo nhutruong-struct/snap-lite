@@ -1,0 +1,131 @@
+using System.Globalization;
+using SnapLite.Imaging;
+using SnapLite.Interop;
+using SnapLite.Overlay;
+
+namespace SnapLite.App;
+
+/// <summary>
+/// User settings, stored as key=value lines. A settings.ini next to the exe wins over the one
+/// in %APPDATA%, which makes the app portable.
+/// </summary>
+internal sealed class Settings
+{
+    private const string FileName = "settings.ini";
+
+    public static string Folder { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, FileName))
+        ? AppContext.BaseDirectory
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SnapLite");
+
+    public static string FilePath => Path.Combine(Folder, FileName);
+
+    public static string DefaultSaveFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SnapLite");
+
+    public Hotkey RegionHotkey { get; set; } = new(Modifiers.None, Win32.VK_SNAPSHOT);
+    public Hotkey ScreenHotkey { get; set; } = new(Modifiers.Shift, Win32.VK_SNAPSHOT);
+    public string SaveFolder { get; set; } = DefaultSaveFolder;
+    public ImageFormat Format { get; set; } = ImageFormat.Png;
+    public int JpegQuality { get; set; } = 90;
+    public bool AskWhereToSave { get; set; } = true;
+    public bool CaptureCursor { get; set; }
+    /// <summary>Whether the full-screen shortcut keeps the taskbar in the picture.</summary>
+    public bool IncludeTaskbar { get; set; } = true;
+    public bool NotifyAfterSave { get; set; } = true;
+    public Language Language { get; set; } = Language.Vietnamese;
+    public DrawingStyle Style { get; } = new();
+
+    public static Settings Load() => File.Exists(FilePath) ? Parse(File.ReadAllLines(FilePath)) : new Settings();
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        File.WriteAllLines(FilePath, ToLines());
+    }
+
+    /// <summary>Unknown keys and invalid values are skipped, leaving the default.</summary>
+    public static Settings Parse(IEnumerable<string> lines)
+    {
+        var s = new Settings();
+        foreach (string line in lines)
+        {
+            int eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            string value = line[(eq + 1)..].Trim();
+            switch (line[..eq].Trim())
+            {
+                case nameof(RegionHotkey): if (Hotkey.TryParse(value, out var region)) s.RegionHotkey = region; break;
+                case nameof(ScreenHotkey): if (Hotkey.TryParse(value, out var screen)) s.ScreenHotkey = screen; break;
+                case nameof(SaveFolder): if (Path.IsPathFullyQualified(value)) s.SaveFolder = value; break;
+                case nameof(Format): if (value is "Png" or "Jpg") s.Format = value == "Jpg" ? ImageFormat.Jpg : ImageFormat.Png; break;
+                case nameof(JpegQuality): if (int.TryParse(value, out int quality)) s.JpegQuality = Math.Clamp(quality, 10, 100); break;
+                case nameof(AskWhereToSave): if (bool.TryParse(value, out bool ask)) s.AskWhereToSave = ask; break;
+                case nameof(IncludeTaskbar): if (bool.TryParse(value, out bool taskbar)) s.IncludeTaskbar = taskbar; break;
+                case nameof(CaptureCursor): if (bool.TryParse(value, out bool cursor)) s.CaptureCursor = cursor; break;
+                case nameof(NotifyAfterSave): if (bool.TryParse(value, out bool notify)) s.NotifyAfterSave = notify; break;
+                case nameof(Language): if (Enum.TryParse(value, out Language language) && Enum.IsDefined(language)) s.Language = language; break;
+                case "Color": if (TryColor(value, out uint color)) s.Style.Color = color; break;
+                case "MarkerColor": if (TryColor(value, out uint marker)) s.Style.MarkerColor = marker; break;
+                case "LineWidth": if (int.TryParse(value, out int width)) s.Style.Width = Math.Clamp(width, 1, 20); break;
+            }
+        }
+        return s;
+    }
+
+    public IEnumerable<string> ToLines() =>
+    [
+        $"{nameof(RegionHotkey)}={RegionHotkey}",
+        $"{nameof(ScreenHotkey)}={ScreenHotkey}",
+        $"{nameof(SaveFolder)}={SaveFolder}",
+        $"{nameof(Format)}={(Format == ImageFormat.Jpg ? "Jpg" : "Png")}",
+        $"{nameof(JpegQuality)}={JpegQuality}",
+        $"{nameof(AskWhereToSave)}={AskWhereToSave}",
+        $"{nameof(CaptureCursor)}={CaptureCursor}",
+        $"{nameof(IncludeTaskbar)}={IncludeTaskbar}",
+        $"{nameof(NotifyAfterSave)}={NotifyAfterSave}",
+        $"{nameof(Language)}={Language}",
+        $"Color={Style.Color & 0xFFFFFF:X6}",
+        $"MarkerColor={Style.MarkerColor & 0xFFFFFF:X6}",
+        $"LineWidth={Style.Width}",
+    ];
+
+    private static bool TryColor(string text, out uint color)
+    {
+        bool ok = uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out color) && text.Length == 6;
+        color |= 0xFF000000;
+        return ok;
+    }
+}
+
+/// <summary>The "start with Windows" entry of the current user.</summary>
+internal static unsafe class AutoStart
+{
+    private const nint CurrentUser = unchecked((int)0x80000001);
+    private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "SnapLite";
+
+    private static string Command => $"\"{Environment.ProcessPath}\"";
+
+    private static string? Read()
+    {
+        var buffer = new char[1024];
+        int bytes = buffer.Length * 2;
+        fixed (char* p = buffer)
+            return Win32.RegGetValueW(CurrentUser, Key, Name, 2, 0, p, ref bytes) == 0 ? new string(p) : null;
+    }
+
+    public static bool Enabled
+    {
+        get => Read() != null;
+        set
+        {
+            if (value) Win32.RegSetKeyValueW(CurrentUser, Key, Name, 1, Command, (Command.Length + 1) * 2);
+            else Win32.RegDeleteKeyValueW(CurrentUser, Key, Name);
+        }
+    }
+
+    /// <summary>Follows the exe if the user moved it since turning auto-start on.</summary>
+    public static void Refresh()
+    {
+        if (Read() is { } command && command != Command) Enabled = true;
+    }
+}

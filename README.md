@@ -1,0 +1,89 @@
+# SnapLite
+
+A lightweight screenshot tool for Windows with the everyday features of Lightshot. It is a single exe, needs no .NET installation, and never sends anything over the network.
+
+The app speaks Vietnamese (default), English and Japanese.
+
+## Getting started
+
+Download `SnapLite.exe` from the latest release and run it. It stays in the notification area next to the clock.
+
+The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it.
+
+**Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), then pick English or 日本語 under **Ngôn ngữ** (Language).
+
+## What to capture
+
+Start a capture, then choose one of these:
+
+| To capture | Do this |
+|---|---|
+| A region | Drag with the mouse |
+| Part of an app, such as a side bar, a toolbar or the document | Point at it until it lights up, then click. Turn the mouse wheel up for a larger part, down for a smaller one. |
+| A whole app window | Point at it and press `A`, or turn the wheel up until all of it is lit and click |
+| The full screen | Click **Full screen** at the top, or press `F` |
+| The full screen without the taskbar | Click **Without taskbar** at the top, or press `W` |
+
+Right-click to go back and choose something else. What you have drawn stays in the picture.
+
+`Shift+PrtSc` saves the full screen straight to a file. Whether that includes the taskbar is an option in the settings, and the tray menu offers both.
+
+A window is captured as it appears on the screen, so anything on top of it is in the picture too.
+
+## Shortcuts
+
+| Action | Keys |
+|---|---|
+| Start a capture | `PrtSc`, or click the tray icon |
+| Save the full screen immediately | `Shift+PrtSc` |
+| Copy | `Ctrl+C` or `Enter` |
+| Save | `Ctrl+S` |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
+| Select the app window under the mouse | `A`, while nothing is selected |
+| Select the monitor with / without the taskbar | `F` / `W` |
+| Select the whole monitor | `Ctrl+A`, press again for all monitors |
+| Choose again, or close when nothing is selected | right mouse button |
+| Move / resize the selection by 1 pixel | arrow keys / `Shift` + arrow keys |
+| Close | `Esc` |
+
+| Tool | Key |
+|---|---|
+| Pen | `P` |
+| Line | `L` |
+| Arrow | `A` |
+| Rectangle | `R` |
+| Highlighter | `H` |
+| Text | `T` |
+| Pixelate | `B` |
+
+Press a tool's key again to put it away. Scroll the mouse wheel to change the line width. Hold `Shift` while drawing for 45° lines and squares.
+
+## Settings
+
+Right-click the tray icon to change the shortcuts, save folder, image format (PNG or JPG), language, whether full-screen images include the taskbar, and whether the app starts with Windows.
+
+Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
+
+## Good to know
+
+- Windows 11 reserves plain `PrtSc` for Snipping Tool. SnapLite catches that one key with a keyboard hook and passes every other key on untouched. If you choose a different shortcut, the hook is not installed.
+- The parts of an app come from Windows UI Automation, the interface that screen readers use. Browsers and apps built on them prepare this list only when asked, so their parts can take a second or two to light up the first time. Some apps, such as games, do not offer it; their whole window is selected instead.
+- Tested on Windows 11 with a single monitor. Windows 10 and several monitors with different scaling have not been tested yet.
+
+See [PLAN.md](PLAN.md) for the design decisions, measurements and known limitations.
+
+## Building
+
+You need the .NET 10 SDK and Visual Studio with the C++ build tools.
+
+```powershell
+.\build.ps1 -Test
+```
+
+The exe is written to `dist\`. Set the `SNAPLITE_TRACE` environment variable to a file path to log how long each step of a capture takes.
+
+All user-visible text lives in [Strings.cs](src/SnapLite/App/Strings.cs), with the languages side by side.
+
+## License
+
+[MIT](LICENSE)

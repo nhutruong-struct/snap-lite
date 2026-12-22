@@ -1,0 +1,76 @@
+using SnapLite.Interop;
+
+namespace SnapLite.Imaging;
+
+/// <summary>
+/// GDI text: small, and it falls back to other fonts for characters its own font lacks.
+/// "Typed" text is what the user writes on the image: semibold, and the same font in every interface language.
+/// </summary>
+internal static unsafe class TextPainter
+{
+    private static readonly Dictionary<(string Face, int Px, bool Typed), nint> s_fonts = [];
+    private static readonly nint s_measureDc = Win32.CreateCompatibleDC(0);
+
+    private static nint Font(int px, bool typed)
+    {
+        string face = typed ? App.Strings.TextFace : App.Strings.LabelFace;
+        if (!s_fonts.TryGetValue((face, px, typed), out nint font))
+            s_fonts[(face, px, typed)] = font = Win32.CreateFontW(-px, 0, 0, 0, typed ? 600 : 400, 0, 0, 0, 1, 0, 0, 4, 0, face);
+        return font;
+    }
+
+    public static void ReleaseFonts()
+    {
+        foreach (nint font in s_fonts.Values) Win32.DeleteObject(font);
+        s_fonts.Clear();
+    }
+
+    public static int LineHeight(int px, bool typed = false)
+    {
+        nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
+        Win32.GetTextMetricsW(s_measureDc, out var tm);
+        Win32.SelectObject(s_measureDc, old);
+        return tm.Height;
+    }
+
+    public static int MeasureWidth(ReadOnlySpan<char> text, int px, bool typed = false)
+    {
+        if (text.IsEmpty) return 0;
+        nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
+        SizeI size;
+        fixed (char* p = text) Win32.GetTextExtentPoint32W(s_measureDc, p, text.Length, out size);
+        Win32.SelectObject(s_measureDc, old);
+        return size.W;
+    }
+
+    /// <summary>Size of text that may contain line breaks.</summary>
+    public static (int Width, int Height) Measure(string text, int px, bool typed = false)
+    {
+        int width = 0, lines = 0;
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            width = Math.Max(width, MeasureWidth(line, px, typed));
+            lines++;
+        }
+        return (width, Math.Max(1, lines) * LineHeight(px, typed));
+    }
+
+    public static void Draw(Surface s, string text, int x, int y, int px, uint argb, bool typed = false)
+    {
+        if (s.Area.IsEmpty || text.Length == 0) return;
+        nint dc = s.Bitmap.Hdc;
+        int saved = Win32.SaveDC(dc);
+        Win32.IntersectClipRect(dc, s.BitmapX, s.BitmapY, s.BitmapX + s.Area.Width, s.BitmapY + s.Area.Height);
+        Win32.SelectObject(dc, Font(px, typed));
+        Win32.SetBkMode(dc, 1);
+        Win32.SetTextColor(dc, (argb & 0xFF) << 16 | argb & 0xFF00 | (argb >> 16) & 0xFF);
+        int lineHeight = LineHeight(px, typed), dx = s.BitmapX - s.Area.L, dy = s.BitmapY - s.Area.T;
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            fixed (char* p = line) if (line.Length > 0) Win32.TextOutW(dc, x + dx, y + dy, p, line.Length);
+            y += lineHeight;
+        }
+        Win32.RestoreDC(dc, saved);
+        Win32.GdiFlush();
+    }
+}
