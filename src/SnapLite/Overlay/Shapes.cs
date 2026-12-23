@@ -121,6 +121,42 @@ internal sealed class BoxShape(PointI start, uint color, float width) : DragShap
     }
 }
 
+internal sealed class EllipseShape(PointI start, uint color, float width) : DragShape(start)
+{
+    public override RectI Bounds => RectI.Spanning(Start, End).Inflate((int)(width / 2) + 2);
+    protected override PointI Constrain(PointI p) => SnapSquare(p);
+
+    public override void Draw(Surface s)
+    {
+        using var g = new Graphics2D(s, edgeAligned: false);
+        g.Ellipse(color, width, Math.Min(Start.X, End.X), Math.Min(Start.Y, End.Y), Math.Abs(End.X - Start.X), Math.Abs(End.Y - Start.Y));
+    }
+}
+
+/// <summary>A number in a filled circle, to point out one step after the other.</summary>
+internal sealed class StepShape(PointI center, int number, uint color, float radius) : Shape
+{
+    public PointI Center { get; set; } = center;
+    public int Number => number;
+
+    public override RectI Bounds => RectI.Spanning(Center, Center).Inflate((int)radius + 4);
+
+    public override void Draw(Surface s)
+    {
+        // White on most colours, dark on the light ones.
+        uint red = color >> 16 & 255, green = color >> 8 & 255, blue = color & 255;
+        uint ink = red * 299 + green * 587 + blue * 114 > 170_000 ? 0xFF1B1E24 : 0xFFFFFFFF;
+        using (var g = new Graphics2D(s, edgeAligned: false))
+        {
+            g.FillEllipse(color, Center.X - radius, Center.Y - radius, 2 * radius, 2 * radius);
+            g.Ellipse(ink, Math.Max(1.5f, radius / 9), Center.X - radius, Center.Y - radius, 2 * radius, 2 * radius);
+        }
+        string text = number.ToString();
+        int size = (int)(radius * (number < 10 ? 1.2f : 1f)), w = TextPainter.MeasureWidth(text, size, typed: true), h = TextPainter.LineHeight(size, typed: true);
+        TextPainter.Draw(s, text, Center.X - w / 2, Center.Y - h / 2, size, ink, typed: true);
+    }
+}
+
 /// <summary>Replaces an area with large blocks of its average colour, to hide sensitive content.</summary>
 internal sealed unsafe class PixelateShape(PointI start, Bitmap32 source, int block) : DragShape(start)
 {

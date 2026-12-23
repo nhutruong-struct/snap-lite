@@ -66,7 +66,7 @@ public class VideoPlanTests
     {
         var plan = VideoPlan.For(new RectI(0, 0, width, height), Monitor);
         Assert.Equal((videoWidth, videoHeight), (plan.Width, plan.Height));
-        Assert.Equal((width, height), (plan.NotEnlarged.Width, plan.NotEnlarged.Height));
+        Assert.Equal((width, height), (plan.NotEnlarged().Width, plan.NotEnlarged().Height));
     }
 
     [Fact]
@@ -404,7 +404,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
     public void Frames_in_memory_become_an_H264_file_with_the_right_frames_and_duration(bool hardware)
     {
         string path = Path.Combine(_folder, $"memory-{hardware}.mp4");
-        var plan = VideoPlan.For(new RectI(0, 0, 321, 241), new RectI(0, 0, 1000, 1000)).NotEnlarged;
+        var plan = VideoPlan.For(new RectI(0, 0, 321, 241), new RectI(0, 0, 1000, 1000)).NotEnlarged();
         using (var writer = new Mp4Writer(path, plan.Width, plan.Height, 30, audio: true, device: 0, allowHardware: hardware))
         {
             var tone = Tone(Mp4Writer.AudioRate * 2);

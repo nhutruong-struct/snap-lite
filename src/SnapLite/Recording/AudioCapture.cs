@@ -173,7 +173,7 @@ internal sealed unsafe class AudioCapture : IDisposable
     /// <summary>Clicks are the last source of the mixer.</summary>
     private void AddClick()
     {
-        if (Clicks?.Poll() != true || _clock.IsPaused) return;
+        if (Clicks?.Poll() == null || _clock.IsPaused) return;
         _mixer.Add(_sources.Count, AudioMixer.FrameAt(_clock.TimeAt(RecordingClock.Now)), _click);
     }
 

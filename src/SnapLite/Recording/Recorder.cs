@@ -34,6 +34,9 @@ internal static unsafe class Recorder
     private static RectI s_area;
     private static RecorderButton s_hover, s_pressed;
     private static bool s_stopping, s_ended;
+    /// <summary>Until when a second press discards the video, in ms of the system's clock.</summary>
+    private static long s_sureUntil;
+    private const int SureTime = 4000;
     private static RecordingIssues s_issues;
     private static Bitmap32? s_buffer;
 
@@ -135,6 +138,8 @@ internal static unsafe class Recorder
             case Win32.WM_LBUTTONDOWN: s_pressed = ButtonAt(Win32.PointFrom(lp)); return 0;
             case Win32.WM_LBUTTONUP:
                 var button = ButtonAt(Win32.PointFrom(lp));
+                if (button == s_pressed && button == RecorderButton.Discard) Discard();
+                else s_sureUntil = 0;
                 if (button == s_pressed && button == RecorderButton.Stop) Stop();
                 else if (button == s_pressed && button == RecorderButton.Pause) TogglePause();
                 s_pressed = RecorderButton.None;
@@ -171,6 +176,21 @@ internal static unsafe class Recorder
         CountdownWindow.Close();
         s_session.Stop();
         UpdateHover();
+        Repaint();
+    }
+
+    private static bool IsSure => Environment.TickCount64 < s_sureUntil;
+
+    /// <summary>The first press only asks, so that a slip of the mouse does not cost a video.</summary>
+    private static void Discard()
+    {
+        if (s_stopping) return;
+        if (IsSure)
+        {
+            s_session.Discard();
+            Stop();
+        }
+        else s_sureUntil = Environment.TickCount64 + SureTime;
         Repaint();
     }
 
@@ -244,8 +264,8 @@ internal static unsafe class Recorder
                 s_buffer = new Bitmap32(panel.Width, panel.Height);
             }
             var s = s_buffer.AsSurface();
-            s.Fill(panel, RecorderBarLayout.Background);
-            s_layout.Paint(s, State, s_session.Elapsed ?? default, s_hover);
+            s.Fill(panel, Bar.Fill);
+            s_layout.Paint(s, State, s_session.Elapsed ?? default, s_hover, IsSure && !s_stopping);
             Win32.GdiFlush();
             Win32.BitBlt(dc, 0, 0, panel.Width, panel.Height, s_buffer.Hdc, 0, 0, Win32.SRCCOPY);
         }

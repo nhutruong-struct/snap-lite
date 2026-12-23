@@ -5,48 +5,45 @@ using SnapLite.Recording;
 
 namespace SnapLite.App;
 
+internal enum SettingsPage { Pictures, Recording, Shortcuts, General, About }
+
 /// <summary>
-/// The settings dialog: standard Windows controls on a painted background. The frames of the text boxes are
-/// painted too, because a single-line edit control always puts its text at the top and cannot centre it.
+/// The settings: a list of pages on the left, one page at a time on the right. Everything that can be operated is a
+/// standard Windows control, so the keyboard and screen readers work as everywhere; only their looks are drawn here.
 /// </summary>
 internal static unsafe class SettingsWindow
 {
     private const string ClassName = "SnapLite.Settings";
     private const uint Style = Win32.WS_POPUP | Win32.WS_CAPTION | Win32.WS_SYSMENU | Win32.WS_CLIPCHILDREN;
-    private const int Ok = 1, Cancel = 2;
+    private const int Ok = 1, Cancel = 2, Always = -1;
     private enum Id { Region = 100, Screen, Folder, Browse, Png, Jpg, Quality, Ask, Cursor, Notify, AutoStart, Vietnamese, English, Japanese, Taskbar, Record, Pause,
-        VideoFolder, BrowseVideos, Fps30, Fps60, SystemSound, Microphone, Pointer, ClickSound, ShowVideo,
-        Countdown = 200 } // and one for each of RecordingSetup.Countdowns
+        VideoFolder, BrowseVideos, Fps30, Fps60, SystemSound, Microphone, Pointer, ClickSound, ShowVideo, Mp4, Gif, ClickMark, Magnifier, Website, Releases,
+        Countdown = 200, // and one for each of RecordingSetup.Countdowns
+        Theme = 210,     // and one for each ThemeChoice
+        Nav = 220 }      // and one for each SettingsPage
 
-    // Layout in 96-dpi pixels: one grid for the whole window, so that everything lines up across the cards.
-    // Two equal columns hold a label, then four steps. Every row is Row tall, and rows are Pitch apart.
-    private const int Margin = 14, Gap = 12, Pad = 14, Label = 80, Step = 85, Content = Label + 4 * Step;
-    private const int Column = Content + 2 * Pad + Gap, Width = 2 * Margin + 2 * Column - Gap;
-    private const int Row = 28, Pitch = 34, PadY = 12, Title = 20, TextInset = 8;
-    // The top of each card. A card is as tall as its rows and OverRows, and has its title above it.
-    private const int OverRows = 2 * PadY - (Pitch - Row), Next = OverRows + 10 + Title + 4;
-    private const int ShortcutsTop = 34, MediaTop = ShortcutsTop + 2 * Pitch + Next, GeneralTop = MediaTop + 6 * Pitch + Next;
-    private const int ButtonsTop = GeneralTop + Pitch + OverRows + Gap, Height = ButtonsTop + Row + Margin;
-    private static readonly RectI[] s_cards =
-    [
-        new(Margin, ShortcutsTop, Width - Margin, ShortcutsTop + 2 * Pitch + OverRows),
-        new(Margin, MediaTop, Margin + Column - Gap, MediaTop + 6 * Pitch + OverRows),
-        new(Margin + Column, MediaTop, Width - Margin, MediaTop + 6 * Pitch + OverRows),
-        new(Margin, GeneralTop, Width - Margin, GeneralTop + Pitch + OverRows),
-    ];
-    /// <summary>Where the controls being created start: the left edge of a column's content.</summary>
-    private static int s_left;
+    // Layout in 96-dpi pixels. A page is one or two cards; every row of a card has its text on the left and what
+    // can be changed on the right, so all pages line up.
+    private const int NavWidth = 184, Margin = 20, CardWidth = 508, Pad = 16, Left = NavWidth + Margin, Inner = Left + Pad, InnerRight = Left + CardWidth - Pad;
+    private const int Row = 36, Line = 28, Caption = 22, Top = 12, CardGap = 10, TextInset = 9;
+    private const int Width = Left + CardWidth + Margin, ButtonsTop = Top + 2 * (Caption + 5 * Row) + CardGap + 14, Height = ButtonsTop + 32 + 16;
+    private const int BrowseWidth = 84, FieldLeft = Inner + 104, ButtonWidth = 96;
 
-    private const uint Page = 0xFFF3F3F3, Card = 0xFFFFFFFF, CardBorder = 0xFFE5E5E5, FieldBorder = 0xFFD0D0D0, FieldFocus = 0xFF0F9D8E;
-    private const uint HintText = 0x006B6B6B;
+    private enum Kind { Header, Label, Hint, Title, Paragraph, Field, Button, Primary, Switch, Segment, Nav }
 
-    private enum Kind { Normal, Header, Hint, LanguageName, Field }
-    private sealed record Control(nint Hwnd, RectI Rect, Kind Kind);
+    /// <param name="Page">The page it is on, or <see cref="Always"/>.</param>
+    /// <param name="First">Whether it is the first of the choices beside each other.</param>
+    private sealed record Control(nint Hwnd, RectI Rect, Kind Kind, int Page, Glyph Icon = default, bool First = false, bool Last = false, bool OwnFont = false);
+    private readonly record struct Card(RectI Rect, int Page);
 
     private static readonly List<Control> s_controls = [];
+    private static readonly List<Card> s_cards = [];
     private static readonly Dictionary<nint, Hotkey> s_hotkeys = [];
-    private static nint s_hwnd, s_font, s_headerFont, s_hintFont, s_textFont, s_editProc, s_pageBrush, s_cardBrush;
+    private static nint s_hwnd, s_font, s_boldFont, s_smallFont, s_titleFont, s_textFont, s_editProc;
+    private static nint s_pageBrush, s_cardBrush, s_fieldBrush;
     private static uint s_dpi = 96;
+    private static int s_page;
+    private static bool s_registered;
     private static Settings s_settings = new();
     private static Action? s_onClosed;
 
@@ -54,17 +51,22 @@ internal static unsafe class SettingsWindow
 
     public static bool HandleDialogMessage(in Msg msg) => s_hwnd != 0 && Win32.IsDialogMessageW(s_hwnd, msg) != 0;
 
-    public static void Open(Settings settings, Action onClosed)
+    public static void Open(Settings settings, Action onClosed, SettingsPage page = SettingsPage.Pictures)
     {
-        if (s_hwnd != 0) { Win32.BringToFront(s_hwnd); return; }
+        if (s_hwnd != 0)
+        {
+            Win32.BringToFront(s_hwnd);
+            if (page != SettingsPage.Pictures) ShowPage((int)page);
+            return;
+        }
         s_settings = settings;
         s_onClosed = onClosed;
-        if (s_pageBrush == 0)
+        s_page = (int)page;
+        if (!s_registered)
         {
             Win32.InitCommonControlsEx(8 | 0xFFL << 32);
             Win32.RegisterClass(ClassName, &WndProc, icon: Win32.LoadAppIcon(32));
-            s_pageBrush = Win32.CreateSolidBrush(Page & 0xFFFFFF);
-            s_cardBrush = Win32.CreateSolidBrush(Card & 0xFFFFFF);
+            s_registered = true;
         }
 
         // Created on the monitor under the mouse, then sized for that monitor's scale.
@@ -72,17 +74,19 @@ internal static unsafe class SettingsWindow
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
         Win32.GetMonitorInfoW(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2), ref info);
         s_hwnd = Win32.CreateWindowExW(0, ClassName, Strings.SettingsTitle, Style, info.Work.L, info.Work.T, 100, 100, 0, 0, Win32.GetModuleHandleW(0), 0);
+        ApplyTheme();
         CreateControls();
         uint dpi = Win32.GetDpiForWindow(s_hwnd);
         var frame = new RectI(0, 0, Scale(Width, dpi), Scale(Height, dpi));
         Win32.AdjustWindowRectExForDpi(ref frame, Style, 0, 0, dpi);
-        int x = (info.Work.L + info.Work.R - frame.Width) / 2, y = (info.Work.T + info.Work.B - frame.Height) / 2;
+        int x = (info.Work.L + info.Work.R - frame.Width) / 2, y = Math.Max(info.Work.T, (info.Work.T + info.Work.B - frame.Height) / 2);
         Win32.SetWindowPos(s_hwnd, 0, x, y, frame.Width, frame.Height, 0x4);
         ApplyDpi(dpi);
-        Win32.SendMessageW(s_hwnd, 0x127, 1 | 1 << 16, 0); // no dotted focus frame until the keyboard is used
+        ShowPage(s_page);
+        Win32.SendMessageW(s_hwnd, 0x127, 1 | 1 << 16, 0); // no focus frame until the keyboard is used
         Win32.ShowWindow(s_hwnd, 5);
         Win32.BringToFront(s_hwnd);
-        Win32.SetFocus(Item((Id)Ok));
+        Win32.SetFocus(Item(Id.Nav + s_page));
     }
 
     // ---- layout
@@ -90,180 +94,344 @@ internal static unsafe class SettingsWindow
     private static int Scale(int v, uint dpi) => (int)(v * dpi / 96);
     private static RectI Scale(RectI r, uint dpi) => new(Scale(r.L, dpi), Scale(r.T, dpi), Scale(r.R, dpi), Scale(r.B, dpi));
 
-    private static nint Add(Kind kind, string cls, string text, uint style, int left, int y, int right, int height = Row, int id = 0)
-    {
-        nint hwnd = Win32.CreateWindowExW(0, cls, text, Win32.WS_CHILD | Win32.WS_VISIBLE | style, 0, 0, 0, 0, s_hwnd, id, Win32.GetModuleHandleW(0), 0);
-        s_controls.Add(new Control(hwnd, new RectI(s_left + left, y, s_left + right, y + height), kind));
-        return hwnd;
-    }
-
     private static void CreateControls()
     {
-        const uint tab = Win32.WS_TABSTOP, autoScroll = 0x80, readOnly = 0x800, digitsOnly = 0x2000, centred = 0x200, alignRight = 0x2, checkBox = 0x3, radio = 0x9, group = 0x20000;
-        const int browse = Content - 72; // where the buttons beside the folders start
-        int top = 0;
+        const uint tab = Win32.WS_TABSTOP, autoScroll = 0x80, readOnly = 0x800, digitsOnly = 0x2000, centred = 0x200, checkBox = 0x3, radio = 0x9, group = 0x20000;
+        int page = Always, top = 0;
         s_controls.Clear();
+        s_cards.Clear();
         s_hotkeys.Clear();
 
-        void Start(int column, int cardTop) => (s_left, top) = (Margin + Pad + column * Column, cardTop);
-        int Y(int row) => top + PadY + row * Pitch;
-        void Header(string text) => Add(Kind.Header, "STATIC", text, centred, 2 - Pad, top - Title - 4, Content, Title);
-        void Text(string text, int row, int x = 0, int right = Label - 4, uint style = 0) => Add(Kind.Normal, "STATIC", text, centred | style, x, Y(row), right);
-        nint Field(Id id, string text, uint style, int row, int x, int right) => Add(Kind.Field, "EDIT", text, style | tab, x, Y(row), right, Row, (int)id);
-        void Button(int id, string text, uint style, int x, int y, int right) => Add(Kind.Normal, "BUTTON", text, style | tab, x, y, right, Row, id);
-        void Check(Id id, string text, int row, bool on, uint style = 0, int step = 0, int steps = 4) =>
-            Win32.SendMessageW(Add(Kind.Normal, "BUTTON", text, checkBox | tab | style, Label + step * Step, Y(row), Label + (step + steps) * Step, Row, (int)id), 0xF1, on ? 1 : 0, 0);
-        void Radio(Id id, string text, uint style, int row, int x, int width, bool on, Kind kind = Kind.Normal) =>
-            Win32.SendMessageW(Add(kind, "BUTTON", text, radio | tab | style, x, Y(row), x + width, Row, (int)id), 0xF1, on ? 1 : 0, 0);
-        void Folder(Id id, Id button, string folder)
+        nint Add(Kind kind, string cls, string text, uint style, RectI rect, int id = 0, Glyph icon = default, bool first = false, bool last = false, bool ownFont = false)
         {
-            Text(Strings.Folder, 0);
-            Field(id, folder, autoScroll, 0, Label, browse - 8);
-            Button((int)button, Strings.Browse, 0, browse, Y(0), Content);
+            nint hwnd = Win32.CreateWindowExW(0, cls, text, Win32.WS_CHILD | (page == Always ? Win32.WS_VISIBLE : 0) | style, 0, 0, 0, 0, s_hwnd, id, Win32.GetModuleHandleW(0), 0);
+            s_controls.Add(new Control(hwnd, rect, kind, page, icon, first, last, ownFont));
+            return hwnd;
         }
-        void HotkeyField(Id id, string label, int row, Hotkey value)
+
+        // The place for a control in a row of the current card.
+        RectI At(int row, int left, int right, int height = Line) => new(left, top + row * Row + (Row - height) / 2, right, top + row * Row + (Row + height) / 2);
+        void Page(SettingsPage p) => (page, top) = ((int)p, Top);
+        void NewCard(string? title, int rows)
         {
-            Text(label, row, right: Label + 2 * Step - 4);
-            nint box = Field(id, value.ToString(), readOnly | autoScroll, row, Label + 2 * Step, Content);
+            if (s_cards.Count > 0 && s_cards[^1].Page == page) top = s_cards[^1].Rect.B + CardGap;
+            if (title != null) Add(Kind.Header, "STATIC", title, centred, new RectI(Left + 2, top, Left + CardWidth, top + Caption));
+            if (title != null) top += Caption;
+            s_cards.Add(new Card(RectI.FromSize(Left, top, CardWidth, rows * Row), page));
+        }
+        // It ends before what it belongs to: Windows would paint it over that.
+        void Label(int row, string text, int right) => Add(Kind.Label, "STATIC", text, centred, At(row, Inner, right - 8));
+        nint Field(int row, Id id, string text, uint style, int left, int right) => Add(Kind.Field, "EDIT", text, style | tab, At(row, left, right), (int)id);
+        void Switch(int row, Id id, string text, bool on) =>
+            Win32.SendMessageW(Add(Kind.Switch, "BUTTON", text, checkBox | tab | group, At(row, Inner, InnerRight, Row - 4), (int)id), SetCheck, on ? 1 : 0, 0);
+        void Choices(int row, string label, int width, params ReadOnlySpan<(Id Id, string Text, bool On)> choices)
+        {
+            Label(row, label, InnerRight - choices.Length * width);
+            for (int i = 0; i < choices.Length; i++)
+            {
+                int left = InnerRight - (choices.Length - i) * width;
+                nint hwnd = Add(Kind.Segment, "BUTTON", choices[i].Text, radio | tab | (i == 0 ? group : 0), At(row, left, left + width), (int)choices[i].Id,
+                    first: i == 0, last: i == choices.Length - 1, ownFont: choices[i].Id is Id.Vietnamese or Id.English or Id.Japanese);
+                Win32.SendMessageW(hwnd, SetCheck, choices[i].On ? 1 : 0, 0);
+            }
+        }
+        void Folder(int row, Id id, Id browse, string folder)
+        {
+            Label(row, Strings.Folder, FieldLeft);
+            Field(row, id, folder, autoScroll | group, FieldLeft, InnerRight - BrowseWidth - 8);
+            Add(Kind.Button, "BUTTON", Strings.Browse, tab, At(row, InnerRight - BrowseWidth, InnerRight), (int)browse);
+        }
+        void HotkeyField(int row, Id id, string label, Hotkey value)
+        {
+            const int left = InnerRight - 196;
+            Label(row, label, left);
+            nint box = Field(row, id, value.ToString(), readOnly | autoScroll | group, left, InnerRight);
             s_hotkeys[box] = value;
             s_editProc = Win32.SetWindowLongPtrW(box, -4, (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&HotkeyProc);
         }
 
-        Start(0, ShortcutsTop);
-        Header(Strings.Shortcuts);
-        HotkeyField(Id.Region, Strings.CaptureRegion, 0, s_settings.RegionHotkey);
-        HotkeyField(Id.Screen, Strings.SaveScreen, 1, s_settings.ScreenHotkey);
-        Start(1, ShortcutsTop);
-        Add(Kind.Hint, "STATIC", Strings.ShortcutHint, centred | alignRight, 0, top - Title - 4, Content + Pad - 2, Title);
-        HotkeyField(Id.Record, Strings.RecordScreen, 0, s_settings.RecordHotkey);
-        HotkeyField(Id.Pause, Strings.PauseOrResume, 1, s_settings.PauseHotkey);
+        (string Text, Glyph Icon)[] pages = [(Strings.SavingImages, Glyph.Image), (Strings.Recording, Glyph.Video), (Strings.Shortcuts, Glyph.Keyboard), (Strings.General, Glyph.Sliders), (Strings.About, Glyph.Info)];
+        for (int i = 0; i < pages.Length; i++)
+            Win32.SendMessageW(Add(Kind.Nav, "BUTTON", pages[i].Text, radio | tab | (i == 0 ? group : 0), RectI.FromSize(8, Top + i * 40, NavWidth - 16, 36), (int)Id.Nav + i, pages[i].Icon),
+                SetCheck, i == s_page ? 1 : 0, 0);
 
-        Start(0, MediaTop);
-        Header(Strings.SavingImages);
-        Folder(Id.Folder, Id.Browse, s_settings.SaveFolder);
-        Text(Strings.Format, 1);
-        Radio(Id.Png, "PNG", group, 1, Label, Step, s_settings.Format == ImageFormat.Png);
-        Radio(Id.Jpg, "JPG", 0, 1, Label + Step, 56, s_settings.Format == ImageFormat.Jpg);
-        Text(Strings.JpegQuality, 1, Label + Step + 60, browse - 8, alignRight);
-        Field(Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, 1, browse, Content);
-        Text(Strings.WhenSaving, 2);
-        Check(Id.Ask, Strings.AskWhereToSave, 2, s_settings.AskWhereToSave);
-        Check(Id.Notify, Strings.NotifyAfterSave, 3, s_settings.NotifyAfterSave);
-        Text(Strings.WhenCapturing, 4);
-        Check(Id.Cursor, Strings.CaptureCursor, 4, s_settings.CaptureCursor);
-        Check(Id.Taskbar, Strings.IncludeTaskbar, 5, s_settings.IncludeTaskbar);
+        Page(SettingsPage.Pictures);
+        NewCard(Strings.WhenSaving, 5);
+        Folder(0, Id.Folder, Id.Browse, s_settings.SaveFolder);
+        Choices(1, Strings.Format, 64, (Id.Png, "PNG", s_settings.Format == ImageFormat.Png), (Id.Jpg, "JPG", s_settings.Format == ImageFormat.Jpg));
+        Label(2, Strings.JpegQuality, InnerRight - 64);
+        Field(2, Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, InnerRight - 64, InnerRight);
+        Switch(3, Id.Ask, Strings.AskWhereToSave, s_settings.AskWhereToSave);
+        Switch(4, Id.Notify, Strings.NotifyAfterSave, s_settings.NotifyAfterSave);
+        NewCard(Strings.WhenCapturing, 3);
+        Switch(0, Id.Cursor, Strings.CaptureCursor, s_settings.CaptureCursor);
+        Switch(1, Id.Taskbar, Strings.IncludeTaskbar, s_settings.IncludeTaskbar);
+        Switch(2, Id.Magnifier, Strings.ShowMagnifier, s_settings.Magnifier);
 
-        Start(1, MediaTop);
+        Page(SettingsPage.Recording);
         var setup = s_settings.Recording;
-        Header(Strings.Recording);
-        Folder(Id.VideoFolder, Id.BrowseVideos, s_settings.VideoFolder);
-        Text(Strings.FrameRate, 1);
-        Radio(Id.Fps30, "30 fps", group, 1, Label, Step, setup.Fps != 60);
-        Radio(Id.Fps60, "60 fps", 0, 1, Label + Step, Step, setup.Fps == 60);
-        Text(Strings.Countdown, 2);
-        for (int i = 0; i < RecordingSetup.Countdowns.Length; i++)
-        {
-            int seconds = RecordingSetup.Countdowns[i];
-            Radio(Id.Countdown + i, seconds == 0 ? Strings.Off : Strings.Seconds(seconds), i == 0 ? group : 0, 2, Label + i * Step, Step, setup.Countdown == seconds);
-        }
-        Text(Strings.Sound, 3);
-        Check(Id.SystemSound, Strings.ComputerSound, 3, setup.SystemSound, group, 0, 2);
-        Check(Id.Microphone, Strings.Microphone, 3, setup.Microphone, 0, 2, 2);
-        Text(Strings.Mouse, 4);
-        Check(Id.Pointer, Strings.Pointer, 4, setup.Pointer, 0, 0, 2);
-        Check(Id.ClickSound, Strings.ClickSound, 4, setup.ClickSound, 0, 2, 2);
-        Text(Strings.WhenRecorded, 5);
-        Check(Id.ShowVideo, Strings.ShowVideoInFolder, 5, s_settings.ShowVideoInFolder);
+        NewCard(Strings.VideoFile, 5);
+        Folder(0, Id.VideoFolder, Id.BrowseVideos, s_settings.VideoFolder);
+        Choices(1, Strings.Format, 64, (Id.Mp4, "MP4", !setup.Gif), (Id.Gif, "GIF", setup.Gif));
+        Choices(2, Strings.FrameRate, 64, (Id.Fps30, "30 fps", setup.Fps != 60), (Id.Fps60, "60 fps", setup.Fps == 60));
+        Choices(3, Strings.Countdown, 64, Array.ConvertAll(RecordingSetup.Countdowns, seconds =>
+            (Id.Countdown + Array.IndexOf(RecordingSetup.Countdowns, seconds), seconds == 0 ? Strings.Off : Strings.Seconds(seconds), setup.Countdown == seconds)));
+        Switch(4, Id.ShowVideo, Strings.ShowVideoInFolder, s_settings.ShowVideoInFolder);
+        NewCard(Strings.SoundAndMouse, 5);
+        Switch(0, Id.SystemSound, Strings.SystemSoundTip, setup.SystemSound);
+        Switch(1, Id.Microphone, Strings.MicrophoneTip, setup.Microphone);
+        Switch(2, Id.Pointer, Strings.PointerTip, setup.Pointer);
+        Switch(3, Id.ClickMark, Strings.ClickMarkTip, setup.ClickMark);
+        Switch(4, Id.ClickSound, Strings.ClickSoundTip, setup.ClickSound);
+        EnableForFormat();
 
-        Start(0, GeneralTop);
-        Header(Strings.General);
-        Text(Strings.LanguageLabel, 0);
-        Id[] choices = [Id.Vietnamese, Id.English, Id.Japanese];
-        Language[] languages = [Language.Vietnamese, Language.English, Language.Japanese];
-        const int third = 4 * Step / 3;
-        for (int i = 0; i < choices.Length; i++)
-            Radio(choices[i], Strings.NameOf(languages[i]), i == 0 ? group : 0, 0, Label + i * third, third, s_settings.Language == languages[i], Kind.LanguageName);
-        Start(1, GeneralTop);
-        Text(Strings.StartUp, 0);
-        Check(Id.AutoStart, Strings.StartWithWindows, 0, AutoStart.Enabled, group);
+        Page(SettingsPage.Shortcuts);
+        NewCard(Strings.Shortcuts, 4);
+        HotkeyField(0, Id.Region, Strings.CaptureRegion, s_settings.RegionHotkey);
+        HotkeyField(1, Id.Screen, Strings.SaveScreen, s_settings.ScreenHotkey);
+        HotkeyField(2, Id.Record, Strings.RecordScreen, s_settings.RecordHotkey);
+        HotkeyField(3, Id.Pause, Strings.PauseOrResume, s_settings.PauseHotkey);
+        Add(Kind.Hint, "STATIC", Strings.ShortcutHint, 0, RectI.FromSize(Left + 2, s_cards[^1].Rect.B + 8, CardWidth - 4, 20));
 
-        const int edge = Content + Pad; // of the cards
-        Button(Ok, "OK", 0x1, edge - 2 * 88 - 8, ButtonsTop, edge - 88 - 8);
-        Button(Cancel, Strings.Cancel, 0, edge - 88, ButtonsTop, edge);
+        Page(SettingsPage.General);
+        NewCard(Strings.General, 3);
+        Choices(0, Strings.LanguageLabel, 92,
+            (Id.Vietnamese, Strings.NameOf(Language.Vietnamese), s_settings.Language == Language.Vietnamese),
+            (Id.English, Strings.NameOf(Language.English), s_settings.Language == Language.English),
+            (Id.Japanese, Strings.NameOf(Language.Japanese), s_settings.Language == Language.Japanese));
+        Choices(1, Strings.Theme, 116,
+            (Id.Theme, Strings.ThemeSystem, s_settings.Theme == ThemeChoice.System),
+            (Id.Theme + 1, Strings.ThemeLight, s_settings.Theme == ThemeChoice.Light),
+            (Id.Theme + 2, Strings.ThemeDark, s_settings.Theme == ThemeChoice.Dark));
+        Switch(2, Id.AutoStart, Strings.StartWithWindows, AutoStart.Enabled);
+
+        Page(SettingsPage.About);
+        const int beside = Left + 84;
+        Add(Kind.Title, "STATIC", $"SnapLite {typeof(SettingsWindow).Assembly.GetName().Version!.ToString(3)}", centred, RectI.FromSize(beside, IconTop, 300, 34));
+        Add(Kind.Hint, "STATIC", Strings.AboutText, 0, RectI.FromSize(beside, IconTop + 36, 300, 20));
+        Add(Kind.Paragraph, "STATIC", Strings.Privacy, 0, RectI.FromSize(Left, IconTop + 84, CardWidth, 48));
+        Add(Kind.Button, "BUTTON", Strings.Website, tab | group, RectI.FromSize(Left, IconTop + 142, 128, 32), (int)Id.Website);
+        Add(Kind.Button, "BUTTON", Strings.LatestVersion, tab, RectI.FromSize(Left + 136, IconTop + 142, 128, 32), (int)Id.Releases);
+
+        page = Always;
+        const int right = Left + CardWidth;
+        Add(Kind.Primary, "BUTTON", Strings.SaveShort, 0x1 | tab | group, RectI.FromSize(right - 2 * ButtonWidth - 8, ButtonsTop, ButtonWidth, 32), Ok);
+        Add(Kind.Button, "BUTTON", Strings.Cancel, tab, RectI.FromSize(right - ButtonWidth, ButtonsTop, ButtonWidth, 32), Cancel);
+    }
+
+    private const int IconTop = 28, IconSize = 64;
+
+    private static void ShowPage(int page)
+    {
+        s_page = page;
+        for (int i = 0; i <= (int)SettingsPage.About; i++) Win32.SendMessageW(Item(Id.Nav + i), SetCheck, i == page ? 1 : 0, 0);
+        foreach (var c in s_controls) if (c.Page != Always) Win32.ShowWindow(c.Hwnd, c.Page == page ? 8 : 0); // shown without the focus
+        Repaint(new RectI(0, 0, Width, Height));
     }
 
     private static void ApplyDpi(uint dpi)
     {
         s_dpi = dpi;
-        nint[] old = [s_font, s_headerFont, s_hintFont, s_textFont];
+        nint[] old = [s_font, s_boldFont, s_smallFont, s_titleFont, s_textFont];
         nint Font(int size, int weight, string face) => Win32.CreateFontW(-Scale(size, dpi), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face);
-        (s_font, s_headerFont, s_hintFont) = (Font(14, 400, Strings.LabelFace), Font(14, 600, Strings.LabelFace), Font(12, 400, Strings.LabelFace));
-        s_textFont = Font(14, 400, Strings.TextFace);
+        (s_font, s_boldFont, s_smallFont) = (Font(14, 400, Strings.LabelFace), Font(14, 600, Strings.LabelFace), Font(12, 400, Strings.LabelFace));
+        (s_titleFont, s_textFont) = (Font(22, 600, Strings.TextFace), Font(14, 400, Strings.TextFace));
         int line = TextPainter.LineHeight(Scale(14, dpi), typed: true);
 
-        foreach (var (hwnd, rect, kind) in s_controls)
+        foreach (var c in s_controls)
         {
-            Win32.SendMessageW(hwnd, Win32.WM_SETFONT, kind switch { Kind.Header => s_headerFont, Kind.Hint => s_hintFont, Kind.Field or Kind.LanguageName => s_textFont, _ => s_font }, 1);
-            var r = Scale(rect, dpi);
-            if (kind == Kind.Field)
+            Win32.SendMessageW(c.Hwnd, Win32.WM_SETFONT, FontOf(c), 1);
+            var r = Scale(c.Rect, dpi);
+            if (c.Kind == Kind.Field)
             {
-                // The edit control is only as tall as its text and sits in the middle of the painted frame.
-                Win32.SendMessageW(hwnd, 0xD3, 3, 0);
+                // A single-line edit control puts its text at the top, so it is only as tall as that and sits in
+                // the middle of a frame that the window paints.
+                Win32.SendMessageW(c.Hwnd, 0xD3, 3, 0);
                 int inset = Scale(TextInset, dpi);
                 r = RectI.FromSize(r.L + inset, r.T + (r.Height - line) / 2, r.Width - 2 * inset, line);
             }
-            Win32.MoveWindow(hwnd, r.L, r.T, r.Width, r.Height, 1);
+            Win32.MoveWindow(c.Hwnd, r.L, r.T, r.Width, r.Height, 1);
         }
         foreach (nint font in old) if (font != 0) Win32.DeleteObject(font);
-        Win32.InvalidateRect(s_hwnd, new RectI(0, 0, Scale(Width, dpi), Scale(Height, dpi)), 0);
+        Repaint(new RectI(0, 0, Width, Height));
     }
 
+    private static nint FontOf(Control c) => c.Kind switch
+    {
+        Kind.Title => s_titleFont,
+        Kind.Hint or Kind.Header => s_smallFont,
+        Kind.Primary => s_boldFont,
+        Kind.Field => s_textFont,
+        _ => c.OwnFont ? s_textFont : s_font,
+    };
+
     // ---- painting
+
+    private static uint ColorRef(uint argb) => (argb & 0xFF) << 16 | argb & 0xFF00 | argb >> 16 & 0xFF;
+
+    /// <summary>Takes over the colours: when the window opens, and when Windows changes between light and dark.</summary>
+    private static void ApplyTheme()
+    {
+        var p = Appearance.Colors;
+        foreach (nint brush in (ReadOnlySpan<nint>)[s_pageBrush, s_cardBrush, s_fieldBrush]) if (brush != 0) Win32.DeleteObject(brush);
+        (s_pageBrush, s_cardBrush, s_fieldBrush) = (Win32.CreateSolidBrush(ColorRef(p.Page)), Win32.CreateSolidBrush(ColorRef(p.Card)), Win32.CreateSolidBrush(ColorRef(p.Field)));
+        Appearance.ApplyToTitleBar(s_hwnd, ColorRef(p.Side));
+        Appearance.ApplyToMenus();
+        foreach (var c in s_controls) Win32.InvalidateRect(c.Hwnd, new RectI(0, 0, 1 << 14, 1 << 14), 1);
+        Repaint(new RectI(0, 0, Width, Height));
+    }
+
+    /// <param name="r">In 96-dpi pixels.</param>
+    private static void Repaint(RectI r) => Win32.InvalidateRect(s_hwnd, Scale(r, s_dpi), 0);
 
     private static void Paint(nint hwnd)
     {
         nint dc = Win32.BeginPaint(hwnd, out var ps);
         Win32.GetClientRect(hwnd, out var client);
-        using (var buffer = new Bitmap32(client.Width, client.Height))
+        var p = Appearance.Colors;
+        using (var buffer = new Bitmap32(Math.Max(1, client.Width), Math.Max(1, client.Height)))
         {
             var s = buffer.AsSurface();
-            s.Fill(client, Page);
+            s.Fill(client, p.Page);
+            s.Fill(client with { R = Scale(NavWidth, s_dpi) }, p.Side);
+            int thin = Math.Max(1, Scale(1, s_dpi));
             using (var g = new Graphics2D(s, edgeAligned: true))
             {
-                int thin = Math.Max(1, Scale(1, s_dpi));
-                foreach (var card in s_cards) Frame(g, Scale(card, s_dpi), Scale(8, s_dpi), thin, CardBorder);
+                foreach (var card in s_cards) if (card.Page == s_page) g.RoundRect(Scale(card.Rect, s_dpi), Scale(8, s_dpi), p.Card, p.Border);
                 nint focus = Win32.GetFocus();
-                foreach (var (box, rect, kind) in s_controls)
-                    if (kind == Kind.Field) Frame(g, Scale(rect, s_dpi), Scale(4, s_dpi), box == focus ? 2 * thin : thin, box == focus ? FieldFocus : FieldBorder);
+                foreach (var c in s_controls)
+                {
+                    if (c.Kind != Kind.Field || c.Page != s_page) continue;
+                    var r = Scale(c.Rect, s_dpi);
+                    int border = c.Hwnd == focus ? 2 * thin : thin, radius = Scale(6, s_dpi);
+                    g.RoundRect(r, radius, c.Hwnd == focus ? p.Accent : p.FieldBorder);
+                    g.RoundRect(r.Inflate(-border), Math.Max(1, radius - border), p.Field);
+                }
             }
+            foreach (var card in s_cards)
+                for (int y = card.Rect.T + Row; card.Page == s_page && y < card.Rect.B; y += Row)
+                    s.Fill(RectI.FromSize(Scale(Inner, s_dpi), Scale(y, s_dpi), Scale(InnerRight, s_dpi) - Scale(Inner, s_dpi), thin), p.Border);
+            if (s_page == (int)SettingsPage.About)
+            {
+                int size = Scale(IconSize, s_dpi);
+                nint icon = Win32.LoadAppIcon(size);
+                Win32.DrawIconEx(buffer.Hdc, Scale(Left, s_dpi), Scale(IconTop, s_dpi), icon, size, size, 0, 0, 3);
+                Win32.DestroyIcon(icon);
+            }
+            Win32.GdiFlush();
             Win32.BitBlt(dc, 0, 0, client.Width, client.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
         }
         Win32.EndPaint(hwnd, ps);
     }
 
-    private static void Frame(in Graphics2D g, RectI r, int radius, int border, uint color)
-    {
-        g.RoundRect(r, radius, color);
-        g.RoundRect(r.Inflate(-border), Math.Max(1, radius - border), Card);
-    }
-
-    /// <summary>Background for a control: the page for headers and the bottom buttons, white for all on a card.</summary>
+    /// <summary>Colours for the texts and boxes, which Windows draws.</summary>
     private static nint Background(nint dc, nint control)
     {
-        Win32.SetBkMode(dc, 1);
+        var p = Appearance.Colors;
         var c = s_controls.Find(c => c.Hwnd == control);
-        if (c?.Kind == Kind.Hint) Win32.SetTextColor(dc, HintText);
-        return c == null || Array.Exists(s_cards, card => card.Contains(c.Rect)) ? s_cardBrush : s_pageBrush;
+        Win32.SetTextColor(dc, ColorRef(c?.Kind is Kind.Hint or Kind.Header ? p.TextDim : p.Text));
+        var (color, brush) = c?.Kind switch
+        {
+            Kind.Field => (p.Field, s_fieldBrush),
+            Kind.Label => (p.Card, s_cardBrush),
+            _ => (p.Page, s_pageBrush),
+        };
+        Win32.SetBkColor(dc, ColorRef(color));
+        return brush;
     }
 
-    private static Control? FieldAt(PointI p) => s_controls.Find(c => c.Kind == Kind.Field && Scale(c.Rect, s_dpi).Contains(p));
+    /// <summary>Draws a button, switch or choice instead of Windows. Returns whether it did.</summary>
+    private static bool DrawControl(in CustomDraw info)
+    {
+        nint hwnd = info.Header.Hwnd;
+        if (s_controls.Find(c => c.Hwnd == hwnd) is not { } c) return false;
+        const int isChecked = 1, pressed = 4, focused = 8, hot = 0x200, queryUiState = 0x129, styleIndex = -16, disabled = 0x08000000;
+        int state = (int)Win32.SendMessageW(hwnd, 0xF2, 0, 0);
+        bool on = (state & isChecked) != 0, hover = (state & (hot | pressed)) != 0, enabled = (Win32.GetWindowLongPtrW(hwnd, styleIndex) & disabled) == 0;
+        var p = Appearance.Colors;
+        Win32.GetClientRect(hwnd, out var r);
+        if (r.IsEmpty) return true;
+        int D(int v) => Scale(v, s_dpi);
+
+        using var buffer = new Bitmap32(r.Width, r.Height);
+        var s = buffer.AsSurface();
+        s.Fill(r, c.Kind == Kind.Nav ? p.Side : Array.Exists([.. s_cards], card => card.Page == c.Page && card.Rect.Contains(c.Rect)) ? p.Card : p.Page);
+        uint ink = enabled ? p.Text : p.SwitchOff;
+        var text = r;
+        bool centred = true;
+        using (var g = new Graphics2D(s, edgeAligned: true))
+        {
+            switch (c.Kind)
+            {
+                case Kind.Button:
+                    g.RoundRect(r, D(6), hover ? p.Hover : p.Card, p.FieldBorder);
+                    break;
+                case Kind.Primary:
+                    g.RoundRect(r, D(6), hover ? p.AccentHover : p.Accent);
+                    ink = p.OnAccent;
+                    break;
+                case Kind.Segment:
+                    // One long track behind all choices: rounded only at its ends.
+                    var track = new RectI(c.First ? 0 : -D(20), 0, c.Last ? r.R : r.R + D(20), r.B);
+                    g.RoundRect(track, D(7), p.Track, p.Border);
+                    if (on) g.RoundRect(r.Inflate(-D(3)), D(5), enabled ? p.Accent : p.Hover);
+                    else if (hover && enabled) g.RoundRect(r.Inflate(-D(3)), D(5), p.Hover);
+                    if (on && enabled) ink = p.OnAccent;
+                    break;
+                case Kind.Switch:
+                    var pill = RectI.FromSize(r.R - D(40), (r.Height - D(22)) / 2, D(40), D(22));
+                    int knob = D(14);
+                    if (on) g.RoundRect(pill, pill.Height / 2f, !enabled ? p.FieldBorder : hover ? p.AccentHover : p.Accent);
+                    else
+                    {
+                        g.RoundRect(pill, pill.Height / 2f, enabled ? p.SwitchOff : p.FieldBorder);
+                        g.RoundRect(pill.Inflate(-Math.Max(1, D(1))), pill.Height / 2f, hover && enabled ? p.Hover : p.Card);
+                    }
+                    g.FillEllipse(on ? p.OnAccent : enabled ? p.SwitchOff : p.FieldBorder, on ? pill.R - knob - D(4) : pill.L + D(4), pill.T + (pill.Height - knob) / 2f, knob, knob);
+                    centred = false;
+                    break;
+                case Kind.Nav:
+                    if (on || hover) g.RoundRect(r, D(6), on ? p.Card : p.Hover);
+                    if (on) g.RoundRect(RectI.FromSize(0, r.Height / 4, D(3), r.Height / 2), D(1), p.Accent);
+                    Icons.Draw(g, c.Icon, RectI.FromSize(D(10), 0, D(24), r.Height), on ? p.Accent : p.TextDim, D(18) / 20f);
+                    text = r with { L = D(42) };
+                    centred = false;
+                    break;
+            }
+            // Only once the keyboard is used, as everywhere in Windows.
+            if ((state & focused) != 0 && (Win32.SendMessageW(hwnd, queryUiState, 0, 0) & 1) == 0)
+                g.RoundFrame(c.Kind == Kind.Primary || (c.Kind == Kind.Segment && on) ? p.Text : p.Accent, D(2), D(1), D(1), r.Width - D(2), r.Height - D(2), D(5));
+        }
+        DrawText(buffer.Hdc, Win32.GetText(hwnd), text, FontOf(c), ink, centred);
+        Win32.GdiFlush();
+        Win32.BitBlt(info.Dc, info.Rect.L, info.Rect.T, r.Width, r.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
+        return true;
+    }
+
+    /// <summary>One line in the middle of the height; at the left, or in the middle of the width too.</summary>
+    private static void DrawText(nint dc, string text, RectI r, nint font, uint color, bool centred)
+    {
+        nint old = Win32.SelectObject(dc, font);
+        Win32.SetBkMode(dc, 1);
+        Win32.SetTextColor(dc, ColorRef(color));
+        fixed (char* c = text)
+        {
+            Win32.GetTextExtentPoint32W(dc, c, text.Length, out var size);
+            Win32.TextOutW(dc, centred ? r.L + (r.Width - size.W) / 2 : r.L, r.T + (r.Height - size.H) / 2, c, text.Length);
+        }
+        Win32.SelectObject(dc, old);
+    }
+
+    private static Control? FieldAt(PointI p) => s_controls.Find(c => c.Kind == Kind.Field && c.Page == s_page && Scale(c.Rect, s_dpi).Contains(p));
 
     private static void RepaintField(nint box)
     {
-        if (s_controls.Find(c => c.Hwnd == box) is { Kind: Kind.Field } field) Win32.InvalidateRect(s_hwnd, Scale(field.Rect, s_dpi), 0);
+        if (s_controls.Find(c => c.Hwnd == box) is { Kind: Kind.Field } field) Repaint(field.Rect);
     }
 
     // ---- behaviour
+
+    private const uint SetCheck = 0xF1;
 
     private static nint Item(Id id)
     {
@@ -272,6 +440,13 @@ internal static unsafe class SettingsWindow
     }
 
     private static bool IsChecked(Id id) => Win32.SendMessageW(Item(id), 0xF0, 0, 0) == 1;
+
+    /// <summary>A GIF has no sound and a frame rate of its own.</summary>
+    private static void EnableForFormat()
+    {
+        int video = IsChecked(Id.Gif) ? 0 : 1;
+        foreach (var id in (ReadOnlySpan<Id>)[Id.Fps30, Id.Fps60, Id.SystemSound, Id.Microphone, Id.ClickSound]) Win32.EnableWindow(Item(id), video);
+    }
 
     [UnmanagedCallersOnly]
     private static nint WndProc(nint hwnd, uint msg, nint wp, nint lp)
@@ -282,14 +457,19 @@ internal static unsafe class SettingsWindow
             {
                 case Win32.WM_COMMAND:
                     if (Win32.HiWord(wp) is 0x100 or 0x200) RepaintField(lp); // an edit box gained or lost the focus
-                    else OnCommand((int)(wp & 0xFFFF));
+                    else if (Win32.HiWord(wp) == 0) OnCommand((int)(wp & 0xFFFF));
                     return 0;
+                case Win32.WM_NOTIFY:
+                    const int customDraw = -12, skipDefault = 4;
+                    if (((NotifyHeader*)lp)->Code == customDraw && DrawControl(*(CustomDraw*)lp)) return skipDefault;
+                    break;
                 case Win32.WM_ERASEBKGND: return 1;
                 case Win32.WM_PAINT: Paint(hwnd); return 0;
                 case Win32.WM_CTLCOLORSTATIC or Win32.WM_CTLCOLOREDIT or Win32.WM_CTLCOLORBTN: return Background(wp, lp);
                 case Win32.WM_LBUTTONDOWN:
                     if (FieldAt(Win32.PointFrom(lp)) is { } field) Win32.SetFocus(field.Hwnd); // clicked beside the text
                     return 0;
+                case Win32.WM_SETTINGCHANGE: ApplyTheme(); break;
                 case Win32.WM_DPICHANGED:
                     var r = *(RectI*)lp;
                     Win32.SetWindowPos(hwnd, 0, r.L, r.T, r.Width, r.Height, 0x4 | 0x10);
@@ -319,6 +499,10 @@ internal static unsafe class SettingsWindow
             case Cancel: Win32.DestroyWindow(s_hwnd); break;
             case (int)Id.Browse: Browse(Id.Folder); break;
             case (int)Id.BrowseVideos: Browse(Id.VideoFolder); break;
+            case (int)Id.Mp4 or (int)Id.Gif: EnableForFormat(); break;
+            case (int)Id.Website: Explorer.OpenPage("https://nhutruong-struct.github.io/snap-lite/"); break;
+            case (int)Id.Releases: Explorer.OpenPage("https://github.com/nhutruong-struct/snap-lite/releases/latest"); break;
+            case >= (int)Id.Nav and <= (int)Id.Nav + (int)SettingsPage.About when id - (int)Id.Nav != s_page: ShowPage(id - (int)Id.Nav); break;
         }
     }
 
@@ -332,8 +516,10 @@ internal static unsafe class SettingsWindow
     {
         bool Fail(Id id, string message)
         {
+            nint box = Item(id);
+            if (s_controls.Find(c => c.Hwnd == box) is { } control && control.Page != s_page) ShowPage(control.Page);
             Win32.MessageBoxW(s_hwnd, message, "SnapLite", 0x30);
-            Win32.SetFocus(Item(id));
+            Win32.SetFocus(box);
             return false;
         }
 
@@ -369,7 +555,7 @@ internal static unsafe class SettingsWindow
         s_settings.Recording = new RecordingSetup(
             Fps: IsChecked(Id.Fps60) ? 60 : 30, countdown,
             SystemSound: IsChecked(Id.SystemSound), Microphone: IsChecked(Id.Microphone),
-            Pointer: IsChecked(Id.Pointer), ClickSound: IsChecked(Id.ClickSound));
+            Pointer: IsChecked(Id.Pointer), ClickMark: IsChecked(Id.ClickMark), ClickSound: IsChecked(Id.ClickSound), Gif: IsChecked(Id.Gif));
         s_settings.ShowVideoInFolder = IsChecked(Id.ShowVideo);
         s_settings.SaveFolder = folder;
         s_settings.Format = IsChecked(Id.Jpg) ? ImageFormat.Jpg : ImageFormat.Png;
@@ -378,8 +564,10 @@ internal static unsafe class SettingsWindow
         s_settings.NotifyAfterSave = IsChecked(Id.Notify);
         s_settings.CaptureCursor = IsChecked(Id.Cursor);
         s_settings.IncludeTaskbar = IsChecked(Id.Taskbar);
+        s_settings.Magnifier = IsChecked(Id.Magnifier);
         s_settings.Language = IsChecked(Id.English) ? Language.English : IsChecked(Id.Japanese) ? Language.Japanese : Language.Vietnamese;
-        Strings.Language = s_settings.Language;
+        s_settings.Theme = IsChecked(Id.Theme + 1) ? ThemeChoice.Light : IsChecked(Id.Theme + 2) ? ThemeChoice.Dark : ThemeChoice.System;
+        (Strings.Language, Appearance.Choice) = (s_settings.Language, s_settings.Theme);
         if (IsChecked(Id.AutoStart) != AutoStart.Enabled) AutoStart.Enabled = IsChecked(Id.AutoStart);
         s_settings.Save();
         MainWindow.OnSettingsSaved();
@@ -413,3 +601,11 @@ internal static unsafe class SettingsWindow
         return Win32.CallWindowProcW(s_editProc, hwnd, msg, wp, lp);
     }
 }
+
+/// <summary>NMHDR.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NotifyHeader { public nint Hwnd; public nuint Id; public int Code; }
+
+/// <summary>NMCUSTOMDRAW.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct CustomDraw { public NotifyHeader Header; public uint Stage; public nint Dc; public RectI Rect; public nuint Item; public uint State; public nint Data; }

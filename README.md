@@ -16,13 +16,13 @@
 [Report a problem](https://github.com/nhutruong-struct/snap-lite/issues) ·
 [Design notes](PLAN.md)
 
-<a href="https://nhutruong-struct.github.io/snap-lite/"><img src="docs/poster.jpg" width="820" alt="A selected part of an app with a red box, an arrow, a note and pixelated email addresses, and SnapLite's toolbars beside it. Opens the website with the intro video."></a>
+<a href="https://nhutruong-struct.github.io/snap-lite/"><img src="docs/poster.jpg" width="820" alt="A selected part of an app with a red box, an arrow, a note and pixelated email addresses, and SnapLite's toolbar below it. Opens the website with the intro video."></a>
 
 <sub>Click the picture to watch the 45-second intro.</sub>
 
 </div>
 
-SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4. It has the everyday features of Lightshot in a single exe that needs no .NET installation and never sends anything over the network.
+SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4 or GIF. It has the everyday features of Lightshot in a single exe that needs no .NET installation and never sends anything over the network.
 
 ## Contents
 
@@ -39,14 +39,14 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 
 ## Features
 
-- **Capture what you mean.** A region, part of an app, a whole window, or the full screen with or without the taskbar.
-- **Draw on the picture.** Pen, line, arrow, rectangle, highlighter, text and pixelate, with undo and redo.
-- **Copy or save.** Copy to the clipboard, or save as PNG or JPG.
-- **Record the screen.** To MP4 at 30 or 60 fps, with the sound of the computer and the microphone, a countdown and pauses.
-- **Small.** A 2.16 MB exe that uses about 3.3 MB of private memory and no CPU while it waits.
+- **Capture what you mean.** A region, part of an app, a whole window, the same area as last time, or the full screen with or without the taskbar. A magnifier shows the exact pixels and their color code.
+- **Draw on the picture.** Pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps and pixelate, with undo and redo.
+- **Copy, save or pin.** Copy to the clipboard, save as PNG or JPG, or pin the picture to the screen while you work.
+- **Record the screen.** To MP4 at 30 or 60 fps with the sound of the computer and the microphone, or to an animated GIF. With a countdown, pauses, and a ring or a sound for every click.
+- **Small.** A 2.3 MB exe that uses about 3.5 MB of private memory and no CPU while it waits.
 - **Private.** No upload, no account, no network access.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
-- **Three languages.** Vietnamese (default), English and Japanese.
+- **Three languages, light and dark.** Vietnamese (default), English and Japanese. The settings and the menu follow the theme of Windows, or the one you choose.
 
 ## Install
 
@@ -57,7 +57,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 > [!NOTE]
 > The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it. The release notes list its SHA256.
 
-**Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), then pick English or 日本語 under **Ngôn ngữ** (Language).
+**Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), open the page **Chung** (General), then pick English or 日本語 under **Ngôn ngữ** (Language).
 
 ## Usage
 
@@ -72,6 +72,10 @@ Press `PrtSc` or click the tray icon, then choose one of these:
 | A whole app window | Point at it and press `A`, or turn the wheel up until all of it is lit and click |
 | The full screen | Click **Full screen** at the top, or press `F` |
 | The full screen without the taskbar | Click **Without taskbar** at the top, or press `W` |
+| The same area as last time | Click **Last area** at the top, or press `R` |
+| A menu, a tooltip or anything else that closes when you press a key | Choose **Capture in 5 seconds** in the tray menu, then open it |
+
+While you choose, a magnifier next to the mouse shows the pixels under it and the color code of the middle one. Press `C` to copy the code. The magnifier can be turned off in the settings.
 
 Right-click to go back and choose something else. What you have drawn stays in the picture.
 
@@ -85,11 +89,25 @@ Right-click to go back and choose something else. What you have drawn stays in t
 | Line | `L` |
 | Arrow | `A` |
 | Rectangle | `R` |
+| Ellipse | `E` |
 | Highlighter | `H` |
 | Text | `T` |
+| Numbered steps: every click sets the next number | `N` |
 | Pixelate | `B` |
 
-Press a tool's key again to put it away. Scroll the mouse wheel to change the line width. Hold `Shift` while drawing for 45° lines and squares.
+Press a tool's key again to put it away. Scroll the mouse wheel to change the line width. Hold `Shift` while drawing for 45° lines, squares and circles.
+
+### Pin a picture to the screen
+
+Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all windows, where it was captured, until you close it.
+
+| To | Do this |
+|---|---|
+| Move it | Drag it |
+| Make it larger or smaller | Mouse wheel, or `+` and `-`; `0` for its actual size |
+| See through it | `Ctrl` + mouse wheel |
+| Copy or save it | `Ctrl+C` or `Ctrl+S` |
+| Close it | Double-click, or `Esc`. The right-click menu closes all pinned pictures at once. |
 
 ### Shortcuts
 
@@ -101,9 +119,12 @@ Press a tool's key again to put it away. Scroll the mouse wheel to change the li
 | Pause a recording, or go on | `Ctrl+Shift+PrtSc` |
 | Copy | `Ctrl+C` or `Enter` |
 | Save | `Ctrl+S` |
+| Pin to the screen | `Ctrl+P` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Select the app window under the mouse | `A`, while nothing is selected |
 | Select the monitor with / without the taskbar | `F` / `W` |
+| Select the same area as last time | `R`, while nothing is selected |
+| Copy the color code under the mouse | `C`, while nothing is selected |
 | Select the whole monitor | `Ctrl+A`, press again for all monitors |
 | Choose again, or close when nothing is selected | right mouse button |
 | Move / resize the selection by 1 pixel | arrow keys / `Shift` + arrow keys |
@@ -119,18 +140,21 @@ Press a tool's key again to put it away. Scroll the mouse wheel to change the li
    | Sound of the computer | `S` | on |
    | Microphone | `M` | off |
    | Mouse pointer | `P` | shown |
-   | A click sound for every mouse click in the area | `C` | off |
+   | A ring around every mouse click in the area | `H` | off |
+   | A sound for every mouse click in the area | `C` | off |
    | Countdown: none, 3, 5 or 10 seconds | `T` | 3 seconds |
    | Frames per second: 30 or 60 | `R` | 30 |
+   | Format: MP4 or GIF | `G` | MP4 |
 
    SnapLite remembers your choices for the next recording.
 3. Click the red **Quay** (Record) button or press `Enter`. The countdown runs in the middle of the area, then recording begins.
-4. A small bar next to the area shows the time, with **Pause** and **Stop**. You can drag it out of the way; it is not in the video. `Ctrl+Shift+PrtSc` pauses and goes on too. What happens during a pause is left out, sound included.
+4. A small bar next to the area shows the time, with **Pause**, **Stop** and **Discard**. You can drag it out of the way; it is not in the video. `Ctrl+Shift+PrtSc` pauses and goes on too. What happens during a pause is left out, sound included. **Discard** asks for a second click, then ends the recording without keeping a file.
 5. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again. The folder opens with the new video selected.
 
 The video is encoded while you record, so it is ready as soon as you stop.
 
-- **File:** `SnapLite_<date>_<time>.mp4` in `Videos\SnapLite`, H.264 with AAC sound. You can choose another folder in the settings, and whether it opens at the end.
+- **File:** `SnapLite_<date>_<time>.mp4` (H.264 with AAC sound) or `.gif` in `Videos\SnapLite`. You can choose another folder in the settings, and whether it opens at the end.
+- **GIF:** plays by itself in chats, documents and on web pages. It has no sound, 15 frames per second, at most Full HD, and starts again at the end. Use it for short clips of an app; a film or a game makes a very large file.
 - **Sharpness:** every picture is encoded at the same quality, so text stays sharp while you scroll or switch windows. Areas smaller than Full HD are enlarged to at least that by repeating pixels, which does not blur them. A still screen takes little space, a film or a game much more.
 - **Sound:** if the speakers or the microphone are not available, the video is recorded without them and the notification at the end says so.
 - **While recording:** the screen does not turn off and the computer does not sleep.
@@ -140,7 +164,15 @@ The video is encoded while you record, so it is ready as soon as you stop.
 
 ## Settings
 
-Right-click the tray icon to change the shortcuts, language, and whether the app starts with Windows. Pictures have a folder, a format (PNG or JPG) and the choice of whether full-screen ones include the taskbar. Videos have a folder of their own, whether it opens after a recording, and what recordings start with: frame rate, countdown, sound and mouse.
+Right-click the tray icon and choose **Cài đặt…** (Settings).
+
+| Page | What you can change |
+|---|---|
+| **Chụp ảnh** (Images) | Folder, PNG or JPG and its quality, whether to ask where to save, the notification after saving, the mouse pointer in pictures, the taskbar in full-screen ones, the magnifier |
+| **Quay video** (Screen recording) | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse |
+| **Phím tắt** (Shortcuts) | The four shortcuts that work everywhere |
+| **Chung** (General) | Language, light or dark appearance, start with Windows |
+| **Giới thiệu** (About) | Version, website and latest release |
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
 
@@ -148,9 +180,9 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 
 | | Measured | Version and conditions |
 |---|---|---|
-| Size of the exe | 2.16 MB | 1.3.0 |
-| Private memory when idle | 3.3 MB | 1.3.0, before the first capture |
-| CPU when idle | 0 ms over 3 seconds | 1.3.0 |
+| Size of the exe | 2.3 MB | after 1.3.0 |
+| Private memory when idle | 3.5 MB | after 1.3.0, before the first capture |
+| CPU when idle | 0 ms over 3 seconds | after 1.3.0 |
 | Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
 
 More measurements, and the decisions behind them, are in the [design notes](PLAN.md).
@@ -178,10 +210,10 @@ This runs the tests and writes the exe to `dist\`. Set the `SNAPLITE_TRACE` envi
 
 | Folder | Contents |
 |---|---|
-| `src/SnapLite/App` | Start-up, tray icon, shortcuts and the settings window |
+| `src/SnapLite/App` | Start-up, tray icon and menu, shortcuts, pinned pictures and the settings window |
 | [`src/SnapLite/Strings.cs`](src/SnapLite/Strings.cs) | All user-visible text |
 | `src/SnapLite/Overlay` | Choosing an area, the toolbars and the drawing tools |
-| `src/SnapLite/Imaging` | Screen capture, finding windows and parts of apps, image files |
+| `src/SnapLite/Imaging` | Screen capture, finding windows and parts of apps, image files, the icons |
 | `src/SnapLite/Recording` | Screen recording |
 | `src/SnapLite/Interop` | Win32 and COM declarations |
 | `tests/SnapLite.Tests` | Tests |

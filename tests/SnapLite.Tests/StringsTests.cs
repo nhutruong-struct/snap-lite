@@ -35,7 +35,7 @@ public sealed class StringsTests : IDisposable
         {
             Assert.All(new[] { text, vi[name], ja[name] }, s => Assert.False(string.IsNullOrWhiteSpace(s), name));
             Assert.True(text != ja[name] && vi[name] != ja[name], $"{name} has no Japanese translation");
-            Assert.True(text != vi[name] || name == nameof(Strings.Copy), $"{name} has no Vietnamese translation");
+            Assert.True(text != vi[name] || name is nameof(Strings.Copy) or nameof(Strings.CopyShort), $"{name} has no Vietnamese translation");
             // An argument must not get lost in one of the translations.
             foreach (string arg in new[] { "<arg>", "7" })
                 Assert.True(text.Contains(arg) == vi[name].Contains(arg) && text.Contains(arg) == ja[name].Contains(arg), $"{name} drops {arg}");
@@ -84,22 +84,26 @@ public sealed class StringsTests : IDisposable
             int actual = TextPainter.MeasureWidth(texts[name], size);
             Assert.True(actual <= width, $"{name} \"{texts[name]}\" needs {actual} px of {width}");
         }
-        foreach (string name in new[] { nameof(Strings.CaptureRegion), nameof(Strings.SaveScreen), nameof(Strings.RecordScreen), nameof(Strings.PauseOrResume) }) Fits(name, 246);
-        foreach (string name in new[] { nameof(Strings.Folder), nameof(Strings.Format), nameof(Strings.WhenSaving), nameof(Strings.WhenCapturing), nameof(Strings.FrameRate), nameof(Strings.Countdown),
-            nameof(Strings.Sound), nameof(Strings.Mouse), nameof(Strings.WhenRecorded), nameof(Strings.LanguageLabel), nameof(Strings.StartUp) }) Fits(name, 76);
-        // Beside a radio button or a check box.
-        foreach (string name in new[] { nameof(Strings.Off), nameof(Strings.Seconds) }) Fits(name, 62);
-        foreach (string name in new[] { nameof(Strings.ComputerSound), nameof(Strings.Microphone), nameof(Strings.Pointer), nameof(Strings.ClickSound) }) Fits(name, 147);
-        foreach (string name in new[] { nameof(Strings.AskWhereToSave), nameof(Strings.NotifyAfterSave), nameof(Strings.CaptureCursor), nameof(Strings.IncludeTaskbar), nameof(Strings.StartWithWindows),
-            nameof(Strings.ShowVideoInFolder) }) Fits(name, 317);
-        Fits(nameof(Strings.ShortcutHint), 432, size: 12);
-        Fits(nameof(Strings.JpegQuality), 115);
-        Fits(nameof(Strings.Browse), 60);
-        Fits(nameof(Strings.Cancel), 80);
+        // The pages on the left, beside their icons.
+        foreach (string name in new[] { nameof(Strings.SavingImages), nameof(Strings.Recording), nameof(Strings.Shortcuts), nameof(Strings.General), nameof(Strings.About) }) Fits(name, 118);
+        // Beside a box for a shortcut, a folder or choices.
+        foreach (string name in new[] { nameof(Strings.CaptureRegion), nameof(Strings.SaveScreen), nameof(Strings.RecordScreen), nameof(Strings.PauseOrResume) }) Fits(name, 268);
+        foreach (string name in new[] { nameof(Strings.LanguageLabel), nameof(Strings.Theme) }) Fits(name, 120);
+        foreach (string name in new[] { nameof(Strings.Format), nameof(Strings.JpegQuality), nameof(Strings.FrameRate), nameof(Strings.Countdown) }) Fits(name, 200);
+        Fits(nameof(Strings.Folder), 96);
+        foreach (string name in new[] { nameof(Strings.Off), nameof(Strings.Seconds) }) Fits(name, 58);
+        foreach (string name in new[] { nameof(Strings.ThemeSystem), nameof(Strings.ThemeLight), nameof(Strings.ThemeDark) }) Fits(name, 108);
+        // Beside a switch.
+        foreach (string name in new[] { nameof(Strings.AskWhereToSave), nameof(Strings.NotifyAfterSave), nameof(Strings.CaptureCursor), nameof(Strings.IncludeTaskbar), nameof(Strings.ShowMagnifier),
+            nameof(Strings.StartWithWindows), nameof(Strings.ShowVideoInFolder), nameof(Strings.SystemSoundTip), nameof(Strings.MicrophoneTip), nameof(Strings.PointerTip),
+            nameof(Strings.ClickMarkTip), nameof(Strings.ClickSoundTip) }) Fits(name, 420);
+        Fits(nameof(Strings.ShortcutHint), 500, size: 12);
+        Fits(nameof(Strings.AboutText), 296, size: 12);
+        foreach (string name in new[] { nameof(Strings.Browse), nameof(Strings.SaveShort), nameof(Strings.Cancel) }) Fits(name, 72);
+        foreach (string name in new[] { nameof(Strings.Website), nameof(Strings.LatestVersion) }) Fits(name, 116);
         var small = new RectI(0, 0, 1024, 768);
-        Assert.True(small.Contains(new Overlay.StartBar(small, 1).Panel.Inflate(8)), "start bar");
-
-        Assert.True(small.Contains(new Overlay.StartBar(small, 1, record: true).Panel.Inflate(8)), "start bar when recording");
+        foreach (bool record in new[] { false, true })
+            Assert.True(small.Contains(new Overlay.StartBar(small, 1, record, last: true).Panel.Inflate(8)), $"start bar, record {record}: {new Overlay.StartBar(small, 1, record, last: true).Panel}");
 
         foreach (string name in new[] { nameof(Strings.ReadyTitle), nameof(Strings.SavedTitle), nameof(Strings.ErrorTitle), nameof(Strings.SaveFailedTitle),
                      nameof(Strings.VideoSavedTitle), nameof(Strings.DisplayChangedTitle), nameof(Strings.DiskFullTitle), nameof(Strings.RecordingFailedTitle),

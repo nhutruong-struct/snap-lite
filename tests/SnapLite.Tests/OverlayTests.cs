@@ -22,7 +22,7 @@ public unsafe class OverlayTests
     {
         using var s = new Session(record: true);
         s.Drag(101, 51, 420, 290);
-        Assert.Null(s.C.Toolbars);
+        Assert.Null(s.C.Toolbar);
         Assert.Equal([ButtonId.Record, ButtonId.Close], s.C.RecordBar!.Buttons.Select(b => b.Id).TakeLast(2).ToArray());
         Assert.False(s.C.KeyDown('B', ctrl: false, shift: false));
         Assert.False(s.C.KeyDown('C', ctrl: true, shift: false));
@@ -50,10 +50,11 @@ public unsafe class OverlayTests
         Assert.Equal(was with { Microphone = true }, s.Host.Setup);
         s.Click(ButtonId.SystemSound);
         s.Click(ButtonId.Pointer);
+        s.Click(ButtonId.ClickMark);
         s.Click(ButtonId.ClickSound);
-        Assert.Equal(was with { Microphone = true, SystemSound = false, Pointer = false, ClickSound = true }, s.Host.Setup);
+        Assert.Equal(was with { Microphone = true, SystemSound = false, Pointer = false, ClickMark = true, ClickSound = true }, s.Host.Setup);
         s.Shot("record-bar-changed");
-        foreach (char key in "SMPC") Assert.True(s.C.KeyDown(key, ctrl: false, shift: false));
+        foreach (char key in "SMPHC") Assert.True(s.C.KeyDown(key, ctrl: false, shift: false));
         Assert.Equal(was, s.Host.Setup);
 
         var waits = new List<int>();
@@ -66,6 +67,26 @@ public unsafe class OverlayTests
         s.Click(ButtonId.FrameRate);
         Assert.Equal(60, s.Host.Setup!.Value.Fps);
         Assert.Equal(default, s.Host.Recorded);
+    }
+
+    [Fact]
+    public void A_gif_has_no_sound_and_what_was_chosen_for_videos_comes_back_with_them()
+    {
+        using var s = new Session(record: true);
+        s.Drag(300, 200, 900, 600);
+        foreach (char key in "MCRG") s.C.KeyDown(key, ctrl: false, shift: false);
+        var gif = s.Host.Setup!.Value;
+        Assert.True(gif.Gif);
+        s.Shot("record-bar-gif");
+        // Clicks and keys on what a GIF does not have change nothing.
+        foreach (var id in new[] { ButtonId.SystemSound, ButtonId.Microphone, ButtonId.ClickSound, ButtonId.FrameRate }) s.Click(id);
+        foreach (char key in "SMCR") s.C.KeyDown(key, ctrl: false, shift: false);
+        Assert.Equal(gif, s.Host.Setup);
+        Assert.Equal((GifWriter.Fps, false, false, false, true), (gif.Effective().Fps, gif.Effective().SystemSound, gif.Effective().Microphone, gif.Effective().ClickSound, gif.Effective().Pointer));
+        s.Click(ButtonId.Format);
+        var video = s.Host.Setup!.Value;
+        Assert.Equal(RecordingSetup.Default with { Microphone = true, ClickSound = true, Fps = 60 }, video);
+        Assert.Equal(video, video.Effective());
     }
 
     [Theory]
@@ -148,7 +169,9 @@ public unsafe class OverlayTests
     [InlineData((int)ButtonId.Line)]
     [InlineData((int)ButtonId.Arrow)]
     [InlineData((int)ButtonId.Box)]
+    [InlineData((int)ButtonId.Ellipse)]
     [InlineData((int)ButtonId.Marker)]
+    [InlineData((int)ButtonId.Step)]
     [InlineData((int)ButtonId.Pixelate)]
     public void Every_drawing_tool_changes_the_image_and_undoes_exactly(int tool)
     {
@@ -208,7 +231,7 @@ public unsafe class OverlayTests
     {
         using var s = new Session();
         s.Drag(100, 100, 500, 300);
-        var r = s.C.Toolbars!.RectOf(ButtonId.Close);
+        var r = s.C.Toolbar!.RectOf(ButtonId.Close);
         s.C.MouseDown(new PointI(r.L + 5, r.T + 5));
         s.C.MouseUp(new PointI(5, 5));
         Assert.False(s.Host.Closed);
@@ -273,7 +296,7 @@ public unsafe class OverlayTests
     [InlineData(1.75f)]
     public void Repainting_only_dirty_areas_gives_the_same_picture_as_repainting_everything(float scale)
     {
-        using var s = new Session(scale: scale, windows: [new(300, 100, 900, 500), new(0, 50, 1100, 800)]);
+        using var s = new Session(scale: scale, windows: [new(300, 100, 900, 500), new(0, 50, 1100, 800)], last: new(700, 420, 1100, 700));
         using var screen = s.Render();
         s.Host.Dirty.Clear();
         int step = 0;
@@ -296,7 +319,9 @@ public unsafe class OverlayTests
             Check(() => s.C.MouseUp(new PointI(x2, y2)));
         }
 
-        foreach (var (x, y) in new[] { (50, 10), (150, 60), (400, 200), (850, 480), (1200, 400), (1240, 40), (640, 35), (400, 200) }) Check(() => s.C.MouseMove(new PointI(x, y)));
+        foreach (var (x, y) in new[] { (50, 10), (150, 60), (400, 200), (850, 480), (1200, 400), (1240, 40), (640, 35), (1279, 799), (0, 0), (400, 200) }) Check(() => s.C.MouseMove(new PointI(x, y)));
+        Check(() => s.C.KeyDown('C', false, false)); // the colour is copied
+        Check(() => s.C.MouseMove(new PointI(401, 200)));
         Check(() => s.C.RegionsFound(1, [new(302, 102, 898, 498), new(310, 140, 700, 490), new(320, 190, 480, 220)]));
         foreach (int steps in new[] { -1, 1, 1, -2 }) Check(() => s.C.Wheel(steps));
         Check(() => s.C.RegionsFound(1, [new(310, 140, 700, 490)]));
@@ -308,7 +333,7 @@ public unsafe class OverlayTests
         Drag(200, 150, 800, 600);
         Drag(400, 400, 300, 350);
         Drag(s.C.Selection.R - 1, 400, 900, 400);
-        foreach (var key in "PLARHB")
+        foreach (var key in "PLAREHNB")
         {
             Check(() => s.C.KeyDown(key, false, false));
             Drag(250, 200, 600, 420);
@@ -325,13 +350,138 @@ public unsafe class OverlayTests
         Check(() => s.Click(ButtonId.Color));
         Check(() => s.C.MouseMove(new PointI(s.C.Palette!.ColorCells[3].L + 3, s.C.Palette!.ColorCells[3].T + 3)));
         Check(() => s.C.MouseDown(new PointI(s.C.Palette!.ColorCells[3].L + 3, s.C.Palette!.ColorCells[3].T + 3)));
-        foreach (var b in s.C.Toolbars!.Buttons) Check(() => s.C.MouseMove(new PointI(b.Rect.L + 4, b.Rect.T + 4)));
+        foreach (var b in s.C.Toolbar!.Buttons) Check(() => s.C.MouseMove(new PointI(b.Rect.L + 4, b.Rect.T + 4)));
         for (int i = 0; i < 9; i++) Check(() => s.C.KeyDown('Z', true, false));
         for (int i = 0; i < 4; i++) Check(() => s.C.KeyDown('Y', true, false));
         Check(() => s.C.KeyDown('A', true, false));
         Check(() => s.C.KeyDown(Win32.VK_RIGHT, false, false));
         Check(s.C.RightClick);
         Check(() => s.C.MouseMove(new PointI(400, 200)));
+        Check(() => s.C.KeyDown('R', false, false));
+        Assert.Equal(new RectI(700, 420, 1100, 700), s.C.Selection);
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.25f)]
+    public void The_same_holds_while_choosing_what_to_record(float scale)
+    {
+        using var s = new Session(scale: scale, windows: [new(300, 100, 900, 500)], record: true, last: new(5, 5, 900, 90));
+        using var screen = s.Render();
+        s.Host.Dirty.Clear();
+        void Check(Action action)
+        {
+            action();
+            foreach (var r in s.Host.Dirty) s.C.Paint(screen.AsSurface().Clip(r));
+            s.Host.Dirty.Clear();
+            using var full = s.Render();
+            Assert.True(new Span<uint>(screen.Bits, screen.Width * screen.Height).SequenceEqual(new Span<uint>(full.Bits, full.Width * full.Height)));
+        }
+        foreach (var (x, y) in new[] { (50, 700), (600, 300), (640, 30), (600, 300) }) Check(() => s.C.MouseMove(new PointI(x, y)));
+        Check(() => s.C.MouseDown(new PointI(200, 200)));
+        foreach (var (x, y) in new[] { (300, 300), (1000, 700), (900, 500) }) Check(() => s.C.MouseMove(new PointI(x, y)));
+        Check(() => s.C.MouseUp(new PointI(900, 500)));
+        foreach (var b in s.C.RecordBar!.Buttons.SkipLast(1)) Check(() => s.C.MouseMove(new PointI(b.Rect.L + 4, b.Rect.T + 4)));
+        foreach (char key in "SMPHCTRGGR") Check(() => s.C.KeyDown(key, false, false));
+        Check(s.C.RightClick);
+        Check(() => s.C.KeyDown('R', false, false));
+    }
+
+    [Fact]
+    public void The_magnifier_follows_the_mouse_while_aiming_and_copies_the_colour()
+    {
+        using var s = new Session();
+        s.C.MouseMove(new PointI(640, 20));
+        Assert.True(s.C.MagnifierPanel.IsEmpty); // over the start bar there is nothing to aim at
+        s.C.MouseMove(new PointI(20, 20));
+        s.Shot("magnifier");
+        Assert.False(s.C.MagnifierPanel.Contains(new PointI(20, 20)));
+        Assert.True(s.C.KeyDown('C', ctrl: false, shift: false));
+        Assert.Equal("#2B579A", s.Host.Clipboard);
+        s.Shot("magnifier-copied");
+        foreach (var corner in new[] { new PointI(0, 799), new PointI(1279, 0), new PointI(1279, 799) })
+        {
+            s.C.MouseMove(corner);
+            Assert.True(s.Host.Monitor.Contains(s.C.MagnifierPanel) && !s.C.MagnifierPanel.Contains(corner), $"{corner}: {s.C.MagnifierPanel}");
+        }
+
+        s.C.MouseDown(new PointI(200, 200));
+        s.C.MouseMove(new PointI(600, 500));
+        Assert.False(s.C.MagnifierPanel.IsEmpty);
+        s.C.MouseUp(new PointI(600, 500));
+        Assert.True(s.C.MagnifierPanel.IsEmpty);
+        s.C.MouseDown(new PointI(400, 300)); // moving all of it needs no aim
+        s.C.MouseMove(new PointI(420, 320));
+        Assert.True(s.C.MagnifierPanel.IsEmpty);
+        s.C.MouseUp(new PointI(420, 320));
+        s.C.MouseDown(new PointI(620, 520));
+        s.C.MouseMove(new PointI(640, 540));
+        Assert.False(s.C.MagnifierPanel.IsEmpty);
+    }
+
+    [Fact]
+    public void The_last_area_can_be_chosen_again_with_the_button_or_a_key()
+    {
+        var last = new RectI(100, 200, 700, 600);
+        using var s = new Session(last: last);
+        s.C.MouseMove(new PointI(900, 500));
+        s.Shot("start-last");
+        s.Click(ButtonId.LastArea);
+        Assert.Equal(last, s.C.Selection);
+        Assert.NotNull(s.C.Toolbar);
+        s.C.RightClick();
+        s.C.KeyDown('R', ctrl: false, shift: false);
+        Assert.Equal(last, s.C.Selection);
+        s.C.KeyDown('R', ctrl: false, shift: false);
+        Assert.Equal(ButtonId.Box, s.C.Tool); // the same key is a tool once something is selected
+
+        // Partly on a monitor that is gone since: what is left of it. Without one there is no button.
+        using var cut = new Session(last: new RectI(1000, 700, 1600, 1100));
+        cut.C.KeyDown('R', ctrl: false, shift: false);
+        Assert.Equal(new RectI(1000, 700, 1280, 800), cut.C.Selection);
+        using var none = new Session(last: new RectI(3000, 0, 3100, 100));
+        none.C.MouseMove(new PointI(900, 500));
+        Assert.DoesNotContain(none.C.Start!.Buttons, b => b.Id == ButtonId.LastArea);
+        none.C.KeyDown('R', ctrl: false, shift: false);
+        Assert.True(none.C.Selection.IsEmpty);
+    }
+
+    [Fact]
+    public void Steps_are_numbered_one_after_the_other_also_after_undo()
+    {
+        using var s = new Session();
+        s.Drag(100, 100, 1000, 600);
+        s.C.KeyDown('N', ctrl: false, shift: false);
+        for (int i = 0; i < 3; i++) s.Drag(200 + i * 100, 300, 200 + i * 100, 300);
+        var three = s.Snapshot();
+        s.Click(ButtonId.Undo);
+        Assert.NotEqual(three, s.Snapshot());
+        s.Click(ButtonId.Redo);
+        Assert.Equal(three, s.Snapshot());
+        s.Click(ButtonId.Undo);
+        s.Drag(400, 300, 400, 300);
+        Assert.Equal(three, s.Snapshot()); // a 3 again, not a 4
+        // It can be put in its place before the button is let go.
+        s.C.MouseDown(new PointI(500, 500));
+        s.C.MouseMove(new PointI(600, 400));
+        s.C.MouseUp(new PointI(600, 400));
+        Assert.NotEqual(three[400 * 1280 + 590], s.Snapshot()[400 * 1280 + 590]);
+        Assert.Equal(three[500 * 1280 + 500], s.Snapshot()[500 * 1280 + 500]);
+    }
+
+    [Fact]
+    public void Pinning_takes_the_selection_with_its_drawings()
+    {
+        using var s = new Session();
+        s.C.KeyDown('P', ctrl: true, shift: false);
+        Assert.Equal(default, s.Host.Pinned);
+        s.Drag(100, 100, 499, 299);
+        s.Click(ButtonId.Pin);
+        Assert.Equal(new RectI(100, 100, 500, 300), s.Host.Pinned);
+        s.Host.Pinned = default;
+        s.C.KeyDown('P', ctrl: true, shift: false);
+        Assert.Equal(new RectI(100, 100, 500, 300), s.Host.Pinned);
+        Assert.Equal(ButtonId.None, s.C.Tool); // not the pen
     }
 
     private static readonly RectI s_front = new(300, 100, 900, 500), s_back = new(0, 50, 1100, 800);
@@ -353,7 +503,7 @@ public unsafe class OverlayTests
         s.C.MouseUp(new PointI(503, 304));
         Assert.Equal(s_front, s.C.Selection);
         Assert.True(s.C.Target.IsEmpty);
-        Assert.NotNull(s.C.Toolbars);
+        Assert.NotNull(s.C.Toolbar);
         s.C.KeyDown(Win32.VK_RETURN, false, false);
         Assert.Equal(s_front, s.Host.Copied);
     }
@@ -484,7 +634,7 @@ public unsafe class OverlayTests
         s.C.MouseMove(new PointI(100, 700));
         s.C.RightClick();
         Assert.True(s.C.Selection.IsEmpty);
-        Assert.Null(s.C.Toolbars);
+        Assert.Null(s.C.Toolbar);
         Assert.Equal(s_back, s.C.Target);
         Assert.Equal(drawn, s.Pixel(500, 200));
 
@@ -498,7 +648,7 @@ public unsafe class OverlayTests
     [Theory]
     [InlineData(1f)]
     [InlineData(2f)]
-    public void Toolbars_never_overlap_and_stay_on_the_monitor(float scale)
+    public void The_toolbar_and_the_palette_stay_on_the_monitor(float scale)
     {
         var monitor = new RectI(0, 0, 2560, 1440);
         for (int x = 0; x < 2560; x += 160)
@@ -507,9 +657,24 @@ public unsafe class OverlayTests
                 {
                     var sel = RectI.FromSize(x, y, w, h).Intersect(monitor);
                     var ui = new ToolbarLayout(sel, monitor, scale);
-                    Assert.True(monitor.Contains(ui.Tools) && monitor.Contains(ui.Actions), $"{sel}");
-                    Assert.False(ui.Tools.Intersects(ui.Actions), $"{sel}");
+                    Assert.True(monitor.Contains(ui.Panel), $"{sel}");
+                    var palette = new PaletteLayout(ui.RectOf(ButtonId.Color), ui.Panel, monitor, scale);
+                    Assert.True(monitor.Contains(palette.Panel) && !palette.Panel.Intersects(ui.Panel), $"{sel}");
+                    // Not over what is selected, unless there is no other place.
+                    if (sel.B + 100 * scale < monitor.B || sel.T > 100 * scale) Assert.False(ui.Panel.Intersects(sel), $"{sel}");
                 }
+        var small = new RectI(0, 0, (int)(1024 * scale), (int)(768 * scale));
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            Strings.Language = language;
+            try
+            {
+                var ui = new ToolbarLayout(small, small, scale);
+                Assert.True(small.Contains(ui.Panel) && ui.Buttons.All(b => ui.Panel.Contains(b.Rect)), $"{language}: {ui.Panel}");
+                for (int i = 1; i < ui.Buttons.Length; i++) Assert.True(ui.Buttons[i].Rect.L >= ui.Buttons[i - 1].Rect.R);
+            }
+            finally { Strings.Language = Language.Vietnamese; }
+        }
     }
 
     [Fact]
@@ -522,6 +687,8 @@ public unsafe class OverlayTests
         s.Click(ButtonId.Marker); s.Drag(170, 187, 480, 187);
         s.Click(ButtonId.Pixelate); s.Drag(170, 350, 480, 385);
         s.Click(ButtonId.Line); s.Drag(200, 480, 520, 480);
+        s.Click(ButtonId.Ellipse); s.Drag(560, 400, 760, 470);
+        s.Click(ButtonId.Step); s.Drag(180, 270, 180, 270); s.Drag(180, 370, 180, 370); s.Drag(180, 480, 180, 480);
         s.Click(ButtonId.Pen);
         s.C.MouseDown(new PointI(560, 520));
         for (int i = 0; i <= 40; i++) s.C.MouseMove(new PointI(560 + i * 6, 520 + (int)(35 * Math.Sin(i / 4.0))));
@@ -530,7 +697,7 @@ public unsafe class OverlayTests
         s.Drag(620, 330, 620, 330);
         s.Type("Check this");
         s.C.KeyDown(Win32.VK_ESCAPE, false, false);
-        s.C.MouseMove(new PointI(s.C.Toolbars!.RectOf(ButtonId.Copy).L + 5, s.C.Toolbars.RectOf(ButtonId.Copy).T + 5));
+        s.C.MouseMove(new PointI(s.C.Toolbar!.RectOf(ButtonId.Pin).L + 5, s.C.Toolbar.RectOf(ButtonId.Pin).T + 5));
         s.Shot("tools-100");
         s.Click(ButtonId.Color);
         s.Shot("palette-100");

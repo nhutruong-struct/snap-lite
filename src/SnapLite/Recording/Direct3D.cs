@@ -162,6 +162,20 @@ internal static unsafe partial class Direct3D
         return sampler;
     }
 
+    /// <summary>For pictures with premultiplied alpha, which let through what is under them.</summary>
+    public static nint CreateBlending(nint device)
+    {
+        const uint one = 2, inverseSourceAlpha = 6, add = 1, allChannels = 15;
+        uint* desc = stackalloc uint[66]; // D3D11_BLEND_DESC: two flags, then eight numbers for each of eight targets
+        new Span<uint>(desc, 66).Clear();
+        new Span<uint>([1, one, inverseSourceAlpha, add, one, inverseSourceAlpha, add, allChannels]).CopyTo(new Span<uint>(desc + 2, 8));
+        return Com.Get(device, 20, (nint)desc, "CreateBlendState");
+    }
+
+    /// <param name="blending">From <see cref="CreateBlending"/>, or 0 to draw opaque again.</param>
+    public static void SetBlending(nint context, nint blending) =>
+        ((delegate* unmanaged<nint, nint, float*, uint, void>)Com.Slot(context, 35))(context, blending, null, 0xFFFFFFFF); // OMSetBlendState
+
     /// <summary>Draws over a part of a target, which may reach beyond its edges.</summary>
     /// <param name="pictures">What the pixel shader reads, from the first register on.</param>
     public static void DrawOver(nint context, nint target, RectI at, ReadOnlySpan<nint> pictures, nint sampler, nint vertexShader, nint pixelShader)

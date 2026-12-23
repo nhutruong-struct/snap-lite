@@ -98,9 +98,24 @@ internal static unsafe class ImageExport
     }
 
     /// <summary>Puts the area on the clipboard as CF_DIB; Windows derives the other bitmap formats from it.</summary>
-    public static bool CopyToClipboard(nint owner, Bitmap32 source, RectI area)
+    public static bool CopyToClipboard(nint owner, Bitmap32 source, RectI area) => SetClipboard(owner, 8, CreateDib(source, area));
+
+    public static bool CopyToClipboard(nint owner, string text)
     {
-        nint memory = CreateDib(source, area);
+        nint memory = Win32.GlobalAlloc(2, (nuint)(text.Length + 1) * 2);
+        if (memory != 0)
+        {
+            var chars = new Span<char>((void*)Win32.GlobalLock(memory), text.Length + 1);
+            text.CopyTo(chars);
+            chars[^1] = '\0';
+            Win32.GlobalUnlock(memory);
+        }
+        return SetClipboard(owner, 13, memory); // CF_UNICODETEXT
+    }
+
+    /// <summary>Gives the memory to the clipboard, or frees it when that fails.</summary>
+    private static bool SetClipboard(nint owner, uint format, nint memory)
+    {
         if (memory == 0) return false;
         // Another program (clipboard history, Remote Desktop) can hold the clipboard for a moment.
         for (int attempt = 0; attempt < 15; attempt++)
@@ -108,7 +123,7 @@ internal static unsafe class ImageExport
             if (Win32.OpenClipboard(owner) != 0)
             {
                 Win32.EmptyClipboard();
-                bool ok = Win32.SetClipboardData(8, memory) != 0;
+                bool ok = Win32.SetClipboardData(format, memory) != 0;
                 Win32.CloseClipboard();
                 if (!ok) Win32.GlobalFree(memory);
                 return ok;

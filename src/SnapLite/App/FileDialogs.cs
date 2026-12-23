@@ -6,8 +6,24 @@ namespace SnapLite.App;
 
 internal static unsafe class FileDialogs
 {
+    /// <summary>
+    /// Where to save a picture and as what: asks if the user wants to be asked, else a new name in the folder of the
+    /// settings. Null when the user cancels.
+    /// </summary>
+    public static (string Path, ImageFormat Format)? ImagePath(nint owner, Settings settings)
+    {
+        var format = settings.Format;
+        string path = ImageExport.NewFilePath(settings.SaveFolder, format, DateTime.Now);
+        if (settings.AskWhereToSave)
+        {
+            if (SaveImage(owner, path, ref format) is not { } chosen) return null;
+            path = chosen;
+        }
+        return (path, format);
+    }
+
     /// <summary>Asks where to save. Returns null when the user cancels; <paramref name="format"/> follows the chosen type.</summary>
-    public static string? SaveImage(nint owner, string suggestedPath, ref ImageFormat format)
+    private static string? SaveImage(nint owner, string suggestedPath, ref ImageFormat format)
     {
         string filter = $"{Strings.PngFiles} (*.png)\0*.png\0{Strings.JpgFiles} (*.jpg)\0*.jpg;*.jpeg\0\0";
         string? folder = Path.GetDirectoryName(suggestedPath);

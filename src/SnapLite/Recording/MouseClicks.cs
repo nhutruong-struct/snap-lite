@@ -3,17 +3,17 @@ using SnapLite.Interop;
 namespace SnapLite.Recording;
 
 /// <summary>
-/// Notices mouse clicks in the recorded area by asking for the state of the buttons, which the sound thread does
-/// every 10 ms anyway. Unlike a mouse hook this cannot slow down the mouse for the whole system.
+/// Notices mouse clicks in the recorded area by asking for the state of the buttons every few milliseconds, on a
+/// thread that is awake then anyway. Unlike a mouse hook this cannot slow down the mouse for the whole system.
 /// </summary>
-/// <param name="area">In screen pixels; clicks elsewhere are not in the picture, so they are not heard either.</param>
+/// <param name="area">In screen pixels; clicks elsewhere are not in the picture, so they are neither seen nor heard.</param>
 internal sealed class MouseClicks(RectI area)
 {
     private static readonly int[] s_buttons = [1, 2, 4]; // left, right, middle
     private readonly bool[] _down = new bool[s_buttons.Length];
 
-    /// <summary>Whether a button was pressed in the area since the last call.</summary>
-    public bool Poll()
+    /// <summary>Where a button was pressed in the area since the last call, or null.</summary>
+    public PointI? Poll()
     {
         bool pressed = false;
         for (int i = 0; i < s_buttons.Length; i++)
@@ -22,10 +22,10 @@ internal sealed class MouseClicks(RectI area)
             pressed |= down && !_down[i];
             _down[i] = down;
         }
-        return pressed && Win32.GetCursorPos(out var p) != 0 && area.Contains(p) && !IsOurs(p);
+        return pressed && Win32.GetCursorPos(out var p) != 0 && area.Contains(p) && !IsOurs(p) ? p : null;
     }
 
-    /// <summary>The recording bar is not in the video, so clicks on it must not be heard.</summary>
+    /// <summary>The recording bar is not in the video, so clicks on it must not be either.</summary>
     private static bool IsOurs(PointI p)
     {
         Win32.GetWindowThreadProcessId(Win32.WindowFromPoint(p), out uint pid);

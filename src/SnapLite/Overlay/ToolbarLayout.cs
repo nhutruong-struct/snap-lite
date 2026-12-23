@@ -1,8 +1,17 @@
+using SnapLite.Imaging;
+
 namespace SnapLite.Overlay;
 
-internal enum ButtonId { None, Pen, Line, Arrow, Box, Marker, Text, Pixelate, Color, Undo, Copy, Save, Close, FullScreen, NoTaskbar, Record,
+internal enum ButtonId { None,
+    // drawing
+    Pen, Line, Arrow, Box, Ellipse, Marker, Text, Step, Pixelate, Color, Undo, Redo,
+    // what to do with the picture
+    Pin, Save, Copy, Close,
+    // what to capture, on the start bar
+    FullScreen, NoTaskbar, LastArea,
+    Record,
     // what to record, on the record bar
-    SystemSound, Microphone, Pointer, ClickSound, Countdown, FrameRate }
+    SystemSound, Microphone, Pointer, ClickMark, ClickSound, Countdown, FrameRate, Format }
 
 internal readonly record struct UiButton(ButtonId Id, RectI Rect);
 
@@ -19,65 +28,65 @@ internal static class UiButtons
         foreach (var b in buttons) if (b.Id == id) return b.Rect;
         return default;
     }
+
+    /// <summary>Where a bar goes that belongs to a selection: centred below it, else above it, else inside at the bottom.</summary>
+    public static RectI Place(RectI selection, RectI monitor, int gap, int w, int h)
+    {
+        var s = selection.Intersect(monitor) is { IsEmpty: false } inside ? inside : selection;
+        int x = Math.Max(monitor.L, Math.Min(s.L + (s.Width - w) / 2, monitor.R - w));
+        foreach (int y in (ReadOnlySpan<int>)[s.B + gap, s.T - gap - h, s.B - gap - h])
+            if (y >= monitor.T && y + h <= monitor.B) return RectI.FromSize(x, y, w, h);
+        return RectI.FromSize(x, Math.Max(monitor.T, monitor.B - h), w, h);
+    }
 }
 
-/// <summary>Where the two toolbars go around a selection.</summary>
+/// <summary>The toolbar at a selection: drawing tools, their colour and history, and what to do with the picture.</summary>
 internal sealed class ToolbarLayout
 {
-    private static readonly ButtonId[] s_tools =
-        [ButtonId.Pen, ButtonId.Line, ButtonId.Arrow, ButtonId.Box, ButtonId.Marker, ButtonId.Text, ButtonId.Pixelate, ButtonId.Color, ButtonId.Undo];
-    private static readonly ButtonId[] s_actions = [ButtonId.Copy, ButtonId.Save, ButtonId.Close];
+    private static readonly ButtonId[][] s_groups =
+    [
+        [ButtonId.Pen, ButtonId.Line, ButtonId.Arrow, ButtonId.Box, ButtonId.Ellipse, ButtonId.Marker, ButtonId.Text, ButtonId.Step, ButtonId.Pixelate],
+        [ButtonId.Color, ButtonId.Undo, ButtonId.Redo],
+        [ButtonId.Pin, ButtonId.Save, ButtonId.Copy, ButtonId.Close],
+    ];
 
-    public RectI Tools { get; }
-    public RectI Actions { get; }
+    public RectI Panel { get; }
+    /// <summary>The lines between the groups.</summary>
+    public RectI[] Dividers { get; }
     public UiButton[] Buttons { get; }
+    public float Scale { get; }
+    public int TextSize => (int)(13 * Scale);
 
     public ToolbarLayout(RectI selection, RectI monitor, float scale)
     {
-        ButtonId[] tools = s_tools, actions = s_actions;
-        int cell = (int)(32 * scale), pad = (int)(4 * scale), gap = (int)(8 * scale);
-        int toolsW = cell + 2 * pad, toolsH = tools.Length * cell + 2 * pad;
-        int actionsW = actions.Length * cell + 2 * pad, actionsH = cell + 2 * pad;
-        var s = selection.Intersect(monitor) is { IsEmpty: false } inside ? inside : selection;
-        (Tools, Actions) = Place(s, monitor, gap, toolsW, toolsH, actionsW, actionsH);
+        Scale = scale;
+        int cell = (int)(34 * scale), pad = (int)(5 * scale), divider = 2 * pad + 1;
+        // Copying is what most captures end with, so its button says so in a word.
+        int copy = (int)(38 * scale) + TextPainter.MeasureWidth(Strings.CopyShort, TextSize), count = s_groups.Sum(g => g.Length);
+        int width = 2 * pad + (count - 1) * cell + copy + 2 * pad + (s_groups.Length - 1) * divider;
+        Panel = UiButtons.Place(selection, monitor, (int)(10 * scale), width, cell + 2 * pad);
 
-        Buttons = new UiButton[tools.Length + actions.Length];
-        for (int i = 0; i < tools.Length; i++)
-            Buttons[i] = new UiButton(tools[i], RectI.FromSize(Tools.L + pad, Tools.T + pad + i * cell, cell, cell));
-        for (int i = 0; i < actions.Length; i++)
-            Buttons[tools.Length + i] = new UiButton(actions[i], RectI.FromSize(Actions.L + pad + i * cell, Actions.T + pad, cell, cell));
-    }
-
-    /// <summary>Tools beside the selection and actions below it, moving to the other side or inside when there is no room.</summary>
-    private static (RectI, RectI) Place(RectI s, RectI m, int gap, int tw, int th, int aw, int ah)
-    {
-        int toolsY = Clamp(s.B - th, m.T, m.B - gap - th);
-        ReadOnlySpan<int> toolsXs = [s.R + gap, s.L - gap - tw, s.R - gap - tw];
-        ReadOnlySpan<int> actionsYs = [s.B + gap, s.T - gap - ah, s.B - gap - ah];
-        foreach (int tx in toolsXs)
+        Buttons = new UiButton[count];
+        Dividers = new RectI[s_groups.Length - 1];
+        int x = Panel.L + pad, y = Panel.T + pad, n = 0;
+        for (int i = 0; i < s_groups.Length; i++)
         {
-            var tools = RectI.FromSize(tx, toolsY, tw, th);
-            if (!m.Contains(tools)) continue;
-            foreach (int ay in actionsYs)
+            if (i > 0)
             {
-                ReadOnlySpan<int> actionsXs = [Clamp(s.R - aw, m.L, m.R - aw), tools.L - gap - aw, tools.R + gap];
-                foreach (int ax in actionsXs)
-                {
-                    var actions = RectI.FromSize(ax, ay, aw, ah);
-                    if (m.Contains(actions) && !actions.Intersects(tools)) return (tools, actions);
-                }
+                Dividers[i - 1] = RectI.FromSize(x + pad, y + 2 * pad, 1, cell - 4 * pad);
+                x += divider;
+            }
+            foreach (var id in s_groups[i])
+            {
+                bool wide = id == ButtonId.Copy;
+                if (wide) x += pad;
+                Buttons[n++] = new UiButton(id, RectI.FromSize(x, y, wide ? copy : cell, cell));
+                x += wide ? copy + pad : cell;
             }
         }
-        // Nothing fits (tiny monitor): bottom-right corner, side by side.
-        var corner = RectI.FromSize(m.R - tw, Math.Max(m.T, m.B - th), tw, th);
-        return (corner, RectI.FromSize(corner.L - gap - aw, m.B - ah, aw, ah));
     }
 
-    private static int Clamp(int v, int min, int max) => Math.Max(min, Math.Min(v, max));
-
     public RectI RectOf(ButtonId id) => Buttons.RectOf(id);
-
-    public bool Covers(PointI p) => Tools.Contains(p) || Actions.Contains(p);
 }
 
 /// <summary>The small panel with colours and line widths, opened from the colour button.</summary>
@@ -92,24 +101,26 @@ internal sealed class PaletteLayout
     public static readonly int[] Widths = [1, 2, 3, 5, 8, 12];
 
     public RectI Panel { get; }
+    public RectI Divider { get; }
     public RectI[] ColorCells { get; }
     public RectI[] WidthCells { get; }
 
+    /// <param name="button">The colour button, over or under which the panel is centred.</param>
     public PaletteLayout(RectI button, RectI toolbar, RectI monitor, float scale)
     {
-        int cell = (int)(30 * scale), pad = (int)(6 * scale), gap = (int)(6 * scale);
-        int w = Columns * cell + 2 * pad, h = 3 * cell + 2 * pad + gap;
-        int x = toolbar.L - gap - w;
-        if (x < monitor.L) x = toolbar.R + gap;
-        x = Math.Max(monitor.L, Math.Min(x, monitor.R - w));
-        int y = Math.Max(monitor.T, Math.Min(button.B - h, monitor.B - h));
+        int cell = (int)(32 * scale), pad = (int)(8 * scale), gap = (int)(8 * scale), between = 2 * pad + 1;
+        int w = Columns * cell + 2 * pad, h = 3 * cell + 2 * pad + between;
+        int x = Math.Max(monitor.L, Math.Min(button.L + (button.Width - w) / 2, monitor.R - w));
+        int y = toolbar.B + gap;
+        if (y + h > monitor.B) y = Math.Max(monitor.T, toolbar.T - gap - h);
         Panel = RectI.FromSize(x, y, w, h);
 
         ColorCells = new RectI[Colors.Length];
         for (int i = 0; i < Colors.Length; i++)
             ColorCells[i] = RectI.FromSize(x + pad + i % Columns * cell, y + pad + i / Columns * cell, cell, cell);
+        Divider = RectI.FromSize(x + 2 * pad, y + pad + 2 * cell + pad, w - 4 * pad, 1);
         WidthCells = new RectI[Widths.Length];
         for (int i = 0; i < Widths.Length; i++)
-            WidthCells[i] = RectI.FromSize(x + pad + i * cell, y + pad + 2 * cell + gap, cell, cell);
+            WidthCells[i] = RectI.FromSize(x + pad + i * cell, y + pad + 2 * cell + between, cell, cell);
     }
 }

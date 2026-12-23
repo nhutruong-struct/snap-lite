@@ -19,8 +19,12 @@ internal interface IOverlayHost
     /// <summary>Looks for the regions of an app at a point and reports them with <see cref="OverlayController.RegionsFound"/>.</summary>
     void FindRegions(AppWindow window, PointI p);
     string? ClipboardText();
+    /// <summary>Puts text on the clipboard; false when another program holds it.</summary>
+    bool CopyText(string text);
     void Copy(RectI area);
     void Save(RectI area);
+    /// <summary>Closes the overlay and leaves the area where it is, in a small window that stays in front.</summary>
+    void Pin(RectI area);
     /// <summary>The user changed what goes into the video.</summary>
     void SetupChanged(RecordingSetup setup);
     /// <summary>Closes the overlay and records the area.</summary>
@@ -47,6 +51,8 @@ internal sealed class OverlayController : IDisposable
     private readonly SelectionModel _selection;
     private readonly EditHistory _history;
     private readonly List<AppWindow> _windows;
+    private readonly RectI _last;
+    private readonly bool _magnify;
     /// <summary>What goes into the video, or null when taking a picture.</summary>
     private RecordingSetup? _setup;
 
@@ -58,6 +64,9 @@ internal sealed class OverlayController : IDisposable
     private RecordBar? _recordBar;
     private PaletteLayout? _palette;
     private (string Text, RectI Rect) _label, _tip;
+    /// <summary>The enlarged pixels, if they are shown, and the pixel in the middle.</summary>
+    private (RectI Rect, PointI At, float Scale, bool Hint, bool Copied) _magnifier;
+    private PointI? _copiedAt;
     private PointI _mouse;
     private RectI _monitor, _target;
     private AppWindow _window;
@@ -72,9 +81,14 @@ internal sealed class OverlayController : IDisposable
     /// <param name="host">The window showing the overlay.</param>
     /// <param name="windows">App windows from front to back, which a click selects.</param>
     /// <param name="setup">Set to choose an area to record: no drawing tools, but what goes into the video.</param>
-    public OverlayController(Bitmap32 image, DrawingStyle style, IOverlayHost host, List<AppWindow>? windows = null, RecordingSetup? setup = null)
+    /// <param name="last">The area of the capture before, to choose it again; empty if there is none.</param>
+    /// <param name="magnify">Whether the pixels at the mouse are shown enlarged while choosing.</param>
+    public OverlayController(Bitmap32 image, DrawingStyle style, IOverlayHost host, List<AppWindow>? windows = null, RecordingSetup? setup = null,
+        RectI last = default, bool magnify = false)
     {
         _setup = setup;
+        _last = last.Intersect(image.Bounds);
+        _magnify = magnify;
         _windows = windows ?? [];
         _image = image;
         _style = style;
@@ -89,9 +103,11 @@ internal sealed class OverlayController : IDisposable
     public RectI Target => _target;
     public StartBar? Start => _start;
     public ButtonId Tool => _tool;
-    public ToolbarLayout? Toolbars => _ui;
+    public ToolbarLayout? Toolbar => _ui;
     public RecordBar? RecordBar => _recordBar;
     public PaletteLayout? Palette => _palette;
+    /// <summary>Where the enlarged pixels are shown; empty when they are not.</summary>
+    public RectI MagnifierPanel => _magnifier.Rect;
     public bool IsTyping => _text != null;
     public PointI CaretPosition => _text?.CaretPosition ?? default;
     public int TextSize => (int)((_style.Width * 4 + 8) * _scale);
@@ -106,6 +122,12 @@ internal sealed class OverlayController : IDisposable
     // ---- mouse
 
     public void MouseDown(PointI p)
+    {
+        Press(p);
+        UpdateMagnifier();
+    }
+
+    private void Press(PointI p)
     {
         _mouse = p;
         UpdateStart(); // a tap on a touch screen comes without a move before it
@@ -147,12 +169,19 @@ internal sealed class OverlayController : IDisposable
             shape.MoveEnd(p, shift);
             InvalidateInSelection(before.Union(shape.Bounds));
         }
+        else if (_drawing is StepShape step)
+        {
+            var before = step.Bounds;
+            step.Center = p;
+            InvalidateInSelection(before.Union(step.Bounds));
+        }
         else
         {
             UpdateStart();
             SetHover(ButtonAt(p));
             if (_palette != null) _host.Invalidate(_palette.Panel);
         }
+        UpdateMagnifier();
         _host.SetCursor(CursorAt(p));
     }
 
@@ -163,7 +192,7 @@ internal sealed class OverlayController : IDisposable
             // Buttons act on release, so the click never lands in the window behind a closed overlay.
             var id = _pressed;
             _pressed = ButtonId.None;
-            if (ButtonAt(p) == id) Press(id);
+            if (ButtonAt(p) == id) Run(id);
             return;
         }
         if (_selection.IsDragging)
@@ -180,11 +209,11 @@ internal sealed class OverlayController : IDisposable
             MouseMove(p, shift);
             var shape = _drawing;
             _drawing = null;
-            // A click without a drag leaves a dot with the pen, but nothing useful with the other tools.
-            if (shape is StrokeShape || shape is DragShape d && (Math.Abs(d.End.X - d.Start.X) > 2 || Math.Abs(d.End.Y - d.Start.Y) > 2))
+            // A click without a drag leaves a dot with the pen and a number, but nothing useful with the other tools.
+            if (shape is StrokeShape or StepShape || shape is DragShape d && (Math.Abs(d.End.X - d.Start.X) > 2 || Math.Abs(d.End.Y - d.Start.Y) > 2))
                 _host.Invalidate(_history.Apply(shape));
             else InvalidateInSelection(shape.Bounds);
-            InvalidateButton(ButtonId.Undo);
+            InvalidateHistory();
         }
         _host.SetCursor(CursorAt(p));
     }
@@ -234,6 +263,8 @@ internal sealed class OverlayController : IDisposable
             ButtonId.Line => new LineShape(p, color, width, arrow: false),
             ButtonId.Arrow => new LineShape(p, color, width, arrow: true),
             ButtonId.Box => new BoxShape(p, color, width),
+            ButtonId.Ellipse => new EllipseShape(p, color, width),
+            ButtonId.Step => new StepShape(p, _history.LastStep + 1, color, (_style.Width * 1.5f + 9) * _scale),
             _ => new PixelateShape(p, _image, (int)((_style.Width * 2 + 6) * _scale)),
         };
         InvalidateInSelection(_drawing.Bounds);
@@ -268,7 +299,11 @@ internal sealed class OverlayController : IDisposable
             case 'L': return Toggle(ButtonId.Line);
             case 'A' when !_selection.HasSelection: SelectWindow(); return true;
             case 'A': return Toggle(ButtonId.Arrow);
+            case 'C' when !_selection.HasSelection: CopyColor(); return true;
+            case 'R' when !_selection.HasSelection: SelectLast(); return true;
             case 'R': return Toggle(ButtonId.Box);
+            case 'E': return Toggle(ButtonId.Ellipse);
+            case 'N': return Toggle(ButtonId.Step);
             case 'H': return Toggle(ButtonId.Marker);
             case 'T': return Toggle(ButtonId.Text);
             case 'B': return Toggle(ButtonId.Pixelate);
@@ -292,6 +327,7 @@ internal sealed class OverlayController : IDisposable
             case 'A' when !ctrl && !_selection.HasSelection: SelectWindow(); return true;
             case 'F' when !ctrl: SelectMonitor(taskbar: true); return true;
             case 'W' when !ctrl: SelectMonitor(taskbar: false); return true;
+            case 'R' when !ctrl && !_selection.HasSelection: SelectLast(); return true;
             // Only while the bar shows what the key does.
             case var _ when !ctrl && _recordBar != null && RecordBar.ChoiceFor(vk) is not ButtonId.None and var choice: ChangeSetup(choice); return true;
             default: return false;
@@ -302,7 +338,8 @@ internal sealed class OverlayController : IDisposable
     {
         if (_setup is not { } setup) return;
         _setup = RecordBar.Change(choice, setup);
-        InvalidateButton(choice);
+        // All of it: some choices mean nothing in a GIF.
+        if (_recordBar != null) _host.Invalidate(_recordBar.Panel);
         _host.SetupChanged(_setup.Value);
     }
 
@@ -332,10 +369,11 @@ internal sealed class OverlayController : IDisposable
         {
             case 'C': Copy(); return true;
             case 'S': Save(); return true;
+            case 'P': Pin(); return true;
             case 'A': SelectAll(); return true;
-            case 'Z' when shift: Repaint(_history.Redo()); return true;
+            case 'Z' when shift: Redo(); return true;
             case 'Z': Undo(); return true;
-            case 'Y': Repaint(_history.Redo()); return true;
+            case 'Y': Redo(); return true;
             case 'V' when _text != null && _host.ClipboardText() is { } s: EditText(t => t.Insert(s)); return true;
             default: return false;
         }
@@ -373,24 +411,27 @@ internal sealed class OverlayController : IDisposable
         InvalidateInSelection(text.Bounds);
         if (string.IsNullOrWhiteSpace(text.Text)) return;
         _host.Invalidate(_history.Apply(text.ToShape()));
-        InvalidateButton(ButtonId.Undo);
+        InvalidateHistory();
     }
 
     // ---- commands
 
-    private void Press(ButtonId id)
+    private void Run(ButtonId id)
     {
         if (id != ButtonId.Color) ClosePalette();
         switch (id)
         {
             case ButtonId.Color: TogglePalette(); break;
             case ButtonId.Undo: Undo(); break;
+            case ButtonId.Redo: Redo(); break;
             case ButtonId.Copy: Copy(); break;
             case ButtonId.Save: Save(); break;
+            case ButtonId.Pin: Pin(); break;
             case ButtonId.Close: _host.Close(); break;
             case ButtonId.Record: Record(); break;
             case ButtonId.FullScreen: SelectMonitor(taskbar: true); break;
             case ButtonId.NoTaskbar: SelectMonitor(taskbar: false); break;
+            case ButtonId.LastArea: SelectLast(); break;
             case >= ButtonId.SystemSound: ChangeSetup(id); break;
             default: Toggle(id); break;
         }
@@ -423,6 +464,21 @@ internal sealed class OverlayController : IDisposable
         _host.Save(_selection.Rect);
     }
 
+    private void Pin()
+    {
+        if (!_selection.HasSelection) return;
+        CommitText();
+        _host.Pin(_selection.Rect);
+    }
+
+    /// <summary>The colour under the mouse as text; the magnifier says that it was copied.</summary>
+    private void CopyColor()
+    {
+        if (_magnifier.Rect.IsEmpty || !_host.CopyText(Magnifier.ColorAt(_image, _mouse))) return;
+        _copiedAt = _mouse;
+        UpdateMagnifier();
+    }
+
     private void Undo()
     {
         if (_text != null)
@@ -434,10 +490,18 @@ internal sealed class OverlayController : IDisposable
         else Repaint(_history.Undo());
     }
 
+    private void Redo() => Repaint(_history.Redo());
+
     private void Repaint(RectI area)
     {
         _host.Invalidate(area);
+        InvalidateHistory();
+    }
+
+    private void InvalidateHistory()
+    {
         InvalidateButton(ButtonId.Undo);
+        InvalidateButton(ButtonId.Redo);
     }
 
     /// <summary>First press selects the monitor under the mouse, the second all monitors.</summary>
@@ -452,6 +516,13 @@ internal sealed class OverlayController : IDisposable
     {
         if (_window == default) return;
         ChangeSelection(() => _selection.Set(_window.Bounds));
+        _host.SetCursor(CursorAt(_mouse));
+    }
+
+    private void SelectLast()
+    {
+        if (_last.IsEmpty) return;
+        ChangeSelection(() => _selection.Set(_last));
         _host.SetCursor(CursorAt(_mouse));
     }
 
@@ -495,20 +566,20 @@ internal sealed class OverlayController : IDisposable
     {
         if (_palette != null) { ClosePalette(); return; }
         SetTip(default);
-        _palette = new PaletteLayout(_ui!.RectOf(ButtonId.Color), _ui.Tools, _monitor, _scale);
-        _host.Invalidate(_palette.Panel);
+        _palette = new PaletteLayout(_ui!.RectOf(ButtonId.Color), _ui.Panel, _monitor, _scale);
+        InvalidatePanel(_palette.Panel, _scale);
     }
 
     private void ClosePalette()
     {
         if (_palette == null) return;
-        _host.Invalidate(_palette.Panel);
+        InvalidatePanel(_palette.Panel, _scale);
         _palette = null;
     }
 
     // ---- selection and layout
 
-    private HitZone ZoneAt(PointI p) => _selection.HitTest(p, (int)(6 * _scale), (int)((_tool == ButtonId.None ? 6 : 2) * _scale));
+    private HitZone ZoneAt(PointI p) => _selection.HitTest(p, (int)(8 * _scale), (int)((_tool == ButtonId.None ? 6 : 2) * _scale));
 
     /// <summary>Changes the selection and repaints only what differs, so dragging a huge selection stays smooth.</summary>
     private void ChangeSelection(Action change)
@@ -518,7 +589,8 @@ internal sealed class OverlayController : IDisposable
         change();
         var after = _selection.Rect;
         if (before != after) InvalidateFrame(before);
-        // Between the two calls, because the frame's handles follow the scale of the monitor it is on.
+        if (before != after || _selection.IsDragging) RemoveToolbars();
+        // After what goes and before what comes, because all of it follows the scale of the monitor it is on.
         if (_selection.HasSelection) (_monitor, _, _scale) = _host.MonitorAt(after);
         if (before != after)
         {
@@ -529,6 +601,7 @@ internal sealed class OverlayController : IDisposable
         if (before != after || hadUi == _selection.IsDragging) LayoutToolbars();
         UpdateStart();
         UpdateLabel();
+        UpdateMagnifier();
     }
 
     /// <summary>While nothing is selected, shows the start bar and highlights what a click would select.</summary>
@@ -593,18 +666,38 @@ internal sealed class OverlayController : IDisposable
     {
         bool wanted = !_selection.HasSelection;
         if (wanted ? _start?.Monitor.Contains(_mouse) == true : _start == null) return;
-        if (_start != null) _host.Invalidate(_start.Panel);
+        if (_start != null) InvalidatePanel(_start.Panel, _start.Scale);
         _start = null;
         if (!wanted) return;
         var (monitor, _, scale) = _host.MonitorAt(RectI.Spanning(_mouse, _mouse));
-        _start = new StartBar(monitor, scale, record: _setup != null);
-        _host.Invalidate(_start.Panel);
+        _start = new StartBar(monitor, scale, record: _setup != null, last: !_last.IsEmpty);
+        InvalidatePanel(_start.Panel, scale);
+    }
+
+    /// <summary>
+    /// Shows the enlarged pixels where the user has to aim: before there is a selection, and while its edges are being
+    /// dragged. Moving the whole selection needs no aim.
+    /// </summary>
+    private void UpdateMagnifier()
+    {
+        if (_copiedAt != _mouse) _copiedAt = null;
+        (RectI, PointI, float, bool, bool) next = default;
+        if (_magnify && _image.Bounds.Contains(_mouse))
+        {
+            bool hint = _setup == null;
+            if (_selection.HasSelection) { if (_selection.IsShaping) next = (Magnifier.Place(_mouse, _monitor, _scale, hint: false), _mouse, _scale, false, false); }
+            else if (_start != null && !IsOnBar(_mouse)) next = (Magnifier.Place(_mouse, _start.Monitor, _start.Scale, hint), _mouse, _start.Scale, hint, _copiedAt != null);
+        }
+        if (next == _magnifier) return;
+        InvalidatePanel(_magnifier.Rect, _magnifier.Scale);
+        _magnifier = next;
+        InvalidatePanel(_magnifier.Rect, _magnifier.Scale);
     }
 
     private void InvalidateFrame(RectI sel)
     {
         if (sel.IsEmpty) return;
-        int d = OverlayPainter.HandleSize(_scale) / 2 + 2;
+        int d = OverlayPainter.FrameReach(_scale);
         var outer = sel.Inflate(d);
         _host.Invalidate(new RectI(outer.L, outer.T, outer.R, sel.T + d));
         _host.Invalidate(new RectI(outer.L, sel.B - d, outer.R, outer.B));
@@ -612,23 +705,27 @@ internal sealed class OverlayController : IDisposable
         _host.Invalidate(new RectI(sel.R - d, outer.T, outer.R, outer.B));
     }
 
+    private void RemoveToolbars()
+    {
+        if (_ui != null) InvalidatePanel(_ui.Panel, _ui.Scale);
+        if (_recordBar != null) InvalidatePanel(_recordBar.Panel, _recordBar.Scale);
+        ClosePalette();
+        SetHover(ButtonId.None);
+        (_ui, _recordBar) = (null, null);
+    }
+
     private void LayoutToolbars()
     {
-        if (_ui != null) { _host.Invalidate(_ui.Tools); _host.Invalidate(_ui.Actions); }
-        if (_recordBar != null) _host.Invalidate(_recordBar.Panel);
-        ClosePalette();
-        (_ui, _recordBar) = (null, null);
-        SetHover(ButtonId.None);
+        RemoveToolbars();
         if (!_selection.HasSelection || _selection.IsDragging) return;
         if (_setup != null)
         {
             _recordBar = new RecordBar(_selection.Rect, _monitor, _scale);
-            _host.Invalidate(_recordBar.Panel);
+            InvalidatePanel(_recordBar.Panel, _scale);
             return;
         }
         _ui = new ToolbarLayout(_selection.Rect, _monitor, _scale);
-        _host.Invalidate(_ui.Tools);
-        _host.Invalidate(_ui.Actions);
+        InvalidatePanel(_ui.Panel, _scale);
     }
 
     private void UpdateLabel()
@@ -639,9 +736,10 @@ internal sealed class OverlayController : IDisposable
         {
             string text = $"{sel.Width} × {sel.Height}" + (_tool == ButtonId.None ? "" : "   " + Strings.LineWidth(_style.Width));
             var r = OverlayPainter.LabelRect(text, sel.L, 0, _scale);
-            int gap = (int)(7 * _scale), y = sel.T - gap - r.Height;
-            if (y < _monitor.T) y = sel.T + gap;
-            next = (text, r.Offset(Math.Max(_monitor.L, Math.Min(0, _monitor.R - r.R)), y));
+            int gap = (int)(8 * _scale);
+            var above = r.Offset(Math.Max(_monitor.L - r.L, Math.Min(0, _monitor.R - r.R)), sel.T - gap - r.Height);
+            // Inside at the top when there is no room above, or the toolbar is there.
+            next = (text, above.T < _monitor.T || BarPanel?.Intersects(above) == true ? above.Offset(gap, 2 * gap + r.Height) : above);
         }
         if (next == _label) return;
         _host.Invalidate(_label.Rect);
@@ -656,24 +754,13 @@ internal sealed class OverlayController : IDisposable
         _hover = id;
         InvalidateButton(_hover);
         // The buttons of the start bar say themselves what they do.
-        if (id == ButtonId.None || (_ui?.Actions ?? _recordBar?.Panel) is not { } bar || _palette != null) { SetTip(default); return; }
+        if (id == ButtonId.None || BarPanel is not { } bar || _palette != null) { SetTip(default); return; }
 
         string text = TipFor(id);
         var button = Buttons.RectOf(id);
         var r = OverlayPainter.LabelRect(text, 0, 0, _scale);
-        int gap = (int)(8 * _scale), x, y;
-        if (_ui?.Tools is { } tools && tools.Contains(button))
-        {
-            y = button.T + (button.Height - r.Height) / 2;
-            x = tools.L - gap - r.Width;
-            if (x < _monitor.L) x = tools.R + gap;
-        }
-        else
-        {
-            x = Math.Max(_monitor.L, Math.Min(button.L + (button.Width - r.Width) / 2, _monitor.R - r.Width));
-            y = bar.B + gap;
-            if (y + r.Height > _monitor.B) y = bar.T - gap - r.Height;
-        }
+        int gap = (int)(8 * _scale), x = Math.Max(_monitor.L, Math.Min(button.L + (button.Width - r.Width) / 2, _monitor.R - r.Width)), y = bar.B + gap;
+        if (y + r.Height > _monitor.B) y = bar.T - gap - r.Height;
         SetTip((text, r.Offset(x, y)));
     }
 
@@ -690,21 +777,27 @@ internal sealed class OverlayController : IDisposable
         ButtonId.Line => Strings.Line,
         ButtonId.Arrow => Strings.Arrow,
         ButtonId.Box => Strings.Box,
+        ButtonId.Ellipse => Strings.Ellipse,
         ButtonId.Marker => Strings.Marker,
         ButtonId.Text => Strings.TextTool,
+        ButtonId.Step => Strings.Step,
         ButtonId.Pixelate => Strings.Pixelate,
         ButtonId.Color => Strings.ColorAndWidth,
         ButtonId.Undo => Strings.Undo,
+        ButtonId.Redo => Strings.Redo,
+        ButtonId.Pin => Strings.Pin,
         ButtonId.Copy => Strings.Copy,
         ButtonId.Save => Strings.Save,
         ButtonId.Close => Strings.Close,
         ButtonId.Record => Strings.RecordTip,
-        ButtonId.SystemSound => Strings.SystemSoundTip,
-        ButtonId.Microphone => Strings.MicrophoneTip,
-        ButtonId.Pointer => Strings.PointerTip,
-        ButtonId.ClickSound => Strings.ClickSoundTip,
-        ButtonId.Countdown => Strings.CountdownTip,
-        ButtonId.FrameRate => Strings.FrameRateTip,
+        ButtonId.SystemSound => Strings.SystemSoundTip + " (S)",
+        ButtonId.Microphone => Strings.MicrophoneTip + " (M)",
+        ButtonId.Pointer => Strings.PointerTip + " (P)",
+        ButtonId.ClickMark => Strings.ClickMarkTip + " (H)",
+        ButtonId.ClickSound => Strings.ClickSoundTip + " (C)",
+        ButtonId.Countdown => Strings.CountdownTip + " (T)",
+        ButtonId.FrameRate => Strings.FrameRateTip + " (R)",
+        ButtonId.Format => Strings.VideoFormatTip + " (G)",
         _ => "",
     };
 
@@ -728,10 +821,16 @@ internal sealed class OverlayController : IDisposable
         };
     }
 
-    // The start bar, the toolbars and the record bar are never shown together.
+    // The start bar, the toolbar and the record bar are never shown together.
     private UiButton[] Buttons => _start?.Buttons ?? _ui?.Buttons ?? _recordBar?.Buttons ?? [];
     private ButtonId ButtonAt(PointI p) => Buttons.HitTest(p);
-    private bool IsOnBar(PointI p) => _start?.Panel.Contains(p) == true || _ui?.Covers(p) == true || _recordBar?.Panel.Contains(p) == true;
+    private bool IsOnBar(PointI p) => _start?.Panel.Contains(p) == true || BarPanel?.Contains(p) == true;
+    private RectI? BarPanel => _ui?.Panel ?? _recordBar?.Panel;
+    /// <summary>Repaints a panel with its shadow.</summary>
+    private void InvalidatePanel(RectI panel, float scale)
+    {
+        if (!panel.IsEmpty) _host.Invalidate(panel.Inflate(Bar.Reach(scale)));
+    }
     private void InvalidateButton(ButtonId id) => _host.Invalidate(Buttons.RectOf(id));
     private void InvalidateInSelection(RectI area) => _host.Invalidate(area.Intersect(_selection.Rect));
 
@@ -749,8 +848,13 @@ internal sealed class OverlayController : IDisposable
             OverlayPainter.Label(s, _label.Text, _label.Rect, _scale);
         }
         if (_start != null) OverlayPainter.Start(s, _start, _hover);
-        if (!_selection.HasSelection) return;
+        if (_selection.HasSelection) PaintSelection(s);
+        if (!_magnifier.Rect.IsEmpty)
+            Magnifier.Paint(s, _magnifier.Rect, _image, _magnifier.At, _magnifier.Scale, !_magnifier.Hint ? null : _magnifier.Copied ? Strings.ColorCopied : Strings.CopyColorHint);
+    }
 
+    private void PaintSelection(Surface s)
+    {
         var inside = s.Clip(_selection.Rect);
         if (!inside.Area.IsEmpty)
         {
@@ -760,7 +864,7 @@ internal sealed class OverlayController : IDisposable
         }
         OverlayPainter.Frame(s, _selection.Rect, _image.Bounds, _scale);
         if (_label.Text != null) OverlayPainter.Label(s, _label.Text, _label.Rect, _scale);
-        if (_ui != null) OverlayPainter.Toolbars(s, _ui, _tool, _hover, ToolColor, _history.CanUndo, _scale);
+        if (_ui != null) OverlayPainter.Toolbar(s, _ui, _tool, _hover, ToolColor, _history.CanUndo, _history.CanRedo);
         if (_recordBar != null && _setup is { } setup) OverlayPainter.RecordBar(s, _recordBar, setup, _hover);
         if (_palette != null) OverlayPainter.Palette(s, _palette, ToolColor, _style.Width, _mouse, _scale);
         if (_tip.Text != null) OverlayPainter.Label(s, _tip.Text, _tip.Rect, _scale);

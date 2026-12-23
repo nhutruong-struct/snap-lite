@@ -18,6 +18,8 @@ internal sealed class SelectionModel(RectI bounds)
     public RectI Rect { get; private set; }
     public bool HasSelection => !Rect.IsEmpty;
     public bool IsDragging => _drag != Drag.None;
+    /// <summary>Whether the drag sets where an edge goes, rather than moving the whole rectangle.</summary>
+    public bool IsShaping => _drag is Drag.New or Drag.Resize;
 
     /// <param name="p">Point to test.</param>
     /// <param name="outer">How far outside the border still counts as the border.</param>

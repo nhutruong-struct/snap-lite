@@ -14,9 +14,9 @@ public class SettingsTests
         var s = new Settings
         {
             RegionHotkey = new Hotkey(Modifiers.Ctrl | Modifiers.Shift, 'X'), ScreenHotkey = default, SaveFolder = @"D:\Screenshots\2026 = ảnh 画像",
-            Format = ImageFormat.Jpg, JpegQuality = 75, AskWhereToSave = false, CaptureCursor = true, IncludeTaskbar = false, NotifyAfterSave = false, Language = Language.Japanese,
+            Format = ImageFormat.Jpg, JpegQuality = 75, AskWhereToSave = false, CaptureCursor = true, IncludeTaskbar = false, NotifyAfterSave = false, Magnifier = false, Language = Language.Japanese, Theme = ThemeChoice.Dark,
             RecordHotkey = new Hotkey(Modifiers.Alt, 'R'), PauseHotkey = new Hotkey(Modifiers.Alt, 'P'), VideoFolder = @"E:\Video = 動画", ShowVideoInFolder = false,
-            Recording = new RecordingSetup(Fps: 60, Countdown: 10, SystemSound: false, Microphone: true, Pointer: false, ClickSound: true),
+            Recording = new RecordingSetup(Fps: 60, Countdown: 10, SystemSound: false, Microphone: true, Pointer: false, ClickMark: true, ClickSound: true, Gif: true),
         };
         s.Style.Color = 0xFF0A84FF;
         s.Style.Width = 8;
@@ -24,13 +24,14 @@ public class SettingsTests
         Assert.Equal(s.ToLines(), back.ToLines());
         Assert.Equal((s.RecordHotkey, s.PauseHotkey, s.Recording), (back.RecordHotkey, back.PauseHotkey, back.Recording));
         Assert.Equal((s.SaveFolder, s.VideoFolder, false), (back.SaveFolder, back.VideoFolder, back.ShowVideoInFolder));
+        Assert.Equal((false, ThemeChoice.Dark), (back.Magnifier, back.Theme));
     }
 
     [Fact]
     public void Recording_defaults_keep_the_microphone_off()
     {
         var s = Settings.Parse(["RecordFps=45", "RecordMicrophone=maybe", "RecordCountdown=4", "VideoFolder=relative"]);
-        Assert.Equal(new RecordingSetup(Fps: 30, Countdown: 3, SystemSound: true, Microphone: false, Pointer: true, ClickSound: false), s.Recording);
+        Assert.Equal(new RecordingSetup(Fps: 30, Countdown: 3, SystemSound: true, Microphone: false, Pointer: true, ClickMark: false, ClickSound: false, Gif: false), s.Recording);
         Assert.Equal(new Hotkey(Modifiers.Ctrl, Win32.VK_SNAPSHOT), s.RecordHotkey);
         Assert.Equal(Settings.DefaultVideoFolder, s.VideoFolder);
         Assert.True(s.ShowVideoInFolder);
@@ -48,11 +49,12 @@ public class SettingsTests
     [Fact]
     public void Damaged_settings_fall_back_to_defaults()
     {
-        var s = Settings.Parse(["", "garbage", "=x", "RegionHotkey=A", "JpegQuality=abc", "SaveFolder=relative", "Color=zz", "LineWidth=999", "Language=Klingon"]);
+        var s = Settings.Parse(["", "garbage", "=x", "RegionHotkey=A", "JpegQuality=abc", "SaveFolder=relative", "Color=zz", "LineWidth=999", "Language=Klingon", "Theme=7", "Magnifier=perhaps"]);
         Assert.Equal(new Hotkey(Modifiers.None, Win32.VK_SNAPSHOT), s.RegionHotkey);
         Assert.Equal(90, s.JpegQuality);
         Assert.Equal(Settings.DefaultSaveFolder, s.SaveFolder);
         Assert.Equal(20, s.Style.Width);
+        Assert.Equal((ThemeChoice.System, true), (s.Theme, s.Magnifier));
         Assert.Equal(Language.Vietnamese, s.Language);
     }
 

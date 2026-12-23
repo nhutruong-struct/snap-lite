@@ -4,8 +4,8 @@ using SnapLite.Interop;
 namespace SnapLite.Recording;
 
 /// <summary>
-/// Draws the latest picture into a frame of the video on the GPU, and the mouse pointer over it: every frame has the
-/// pointer in its own place, however rarely the screen itself is refreshed.
+/// Draws the latest picture into a frame of the video on the GPU, and the mouse pointer and the marks of its clicks over
+/// it: every frame has the pointer in its own place, however rarely the screen itself is refreshed.
 /// A plain copy of the picture will not do, although it looks the same: with NVIDIA's encoder, a frame that was copied
 /// showed what was drawn into the picture after the copy, in most frames of the first 200 ms.
 /// </summary>
@@ -18,7 +18,11 @@ internal sealed unsafe class FramePainter : IDisposable
     private readonly nint _device;
     private readonly VideoPlan _plan;
     private readonly PointerPath? _path;
-    private readonly nint _context, _picture, _vertex, _pixel, _pointer, _exact, _sampler;
+    private readonly ClickRings? _rings;
+    private readonly nint _context, _picture, _vertex, _pixel, _pointer, _exact, _sampler, _blending;
+    /// <summary>The ring of a click, once for every step of its way.</summary>
+    private readonly List<nint> _ring = [];
+    private readonly int _ringSize;
 
     /// <summary>The pointer as it looks on black and on white, once for every step of its animation.</summary>
     private readonly List<(nint OnBlack, nint OnWhite)> _steps = [];
@@ -28,9 +32,11 @@ internal sealed unsafe class FramePainter : IDisposable
 
     /// <param name="picture">A texture of the video's size.</param>
     /// <param name="path">The way of the pointer, if it is to be drawn.</param>
-    public FramePainter(nint device, VideoPlan plan, nint picture, PointerPath? path)
+    /// <param name="rings">The clicks, if they are to be marked.</param>
+    /// <param name="screenScale">Of the monitor: 1.5 for 150 %.</param>
+    public FramePainter(nint device, VideoPlan plan, nint picture, PointerPath? path, ClickRings? rings = null, float screenScale = 1)
     {
-        (_device, _plan, _path) = (device, plan, path);
+        (_device, _plan, _path, _rings) = (device, plan, path, rings);
         try
         {
             _picture = Direct3D.CreateView(device, picture);
@@ -40,6 +46,16 @@ internal sealed unsafe class FramePainter : IDisposable
             _exact = Direct3D.CreateSampler(device, smooth: false);
             _sampler = Direct3D.CreateSampler(device, smooth: plan.IsReduced);
             _context = Com.Get(device, 27, 0, "CreateDeferredContext");
+            if (rings == null) return;
+            _blending = Direct3D.CreateBlending(device);
+            float scale = screenScale * ScaleX;
+            _ringSize = ClickRings.SizeOf(scale);
+            var pixels = new uint[_ringSize * _ringSize];
+            for (int step = 0; step < ClickRings.Steps; step++)
+            {
+                ClickRings.Draw(pixels, _ringSize, step, scale);
+                fixed (uint* p = pixels) _ring.Add(View(p, _ringSize, _ringSize));
+            }
         }
         catch
         {
@@ -69,11 +85,35 @@ internal sealed unsafe class FramePainter : IDisposable
                 Direct3D.DrawOver(_context, target, place, [_picture, onBlack, onWhite], _sampler, _vertex, _pointer);
             }
         }
+        DrawRings(target, moment);
         Com.Release(target);
         // As one call: Media Foundation uses the same device from its own threads and must not come between.
         nint commands = Com.Get(_context, 114, 0, "FinishCommandList");
         Direct3D.Execute(context, commands);
         Com.Release(commands);
+    }
+
+    private void DrawRings(nint target, long moment)
+    {
+        Span<(PointI At, int Step)> rings = stackalloc (PointI, int)[8];
+        int count = _rings?.For(moment, rings) ?? 0;
+        if (count == 0) return;
+        Direct3D.SetBlending(_context, _blending);
+        foreach (var (at, step) in rings[..count])
+        {
+            // The middle of the pixel that was clicked.
+            float x = (at.X + 0.5f - _plan.Source.L) * ScaleX, y = (at.Y + 0.5f - _plan.Source.T) * ScaleY;
+            var place = RectI.FromSize((int)MathF.Round(x - _ringSize / 2f), (int)MathF.Round(y - _ringSize / 2f), _ringSize, _ringSize);
+            Direct3D.DrawOver(_context, target, place, [_ring[step]], _exact, _vertex, _pixel);
+        }
+        Direct3D.SetBlending(_context, 0);
+    }
+
+    private nint View(uint* pixels, int w, int h)
+    {
+        nint texture = Direct3D.CreateTexture(_device, TextureDesc.Bgra(w, h), pixels, w * 4);
+        try { return Direct3D.CreateView(_device, texture); }
+        finally { Com.Release(texture); }
     }
 
     private void Load(nint cursor)
@@ -102,20 +142,13 @@ internal sealed unsafe class FramePainter : IDisposable
             var pixels = new ReadOnlySpan<uint>(black.Bits, w * h);
             if (step == 0) first = pixels.ToArray();
             else if (step == 1 && pixels.SequenceEqual(first)) break;
-            _steps.Add((View(black), View(white)));
+            _steps.Add((View(black.Bits, w, h), View(white.Bits, w, h)));
         }
 
         bool Draw(Bitmap32 b, uint back, int step)
         {
             b.AsSurface().Fill(b.Bounds, back);
             return Win32.DrawIconEx(b.Hdc, 0, 0, cursor, 0, 0, (uint)step, 0, 3) != 0;
-        }
-
-        nint View(Bitmap32 b)
-        {
-            nint texture = Direct3D.CreateTexture(_device, TextureDesc.Bgra(w, h), b.Bits, w * 4);
-            try { return Direct3D.CreateView(_device, texture); }
-            finally { Com.Release(texture); }
         }
     }
 
@@ -132,6 +165,7 @@ internal sealed unsafe class FramePainter : IDisposable
     public void Dispose()
     {
         Unload();
-        foreach (nint o in (ReadOnlySpan<nint>)[_context, _picture, _vertex, _pixel, _pointer, _exact, _sampler]) Com.Release(o);
+        foreach (nint o in _ring) Com.Release(o);
+        foreach (nint o in (ReadOnlySpan<nint>)[_context, _picture, _vertex, _pixel, _pointer, _exact, _sampler, _blending]) Com.Release(o);
     }
 }

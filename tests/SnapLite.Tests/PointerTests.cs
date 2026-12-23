@@ -92,7 +92,7 @@ public sealed unsafe class FramePainterTests : IDisposable
     private static uint Under(int x, int y) => 0xFF000000 | ((uint)(x * 3 + y * 5) & 255) * 0x010101 ^ ((x / 8 + y / 8) % 2 == 0 ? 0u : 0x00FF8000u);
 
     /// <summary>A frame of the video with the pointer in it.</summary>
-    private uint[] Paint(VideoPlan plan, PointI at, nint cursor, long moment = 0)
+    private uint[] Paint(VideoPlan plan, PointI at, nint cursor, long moment = 0, ClickRings? rings = null)
     {
         nint picture = 0, frame = 0;
         try
@@ -103,7 +103,7 @@ public sealed unsafe class FramePainterTests : IDisposable
             frame = Direct3D.CreateTexture(_device, TextureDesc.Bgra(plan.Width, plan.Height));
             var path = new PointerPath();
             path.Add(0, at, cursor);
-            using var painter = new FramePainter(_device, plan, picture, path);
+            using var painter = new FramePainter(_device, plan, picture, path, rings);
             painter.Paint(_context, frame, 0, moment + PointerPath.Delay);
             return PictureScalerTests.Read(_device, _context, frame, plan.Width, plan.Height);
         }
@@ -229,6 +229,34 @@ public sealed unsafe class FramePainterTests : IDisposable
         Assert.InRange(Changed(large, 1920) / (float)Changed(small, 640), 8, 10);
         // Its tip is at the same place of the picture.
         Assert.NotEqual(Under(302 * 3, 203 * 3), large[203 * 3 * 1920 + 302 * 3]);
+    }
+
+    [Theory]
+    [InlineData(640, 1)]
+    [InlineData(1920, 3)]
+    public void A_click_is_marked_around_the_pointer_and_lets_the_picture_through(int width, int times)
+    {
+        var plan = new VideoPlan(s_area, width, width * 9 / 16);
+        nint cursor = Win32.LoadCursorW(0, Arrow);
+        var at = new PointI(1300, 700);
+        var plain = Paint(plan, at, cursor);
+        var rings = new ClickRings();
+        rings.Add(0, at);
+        rings.Add(0, new PointI(1001, 501)); // partly outside
+        var marked = Paint(plan, at, cursor, rings: rings);
+        int X(int i) => i % width / times + s_area.L;
+        int Y(int i) => i / width / times + s_area.T;
+        var changed = Enumerable.Range(0, plain.Length).Where(i => plain[i] != marked[i]).ToArray();
+        Assert.InRange(changed.Length / (times * times), 300, 1000);
+        Assert.All(changed, i => Assert.True(Math.Abs(X(i) - 1300) <= 16 && Math.Abs(Y(i) - 700) <= 16 || X(i) <= 1016 && Y(i) <= 516, $"{X(i)},{Y(i)}"));
+        // In the middle of both sides alike.
+        var around = changed.Where(i => X(i) > 1200).ToArray();
+        Assert.Equal(1300.5, around.Average(i => i % width + 0.5) / times + s_area.L, 0.6);
+        Assert.Equal(700.5, around.Average(i => i / width + 0.5) / times + s_area.T, 0.6);
+        // Yellow over the picture: less blue, and what was darker is still darker.
+        Assert.True(around.Average(i => (double)(marked[i] & 255)) < around.Average(i => (double)(plain[i] & 255)));
+        Assert.Equal(plain, Paint(plan, at, cursor, ClickRings.Duration, rings));
+        if (times == 3) Shots.Write(marked, width, "click-ring");
     }
 
     [Fact]

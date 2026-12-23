@@ -35,6 +35,7 @@ internal static class Strings
 
     // ---- commands, used in the tray menu and in the settings
     public static string CaptureRegion => T("Capture region or window", "Chụp vùng hoặc ứng dụng", "範囲やウィンドウをキャプチャ");
+    public static string CaptureLater(int seconds) => T($"Capture in {seconds} seconds", $"Chụp sau {seconds} giây", $"{seconds} 秒後にキャプチャ");
     public static string SaveScreen => T("Save full screen", "Lưu toàn màn hình", "全画面を保存");
     public static string SaveScreenNoTaskbar => T("Save full screen without taskbar", "Lưu toàn màn hình, không TaskBar", "タスク バーを除いて全画面を保存");
     public static string RecordScreen => T("Record the screen", "Quay video màn hình", "画面を録画");
@@ -45,47 +46,64 @@ internal static class Strings
     public static string OpenVideoFolder => T("Open video folder", "Mở thư mục video", "動画フォルダーを開く");
     public static string SettingsMenu => T("Settings…", "Cài đặt…", "設定…");
     public static string About => T("About", "Giới thiệu", "バージョン情報");
+    public static string AboutText => T("Fast, lightweight screen capture and recording", "Chụp và quay màn hình nhanh, nhẹ", "高速で軽量な画面キャプチャと録画");
+    public static string Privacy => T("Your pictures and videos stay on this computer and are never sent anywhere. The buttons below open a page in your browser.", "Ảnh và video chỉ nằm trên máy bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt của bạn.", "画像と動画はこのパソコンにのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。");
+    public static string Website => T("Website", "Trang web", "Web サイト");
+    public static string LatestVersion => T("Latest version", "Bản mới nhất", "最新バージョン");
     public static string Exit => T("Exit", "Thoát", "終了");
 
     // ---- overlay
-    public static string StartHint => T(
-        "Click the lit area (wheel: resize, A: whole window) or drag your own",
-        "Bấm để chọn vùng đang sáng (lăn chuột: đổi cỡ, A: cả ứng dụng), hoặc kéo để tự chọn",
-        "明るい範囲をクリック (ホイール: 大きさ、A: ウィンドウ全体)、またはドラッグで選択");
-    public static string RecordHint => T(
-        "Click the lit area to record it (wheel: resize, A: whole window) or drag your own",
-        "Bấm vùng đang sáng để quay (lăn chuột: đổi cỡ, A: cả ứng dụng), hoặc kéo để tự chọn",
-        "明るい範囲をクリックして録画 (ホイール: 大きさ、A: ウィンドウ全体)、またはドラッグで選択");
+    public static string StartHint => T("Click the lit area or drag  ·  Wheel: resize  ·  A: whole window", "Bấm vùng sáng hoặc kéo để chọn  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng", "クリックまたはドラッグで選択  ·  ホイール: 大きさ  ·  A: ウィンドウ全体");
+    public static string RecordHint => T("Click the lit area or drag to record  ·  Wheel: resize  ·  A: whole window", "Bấm vùng sáng hoặc kéo để quay  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng", "クリックまたはドラッグで録画  ·  ホイール: 大きさ  ·  A: ウィンドウ全体");
     // the bar at the area to record: a word under each icon, and what it means
     public static string Record => T("Record", "Quay", "録画");
     public static string RecordTip => T("Start recording (Enter)", "Bắt đầu quay (Enter)", "録画を開始 (Enter)");
     public static string ComputerSound => T("Computer", "Máy tính", "パソコン");
-    public static string SystemSoundTip => T("Record the sound of the computer (S)", "Ghi âm thanh của máy tính (S)", "パソコンの音を録音する (S)");
+    public static string SystemSoundTip => T("Record the sound of the computer", "Ghi âm thanh của máy tính", "パソコンの音を録音する");
     public static string Microphone => T("Microphone", "Micro", "マイク");
-    public static string MicrophoneTip => T("Record the microphone (M)", "Ghi âm từ micro (M)", "マイクの音を録音する (M)");
+    public static string MicrophoneTip => T("Record the microphone", "Ghi âm từ micro", "マイクの音を録音する");
     public static string Pointer => T("Pointer", "Con trỏ", "ポインター");
-    public static string PointerTip => T("Show the mouse pointer in the video (P)", "Hiện con trỏ chuột trong video (P)", "動画にマウス ポインターを表示する (P)");
+    public static string PointerTip => T("Show the mouse pointer in the video", "Hiện con trỏ chuột trong video", "動画にマウス ポインターを表示する");
+    public static string ClickMark => T("Click ring", "Vòng click", "クリック表示");
+    public static string ClickMarkTip => T("Show a ring at every mouse click", "Hiện vòng tròn ở mỗi chỗ click chuột", "クリックした場所に円を表示する");
     public static string ClickSound => T("Click sound", "Tiếng click", "クリック音");
-    public static string ClickSoundTip => T("Hear every mouse click in the video (C)", "Thêm tiếng click chuột vào video (C)", "動画にクリック音を入れる (C)");
+    public static string ClickSoundTip => T("Hear every mouse click in the video", "Thêm tiếng click chuột vào video", "動画にクリック音を入れる");
     public static string NoCountdown => T("No wait", "Quay ngay", "すぐ開始");
     public static string WaitSeconds(int seconds) => T($"Wait {seconds} s", $"Đợi {seconds} giây", $"{seconds} 秒後");
-    public static string CountdownTip => T("Count down before recording (T)", "Đếm ngược trước khi quay (T)", "録画前のカウントダウン (T)");
-    public static string FrameRateTip => T("Frames per second (R)", "Số khung hình mỗi giây (R)", "1 秒あたりのフレーム数 (R)");
-    public static string FullScreen => T("Full screen (F)", "Toàn màn hình (F)", "全画面 (F)");
-    public static string NoTaskbar => T("Without taskbar (W)", "Không TaskBar (W)", "タスク バーなし (W)");
+    public static string CountdownTip => T("Count down before recording", "Đếm ngược trước khi quay", "録画前のカウントダウン");
+    public static string FrameRateTip => T("Frames per second", "Số khung hình mỗi giây", "1 秒あたりのフレーム数");
+    public static string VideoFormatTip => T("MP4 video, or GIF picture without sound", "Video MP4, hoặc ảnh động GIF không có tiếng", "MP4 動画、または音のない GIF 画像");
+    public static string FullScreen => T("Full screen", "Toàn màn hình", "全画面");
+    public static string NoTaskbar => T("Without taskbar", "Không TaskBar", "タスク バーなし");
+    public static string LastArea => T("Last area", "Vùng vừa chụp", "前回の範囲");
+    public static string CopyColorHint => T("C: copy the color", "C: copy mã màu", "C: 色をコピー");
+    public static string ColorCopied => T("Copied", "Đã copy", "コピーしました");
     public static string LineWidth(int width) => T($"width {width}", $"nét {width}", $"太さ {width}");
     public static string Pen => T("Pen (P)", "Bút vẽ (P)", "ペン (P)");
     public static string Line => T("Line (L)", "Đường thẳng (L)", "直線 (L)");
     public static string Arrow => T("Arrow (A)", "Mũi tên (A)", "矢印 (A)");
     public static string Box => T("Rectangle (R)", "Khung chữ nhật (R)", "四角形 (R)");
+    public static string Ellipse => T("Ellipse (E)", "Khung tròn (E)", "円 (E)");
     public static string Marker => T("Highlighter (H)", "Tô sáng (H)", "蛍光ペン (H)");
     public static string TextTool => T("Text (T)", "Chữ (T)", "テキスト (T)");
+    public static string Step => T("Numbers 1, 2, 3 (N)", "Đánh số 1, 2, 3 (N)", "番号 1、2、3 (N)");
     public static string Pixelate => T("Pixelate (B)", "Làm mờ (B)", "モザイク (B)");
     public static string ColorAndWidth => T("Color and line width", "Màu và độ dày nét", "色と線の太さ");
     public static string Undo => T("Undo (Ctrl+Z)", "Hoàn tác (Ctrl+Z)", "元に戻す (Ctrl+Z)");
+    public static string Redo => T("Redo (Ctrl+Y)", "Làm lại (Ctrl+Y)", "やり直し (Ctrl+Y)");
+    public static string Pin => T("Pin to the screen (Ctrl+P)", "Ghim lên màn hình (Ctrl+P)", "画面にピン留め (Ctrl+P)");
     public static string Copy => T("Copy (Ctrl+C)", "Copy (Ctrl+C)", "コピー (Ctrl+C)");
+    public static string CopyShort => T("Copy", "Copy", "コピー");
     public static string Save => T("Save (Ctrl+S)", "Lưu (Ctrl+S)", "保存 (Ctrl+S)");
+    public static string SaveShort => T("Save", "Lưu", "保存");
     public static string Close => T("Close (Esc)", "Đóng (Esc)", "閉じる (Esc)");
+
+    // ---- a picture pinned to the screen
+    public static string PinFullSize => T("Actual size", "Cỡ gốc", "実際のサイズ");
+    public static string PinOpaque => T("Solid", "Không trong suốt", "不透明");
+    public static string PinSeeThrough => T("See-through", "Trong suốt một nửa", "半透明");
+    public static string PinClose => T("Close", "Đóng", "閉じる");
+    public static string PinCloseAll => T("Close all pinned pictures", "Đóng mọi ảnh đã ghim", "ピン留めした画像をすべて閉じる");
 
     // ---- settings window
     public static string SettingsTitle => T("SnapLite settings", "Cài đặt SnapLite", "SnapLite の設定");
@@ -100,25 +118,28 @@ internal static class Strings
     public static string Browse => T("Browse…", "Chọn…", "参照…");
     public static string Format => T("Format", "Định dạng", "形式");
     public static string JpegQuality => T("JPG quality", "Chất lượng JPG", "JPG の画質");
-    public static string WhenSaving => T("Saving", "Khi lưu", "保存時");
+    public static string WhenSaving => T("Saving", "Lưu ảnh", "保存");
     public static string AskWhereToSave => T("Ask where to save each image", "Hỏi nơi lưu khi bấm Lưu", "保存するときに場所を確認する");
     public static string NotifyAfterSave => T("Notify me after saving", "Thông báo sau khi lưu ảnh", "保存後に通知する");
-    public static string WhenCapturing => T("Capturing", "Khi chụp", "撮影時");
-    public static string General => T("General", "Khác", "全般");
+    public static string WhenCapturing => T("While capturing", "Khi chụp", "撮影時");
+    public static string General => T("General", "Chung", "全般");
     public static string LanguageLabel => T("Language", "Ngôn ngữ", "言語");
+    public static string Theme => T("Appearance", "Giao diện", "外観");
+    public static string ThemeSystem => T("As Windows", "Theo Windows", "Windows と同じ");
+    public static string ThemeLight => T("Light", "Sáng", "ライト");
+    public static string ThemeDark => T("Dark", "Tối", "ダーク");
     public static string CaptureCursor => T("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める");
     public static string IncludeTaskbar => T("Include the taskbar when saving the full screen", "Lưu toàn màn hình gồm cả TaskBar", "全画面の保存にタスク バーを含める");
+    public static string ShowMagnifier => T("Magnify the pixels under the mouse", "Phóng to điểm ảnh dưới con trỏ khi chọn vùng", "選択中にマウスの位置を拡大表示する");
     public static string StartWithWindows => T("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する");
-    public static string StartUp => T("Start-up", "Khởi động", "起動");
     public static string Recording => T("Screen recording", "Quay video", "画面の録画");
+    public static string VideoFile => T("Video file", "Tệp video", "動画ファイル");
+    public static string SoundAndMouse => T("Sound and mouse", "Âm thanh và chuột", "音とマウス");
     public static string FrameRate => T("Frame rate", "Khung hình", "フレーム レート");
     public static string Countdown => T("Countdown", "Đếm ngược", "カウントダウン");
     public static string Off => T("Off", "Không", "なし");
     public static string Seconds(int seconds) => T($"{seconds} s", $"{seconds} giây", $"{seconds} 秒");
-    public static string Sound => T("Sound", "Ghi âm", "録音");
-    public static string Mouse => T("Mouse", "Chuột", "マウス");
-    public static string WhenRecorded => T("At the end", "Quay xong", "録画後");
-    public static string ShowVideoInFolder => T("Show the video in its folder", "Mở thư mục chứa video", "保存先のフォルダーを開く");
+    public static string ShowVideoInFolder => T("Show the video in its folder when done", "Quay xong thì mở thư mục chứa video", "録画後に保存先のフォルダーを開く");
     public static string Cancel => T("Cancel", "Hủy", "キャンセル");
 
     public static string ShortcutsMustDiffer => T("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。");
@@ -175,6 +196,8 @@ internal static class Strings
 
     // ---- recording bar and sound problems
     public static string Stop => T("Stop", "Dừng", "停止");
+    public static string Discard => T("Discard", "Bỏ", "破棄");
+    public static string DiscardSure => T("Sure?", "Bỏ thật?", "本当に?");
     public static string Pause => T("Pause", "Tạm dừng", "一時停止");
     public static string Resume => T("Resume", "Quay tiếp", "再開");
     public static string SavingVideo => T("Saving…", "Đang lưu…", "保存中…");
@@ -204,11 +227,6 @@ internal static class Strings
         "Click here to change the shortcut, or close the other app and restart SnapLite.",
         "Bấm vào đây để đổi phím, hoặc tắt ứng dụng kia rồi mở lại SnapLite.",
         "ここをクリックしてキーを変更するか、他のアプリを終了して SnapLite を再起動してください。");
-    public static string AboutTitle => T("About SnapLite", "Giới thiệu SnapLite", "SnapLite のバージョン情報");
-    public static string AboutText(string version) => $"SnapLite {version}\n\n" + T(
-        "Fast, lightweight screen capture.\nYour images stay on this computer and are never sent anywhere.",
-        "Chụp màn hình nhanh và nhẹ.\nẢnh chỉ nằm trên máy bạn, không gửi đi đâu.",
-        "高速で軽量な画面キャプチャ ツールです。\n画像はこのパソコンにのみ保存され、外部に送信されることはありません。");
 
     // ---- errors
     public static string ErrorTitle => T("SnapLite ran into a problem", "SnapLite gặp lỗi", "SnapLite で問題が発生しました");

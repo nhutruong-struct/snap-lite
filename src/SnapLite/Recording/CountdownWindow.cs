@@ -26,16 +26,16 @@ internal static class CountdownFace
     public static void Paint(Surface s, int number, float part, float scale)
     {
         int size = SizeOf(scale), font = (int)(60 * scale);
-        s.Fill(new RectI(0, 0, size, size), RecorderBarLayout.Background);
+        s.Fill(new RectI(0, 0, size, size), Bar.Fill);
         using (var g = new Graphics2D(s, edgeAligned: true))
         {
             float at = 14 * scale, d = size - 2 * at, width = 5 * scale;
-            g.Ellipse(0xFF3C444D, width, at, at, d, d);
-            if (part > 0) g.Arc(RecorderBarLayout.Red, width, at, at, d, d, -90, 360 * Math.Min(part, 1));
+            g.Ellipse(Bar.Border, width, at, at, d, d);
+            if (part > 0) g.Arc(Bar.Accent, width, at, at, d, d, -90, 360 * Math.Min(part, 1));
         }
         string text = number.ToString();
         TextPainter.Draw(s, text, (size - TextPainter.MeasureWidth(text, font, typed: true)) / 2, (size - TextPainter.LineHeight(font, typed: true)) / 2,
-            font, RecorderBarLayout.Ink, typed: true);
+            font, Bar.Ink, typed: true);
     }
 }
 

@@ -15,6 +15,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private const uint RegionsMessage = Win32.WM_APP + 1;
 
     private static OverlayWindow? s_current;
+    /// <summary>What was captured or recorded last, in screen pixels.</summary>
+    private static RectI s_last;
     private static bool s_registered;
 
     private readonly nint _hwnd;
@@ -58,7 +60,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         _settings = settings;
         _save = save;
         _record = record;
-        _controller = new OverlayController(image, settings.Style, this, windows, record != null ? settings.Recording : null);
+        _controller = new OverlayController(image, settings.Style, this, windows, record != null ? settings.Recording : null,
+            s_last.Offset(-screen.L, -screen.T), settings.Magnifier);
         if (!s_registered)
         {
             Win32.RegisterClass(ClassName, &WndProc);
@@ -228,11 +231,14 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
 
     public void Record(RectI area)
     {
+        Remember(area);
         var record = _record;
         _record = null;
         Close();
         record?.Invoke(area.Offset(_screen.L, _screen.T));
     }
+
+    private void Remember(RectI area) => s_last = area.Offset(_screen.L, _screen.T);
 
     // ---- IOverlayHost
 
@@ -289,24 +295,30 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         return text;
     }
 
+    public bool CopyText(string text) => ImageExport.CopyToClipboard(_hwnd, text);
+
+    public void Pin(RectI area)
+    {
+        Remember(area);
+        // Before the overlay goes, so that the picture does not disappear for a moment.
+        PinWindow.Open(_settings, _save, _controller.Image, area, new PointI(area.L + _screen.L, area.T + _screen.T));
+        Close();
+    }
+
     public void Copy(RectI area)
     {
+        Remember(area);
         if (ImageExport.CopyToClipboard(_hwnd, _controller.Image, area)) Close();
         else Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", 0x30);
     }
 
     public void Save(RectI area)
     {
-        string path = ImageExport.NewFilePath(_settings.SaveFolder, _settings.Format, DateTime.Now);
-        var format = _settings.Format;
-        if (_settings.AskWhereToSave)
-        {
-            _dialogOpen = true;
-            string? chosen = FileDialogs.SaveImage(_hwnd, path, ref format);
-            _dialogOpen = false;
-            if (chosen == null) { Win32.SetFocus(_hwnd); return; }
-            path = chosen;
-        }
+        Remember(area);
+        _dialogOpen = true;
+        var target = FileDialogs.ImagePath(_hwnd, _settings);
+        _dialogOpen = false;
+        if (target is not var (path, format)) { Win32.SetFocus(_hwnd); return; }
         var pixels = new PixelCopy(_controller.Image, area);
         Close();
         _save(pixels, path, format);
