@@ -1,9 +1,15 @@
-// Renders scene.html to docs/snaplite-intro.mp4 and docs/poster.jpg. Needs Node 22+, ffmpeg, and Edge or Chrome.
+// Renders the demo video in English and Vietnamese to docs/media/, with what the website and the README cut from it.
+// Needs Windows, Node 22+, the .NET SDK, ffmpeg, and Edge or Chrome.
 //
-//   node tools/intro-video/render.mjs                     the video and its poster
-//   node tools/intro-video/render.mjs --stills 3,12 out   single frames, to check the scene
+//   node tools/intro-video/render.mjs                              everything
+//   node tools/intro-video/render.mjs --lang vi                    only one language
+//   node tools/intro-video/render.mjs --lang vi --stills 3,12 out  single frames, to check the scene
+//   … --reuse                                                      without letting the app draw its pictures again
+//   … --cuts                                                       only what is cut from the videos
 //
-// Set BROWSER to use another Chromium browser.
+// First the scene draws a made-up desktop, then the app draws its own interface over it (app/Program.cs), then the scene
+// puts everything together. The pictures in between stay in dist/intro-video/. Set BROWSER to use another Chromium
+// browser.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,9 +17,29 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
-const FPS = 30, WIDTH = 1920, HEIGHT = 1080, POSTER_AT = 20.4, WINDOWS = 4;
-const here = fileURLToPath(new URL('.', import.meta.url)), docs = resolve(here, '../../docs');
+const FPS = 30, WIDTH = 1920, HEIGHT = 1080, WINDOWS = 4;
+const here = fileURLToPath(new URL('.', import.meta.url)), media = resolve(here, '../../docs/media'), work = resolve(here, '../../dist/intro-video');
+
+const { values: options, positionals: [stillsFolder, ...others] } = parseArgs({ allowPositionals: true,
+  options: { lang: { type: 'string' }, stills: { type: 'string' }, reuse: { type: 'boolean' }, cuts: { type: 'boolean' } } });
+if (options.lang !== undefined && options.lang !== 'en' && options.lang !== 'vi') throw new Error('--lang is en or vi');
+if ((options.stills === undefined) !== (stillsFolder === undefined) || others.length) throw new Error('--stills takes times and one folder');
+const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts, reuse = cutsOnly || !!options.reuse;
+
+// Moments of the scene, see moment() there, with seconds after them.
+const POSTER = ['capture/copy', .4];
+const CHAPTERS = { choose: 'press', draw: 'capture/mark', share: 'paste', pin: 'pin', later: 'menu', record: 'key', settings: 'settings' };
+/** Clips of the website, of the monitor only: from, to, and what is shown before they play. */
+const CLIPS = {
+  choose: [['capture', 0], ['capture/mark', 0], ['capture/wheel', .2]],
+  draw: [['capture/mark', 0], ['again', 0], ['capture/undo', -.1]],
+  pin: [['pin', 0], ['menu', 0], ['pinned', 4.5]],
+  record: [['setup', 0], ['discard', 0], ['record/rings', 2.2]],
+};
+/** The animated picture of the README: from, to, and how much faster it runs. */
+const HIGHLIGHTS = [[['press', 1.2], ['capture/whole', 0], 1.25], [['capture/mark', 0], ['capture/undo', 0], 1.9], [['pinned', .2], ['pinned', 5.8], 1.6], [['setup', 1.2], ['record/pause', 0], 1.9]];
 
 const browserPath = [
   process.env.BROWSER,
@@ -21,6 +47,20 @@ const browserPath = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
 ].find(p => p && existsSync(p));
 if (!browserPath) throw new Error('No Chromium browser found. Set BROWSER to its path.');
+
+/** Runs a program, with something written to it if given. */
+async function program(name, args, input) {
+  const p = spawn(name, args.map(String), { stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }), closed = once(p, 'close');
+  if (input) {
+    // A program that ends early closes its input without an error, and waiting for it to take more would never end.
+    p.stdin.on('error', () => {});
+    await Promise.race([input(p.stdin), closed.then(([code]) => { throw new Error(`${name} ended early with code ${code}`); })]);
+  }
+  const [code] = await closed;
+  if (code) throw new Error(`${name} failed with code ${code}`);
+}
+/** Writes to a program, waiting while it is busy. */
+async function write(stream, data) { if (!stream.write(data)) await once(stream, 'drain'); }
 
 const profile = mkdtempSync(join(tmpdir(), 'snaplite-video-'));
 const browser = spawn(browserPath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
@@ -50,7 +90,7 @@ async function connect(url) {
 }
 
 /** Opens the scene in a window of its own, since a tab in the background is not drawn. */
-async function openScene(port, control) {
+async function openScene(port, control, hash) {
   const { targetId } = await control('Target.createTarget', { url: 'about:blank', newWindow: true });
   const send = await connect(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
   const evaluate = async expression => {
@@ -59,46 +99,87 @@ async function openScene(port, control) {
     return r.result.value;
   };
   await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: pathToFileURL(join(here, 'scene.html')).href + '#render' });
-  const duration = await retry(() => evaluate('document.readyState === "complete" ? document.fonts.ready.then(() => DURATION) : Promise.reject(new Error("loading"))'));
+  await send('Page.navigate', { url: pathToFileURL(join(here, 'scene.html')).href + '#' + hash });
+  await retry(() => evaluate('document.readyState === "complete" && location.protocol === "file:" ? document.fonts.ready.then(() => true) : Promise.reject(new Error("loading"))'));
   return {
-    duration,
-    async picture(t, format = 'png', quality) {
-      await evaluate(`seek(${t})`);
+    evaluate,
+    duration: await evaluate('ready'),
+    async picture(format = 'png', quality) {
       const { data } = await send('Page.captureScreenshot', { format, quality, optimizeForSpeed: format === 'png' });
       return Buffer.from(data, 'base64');
     },
+    async frame(t, ...as) {
+      await evaluate(`seek(${t})`);
+      return this.picture(...as);
+    },
+    close: () => control('Target.closeTarget', { targetId }),
   };
+}
+
+/** Everything made from a finished video. */
+async function cut(scene, lang) {
+  const at = async ([name, more]) => +(await scene.evaluate(`moment('${name}')`) + more).toFixed(3), video = join(media, `demo-${lang}.mp4`);
+  const encode = (...args) => program('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
+  const monitor = 'crop=1600:900:160:28,scale=1280:720:flags=lanczos';
+
+  writeFileSync(join(media, `poster-${lang}.jpg`), await scene.frame(await at(POSTER), 'jpeg', 86));
+  // Both languages have the same times.
+  const chapters = {};
+  for (const [id, name] of Object.entries(CHAPTERS)) chapters[id] = +(await at([name, 0])).toFixed(1);
+  writeFileSync(join(media, 'chapters.json'), JSON.stringify(chapters) + '\n');
+
+  for (const [name, [from, to, shown]] of Object.entries(CLIPS)) {
+    await encode('-ss', await at(from), '-to', await at(to), '-i', video, '-an', '-vf', `${monitor},format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'animation', '-movflags', '+faststart', join(media, `${name}-${lang}.mp4`));
+    await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', '-', '-vf', monitor, '-c:v', 'libwebp', '-quality', '80', join(media, `${name}-${lang}.webp`)], async to => to.end(await scene.frame(await at(shown))));
+  }
+
+  const parts = await Promise.all(HIGHLIGHTS.map(async ([from, to, faster], i) => `[0:v]trim=${await at(from)}:${await at(to)},setpts=(PTS-STARTPTS)/${faster}[v${i}]`));
+  await encode('-i', video, '-an', '-filter_complex', `${parts.join(';')};${parts.map((_, i) => `[v${i}]`).join('')}concat=n=${parts.length},fps=15,scale=960:-2:flags=lanczos`,
+    '-c:v', 'libwebp_anim', '-quality', '62', '-compression_level', '5', '-loop', '0', join(media, `highlights-${lang}.webp`));
 }
 
 let control;
 try {
+  mkdirSync(media, { recursive: true });
   const port = await retry(() => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
   const { webSocketDebuggerUrl } = await retry(async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).json());
   control = await connect(webSocketDebuggerUrl);
-  const scenes = await Promise.all(Array.from({ length: WINDOWS }, () => openScene(port, control)));
 
-  const stills = process.argv.indexOf('--stills');
-  if (stills > 0) {
-    const folder = resolve(process.argv[stills + 2]);
-    mkdirSync(folder, { recursive: true });
-    for (const t of process.argv[stills + 1].split(',')) writeFileSync(join(folder, `${t}.png`), await scenes[0].picture(Number(t)));
-  } else {
-    mkdirSync(docs, { recursive: true });
-    const video = join(docs, 'snaplite-intro.mp4'), frames = Math.round(scenes[0].duration * FPS);
-    const ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', `${FPS}`, '-c:v', 'png', '-i', '-',
-      '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-tune', 'animation',
-      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
-    const closed = once(ffmpeg, 'close');
-    for (let i = 0; i < frames; i += WINDOWS) {
-      const batch = await Promise.all(scenes.slice(0, frames - i).map((scene, k) => scene.picture((i + k) / FPS)));
-      for (const png of batch) if (!ffmpeg.stdin.write(png)) await once(ffmpeg.stdin, 'drain');
+  if (!reuse) await program('dotnet', ['build', join(here, 'app'), '-c', 'Release', '-m:4', '-nodeReuse:false', '-v', 'q', '--nologo']);
+  for (const lang of languages) {
+    const folder = join(work, lang);
+    if (!reuse) {
+      rmSync(folder, { recursive: true, force: true });
+      mkdirSync(folder, { recursive: true });
+      const scene = await openScene(port, control, `desktop&lang=${lang}`);
+      for (const kind of ['report', 'menu']) {
+        await scene.evaluate(`desktop('${kind}')`);
+        const png = await scene.picture();
+        await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', '-', '-pix_fmt', 'bgra', '-f', 'rawvideo', join(folder, `${kind}.raw`)], async to => to.end(png));
+      }
+      await scene.close();
+      await program(join(here, 'app/bin/Release/net10.0-windows/win-x64/SnapLite.IntroVideo.exe'), [folder, lang]);
     }
-    ffmpeg.stdin.end();
-    const [code] = await closed;
-    if (code) throw new Error(`ffmpeg failed with code ${code}`);
-    writeFileSync(join(docs, 'poster.jpg'), await scenes[0].picture(POSTER_AT, 'jpeg', 88));
-    console.log(`Wrote ${video}`);
+
+    const scenes = await Promise.all(Array.from({ length: stills || cutsOnly ? 1 : WINDOWS }, () => openScene(port, control, `render&lang=${lang}`)));
+    if (stills) {
+      const to = resolve(stillsFolder);
+      mkdirSync(to, { recursive: true });
+      console.log(lang, await scenes[0].evaluate('parts.map(p => p.from.toFixed(2)).join(" ") + ", ends " + DURATION.toFixed(2)'));
+      for (const t of stills) writeFileSync(join(to, `${lang}-${t}.png`), await scenes[0].frame(Number(t)));
+    } else if (!cutsOnly) {
+      const video = join(media, `demo-${lang}.mp4`), frames = Math.round(scenes[0].duration * FPS);
+      await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', `${FPS}`, '-c:v', 'png', '-i', '-',
+        '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-tune', 'animation',
+        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', video], async to => {
+        for (let i = 0; i < frames; i += WINDOWS)
+          for (const png of await Promise.all(scenes.slice(0, frames - i).map((scene, k) => scene.frame((i + k) / FPS)))) await write(to, png);
+        to.end();
+      });
+      console.log(`Wrote ${video}, ${scenes[0].duration.toFixed(1)} s`);
+    }
+    if (!stills) await cut(scenes[0], lang);
+    await Promise.all(scenes.map(s => s.close()));
   }
 } finally {
   await control?.('Browser.close').catch(() => {});

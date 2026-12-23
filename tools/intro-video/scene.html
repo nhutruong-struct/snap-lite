@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <!--
   The SnapLite intro video, drawn as a function of time: seek(t) puts the page in the state it has at t seconds.
-  render.mjs steps through it and encodes the frames. Open this file in a browser to play it.
 
-  The overlay follows Bar.cs, Icons.cs, OverlayPainter.cs, ToolbarLayout.cs, StartBar.cs, Magnifier.cs, RecordBar.cs and RecorderBar.cs (colours, icons, sizes, texts)
-  at 200% scaling. The app that is being captured is made up.
+  Everything of SnapLite on the monitor is drawn by SnapLite itself: app/ plays a script against its code and saves the
+  pictures, and this page puts them on a desktop, with the mouse, the camera and the captions. The desktop and the app
+  being captured are made up. The tray menu, the notification and the folder window belong to Windows and are drawn here.
+
+  render.mjs makes the pictures, steps through the scene and encodes the frames. After that, open this file in a browser
+  to play it: scene.html#lang=vi for Vietnamese, &at=20 to start at 20 seconds.
 -->
 <html lang="en">
 <head>
@@ -12,10 +15,8 @@
 <title>SnapLite intro video</title>
 <style>
   :root {
-    --ground: #e6edef; --ink: #14191f; --soft: #4c5a64; --line: #c3ced3;
-    --accent: #14b8a6; --deep: #0f62a8;
-    --bar: #1b1e24; --bar-line: #3a404a; --hover: #31363f; --icon: #f1f4f8; --off: #6b7480; --hint: #a9b2be;
-    --red: #ff3b30; --stop: #ff453a;
+    --ground: #0f1519; --ink: #14191f; --paper: #f4f8f8; --dim: #93a5ab; --line: #2a353b;
+    --accent: #14b8a6; --bright: #3ddbc8; --bar: #1b1e24; --bar-line: #3a404a; --icon: #f1f4f8;
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
@@ -23,154 +24,153 @@
   .abs { position: absolute; left: 0; top: 0; }
   #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
 
-  /* Title and end card */
+  /* The monitor: a picture of 1920×1080 that shrinks to its place on the stage */
+  #screen { position: absolute; overflow: hidden; background: #35687a; }
+  #zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  #world { position: absolute; inset: 0; overflow: hidden; }
+  #world > * { position: absolute; }
+  #taskbar { left: 0; right: 0; bottom: 0; height: 72px; background: #edf2f4; display: flex; align-items: center; justify-content: center; gap: 18px; }
+  #taskbar i { width: 40px; height: 40px; border-radius: 9px; }
+  #tray { position: absolute; right: 28px; top: 0; height: 72px; display: flex; align-items: center; gap: 22px; font-size: 24px; }
+  #tray svg { width: 34px; height: 34px; display: block; }
+
+  .window { position: absolute; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(9, 35, 48, .38); }
+  .titlebar { height: 56px; background: #dfe7ea; display: flex; align-items: center; gap: 14px; padding: 0 24px; font-size: 24px; color: #33414b; }
+  .titlebar svg { width: 28px; height: 28px; }
+  .titlebar b { margin-left: auto; font-weight: 400; letter-spacing: 26px; font-size: 22px; margin-right: -26px; }
+
+  /* The app that is captured */
+  #side { position: absolute; left: 0; top: 56px; width: 410px; bottom: 0; background: #f0f4f5; padding: 28px 20px; font-size: 26px; color: #33414b; }
+  #side div { padding: 14px 20px; border-radius: 8px; }
+  #side div.on { background: #d5e4e6; color: #0c3f4a; font-weight: 600; }
+  .heading { position: absolute; left: 442px; top: 78px; font-size: 44px; font-weight: 600; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
+  .export { position: absolute; left: 1362px; top: 70px; width: 158px; height: 48px; border-radius: 8px; border: 2px solid #c6d3d8; font-size: 24px; line-height: 44px; text-align: center; color: #33414b; }
+  .export.open { background: #d5e4e6; }
+  .panel { position: absolute; left: 442px; top: 172px; width: 1076px; height: 318px; border: 2px solid #dbe3e6; border-radius: 10px; background: #fff; }
+  .panel h3 { font-size: 25px; font-weight: 600; padding: 20px 26px; }
+  .bar { position: absolute; bottom: 48px; width: 84px; background: #6fa3bd; border-radius: 5px 5px 0 0; }
+  .bar.top { background: #0f62a8; }
+  .bar span { position: absolute; left: -30px; right: -30px; top: -38px; text-align: center; font-size: 25px; font-weight: 600; color: #0b4a80; }
+  .day { position: absolute; bottom: 9px; width: 84px; text-align: center; font-size: 22px; color: #5c6a74; }
+  .table { position: absolute; left: 442px; top: 510px; width: 1076px; font-size: 26px; }
+  .row { display: grid; grid-template-columns: 340px 1fr 140px; height: 56px; align-items: center; padding: 0 26px; border-bottom: 2px solid #e6ecee; }
+  .row.head { height: 44px; font-size: 21px; color: #5c6a74; }
+  .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  #dropdown { left: 1330px; top: 236px; width: 310px; height: 246px; padding: 9px 0; background: #fff; border: 2px solid #c6d3d8; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 35, 48, .28); font-size: 26px; }
+  #dropdown div { height: 56px; line-height: 56px; padding: 0 28px; }
+  #dropdown div:first-child { background: #e3edef; }
+
+  /* What belongs to Windows */
+  #menu { padding: 10px; background: #f9fbfb; border: 1px solid #c9d3d7; border-radius: 16px; box-shadow: 0 16px 50px rgba(9, 35, 48, .42); font-size: 24px; }
+  #menu div { height: 50px; line-height: 48px; padding: 0 22px 0 66px; border-radius: 8px; position: relative; white-space: nowrap; display: flex; gap: 60px; }
+  #menu div svg { position: absolute; left: 16px; top: 8px; width: 34px; height: 34px; }
+  #menu div span { margin-left: auto; color: #5c6a74; }
+  #menu div.on { background: #e2e9eb; }
+  #menu div:first-child { font-weight: 600; }
+  #menu div:first-child span { font-weight: 400; }
+  #menu hr { height: 1px; border: 0; margin: 8px 0; background: #d8e0e3; }
+  #toast { right: 28px; bottom: 96px; width: 720px; background: #f7fafb; border-radius: 14px; padding: 24px 28px; box-shadow: 0 14px 40px rgba(9, 35, 48, .4); display: flex; gap: 22px; align-items: center; }
+  #toast svg { width: 60px; height: 60px; flex: none; }
+  #toast b { display: block; font-size: 27px; font-weight: 600; margin-bottom: 4px; }
+  #toast span { display: block; font-size: 22px; line-height: 30px; color: #46545e; }
+
+  #message { left: 860px; top: 200px; width: 860px; height: 740px; }
+  #message .to { padding: 20px 28px; font-size: 25px; color: #46545e; border-bottom: 2px solid #e6ecee; }
+  #message p { padding: 24px 28px 18px; font-size: 28px; }
+  #note { position: absolute; left: 0; top: 290px; white-space: pre-line; line-height: 46px; }
+  #note::after { content: ""; border-left: 2px solid var(--ink); margin-left: 2px; }
+  #paste { position: absolute; left: 28px; top: 212px; width: 736px; border-radius: 6px; box-shadow: 0 0 0 2px #cfd9dd; transform-origin: 50% 40%; }
+
+  #folder { left: 380px; top: 150px; width: 1160px; height: 760px; }
+  #folder .path { display: flex; align-items: center; gap: 18px; height: 72px; padding: 0 28px; font-size: 25px; color: #33414b; border-bottom: 2px solid #e6ecee; }
+  #folder .places { position: absolute; left: 0; top: 128px; bottom: 0; width: 250px; background: #f0f4f5; padding: 20px 16px; font-size: 24px; color: #33414b; }
+  #folder .places div { padding: 11px 18px; border-radius: 8px; }
+  #folder .places div.on { background: #d5e4e6; }
+  #folder .files { position: absolute; left: 270px; top: 150px; right: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  #folder .file { padding: 14px; border-radius: 10px; border: 2px solid transparent; font-size: 20px; line-height: 27px; text-align: center; color: #33414b; overflow-wrap: anywhere; }
+  #folder .file.on { background: #d3edea; border-color: #14b8a6; }
+  #folder .thumb { position: relative; height: 142px; margin-bottom: 10px; border-radius: 6px; overflow: hidden; background: #35687a; box-shadow: 0 0 0 1px #c6d3d8; }
+  #folder .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 60% 60%; display: block; }
+  #folder .thumb::after { content: ""; position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(15, 21, 25, .72); }
+  #folder .thumb::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 50%; margin: -10px -6px; border: 10px solid transparent; border-left: 16px solid #fff; border-right: 0; }
+
+  #settings .titlebar { background: #eceef2; }
+  #settings.dark .titlebar { background: #181a20; color: #f1f4f8; }
+  #settings img { display: block; }
+  #bar, #count { border-radius: 16px; box-shadow: 0 10px 34px rgba(9, 35, 48, .4); }
+  #pinned { box-shadow: 0 0 0 2px var(--accent), 0 20px 50px rgba(9, 35, 48, .45); }
+  #pinned img { display: block; width: 100%; height: 100%; }
+
+  /* Captions */
+  .caption { position: absolute; left: 0; right: 0; top: 944px; height: 118px; display: flex; align-items: center; justify-content: center; gap: 26px; color: var(--paper); font-size: 47px; font-weight: 600; letter-spacing: -.9px; white-space: nowrap; }
+  .keys { display: flex; gap: 10px; }
+  .key { display: inline-block; min-width: 70px; height: 68px; padding: 0 20px; text-align: center; font-size: 30px; line-height: 62px; letter-spacing: 0; color: var(--ink); background: #fff; border-radius: 12px; border: 2px solid #b5c2c8; box-shadow: 0 6px 0 #7d8f97; }
+  .key.down { transform: translateY(6px); box-shadow: 0 0 0 #7d8f97; background: #a9ece3; }
+
+  /* Title and end card, on the wallpaper */
   .mark { display: flex; align-items: center; gap: 44px; position: absolute; left: 0; right: 0; top: 356px; height: 260px; justify-content: center; }
   .mark svg { width: 188px; height: 188px; }
   .mark span { font-size: 208px; font-weight: 600; letter-spacing: -8px; line-height: 1; padding-bottom: 22px; }
   .under { position: absolute; left: 0; right: 0; text-align: center; color: #fff; }
-
-  /* The monitor */
-  #screen { position: absolute; left: 240px; top: 44px; width: 1440px; height: 810px; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 10px #14191f, 0 40px 60px -30px rgba(20, 45, 60, .45); background: #35687a; }
-  #zoom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
-  #world { position: absolute; inset: 0; overflow: hidden; }
-  #taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; background: #edf2f4; display: flex; align-items: center; justify-content: center; gap: 18px; }
-  #taskbar i { width: 40px; height: 40px; border-radius: 9px; }
-  #tray { position: absolute; right: 28px; top: 0; height: 72px; display: flex; align-items: center; gap: 22px; font-size: 24px; }
-  #tray svg { width: 34px; height: 34px; }
-
-  .window { position: absolute; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(9, 35, 48, .35); }
-  .titlebar { height: 56px; background: #dfe7ea; display: flex; align-items: center; padding: 0 24px; font-size: 24px; color: #33414b; }
-  .titlebar b { margin-left: auto; font-weight: 400; letter-spacing: 26px; font-size: 22px; }
-  #side { position: absolute; left: 0; top: 56px; width: 280px; bottom: 0; background: #f0f4f5; padding: 28px 20px; font-size: 26px; color: #33414b; }
-  #side div { padding: 14px 20px; border-radius: 8px; }
-  #side div.on { background: #d5e4e6; color: #0c3f4a; font-weight: 600; }
-  .heading { position: absolute; left: 312px; top: 82px; font-size: 44px; font-weight: 600; letter-spacing: -.8px; }
-  .panel { position: absolute; left: 312px; top: 172px; width: 1076px; height: 318px; border: 2px solid #dbe3e6; border-radius: 10px; }
-  .panel h3 { font-size: 25px; font-weight: 600; padding: 20px 26px; }
-  .bar { position: absolute; bottom: 48px; width: 84px; background: #6fa3bd; border-radius: 5px 5px 0 0; }
-  .bar.top { background: #0f62a8; }
-  .day { position: absolute; bottom: 9px; width: 84px; text-align: center; font-size: 22px; color: #5c6a74; }
-  .table { position: absolute; left: 312px; top: 510px; width: 1076px; font-size: 26px; }
-  .row { display: grid; grid-template-columns: 340px 1fr 140px; height: 56px; align-items: center; padding: 0 26px; border-bottom: 2px solid #e6ecee; }
-  .row.head { height: 44px; font-size: 21px; color: #5c6a74; }
-  .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-
-  /* The overlay */
   .lit { position: absolute; box-shadow: 0 0 0 4000px rgba(0, 0, 0, .5); }
-  .target { box-shadow: inset 0 0 0 6px var(--accent), 0 0 0 4000px rgba(0, 0, 0, .5); }
-  .box { position: absolute; background: var(--bar); border: 2px solid var(--bar-line); border-radius: 22px; color: var(--icon); box-shadow: 0 4px 18px rgba(0, 0, 0, .36); }
-  .size { border-radius: 12px; font-size: 24px; line-height: 32px; padding: 6px 16px; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: none; }
-  .cell { position: absolute; top: 8px; height: 68px; }
-  .cell u { position: absolute; inset: 2px; border-radius: 14px; }
-  .cell svg { position: absolute; left: 14px; top: 14px; width: 40px; height: 40px; }
-  .cell.copy u { inset: 0; background: var(--accent); }
-  .cell.copy svg { left: 14px; top: 16px; width: 36px; height: 36px; }
-  .cell.copy b { position: absolute; left: 58px; top: 0; font-size: 26px; font-weight: 400; line-height: 66px; color: #fff; }
-  #tools hr { position: absolute; top: 28px; width: 2px; height: 28px; border: 0; margin: 0; background: var(--bar-line); }
-  #start { left: 50%; top: 32px; transform: translateX(-50%); display: flex; gap: 10px; padding: 8px; font-size: 26px; line-height: 64px; white-space: nowrap; }
-  #start span { display: flex; align-items: center; padding: 0 14px 0 20px; border-radius: 14px; background: var(--hover); }
-  #start span:first-child { background: none; color: var(--hint); margin-right: -10px; padding-right: 20px; }
-  #start kbd { width: 36px; height: 36px; margin-left: 15px; border-radius: 8px; background: var(--bar); color: var(--hint); font: 22px/34px "Segoe UI Variable Display", "Segoe UI", sans-serif; text-align: center; }
-  #loupe { width: 290px; height: 250px; border-radius: 16px; font-size: 24px; }
-  #loupe i { position: absolute; left: 8px; top: 8px; width: 270px; height: 156px; }
-  #loupe i::after { content: ""; position: absolute; left: 126px; top: 69px; width: 18px; height: 18px; border: 2px solid #14191f; outline: 2px solid #fff; }
-  #loupe b { position: absolute; left: 40px; top: 166px; font-weight: 400; }
-  #loupe em { position: absolute; left: 10px; top: 174px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--off); }
-  #loupe span { position: absolute; left: 10px; top: 200px; font-size: 22px; color: var(--hint); }
-  #rec { display: flex; align-items: center; padding: 8px; height: 76px; border-radius: 16px; font-size: 26px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  #rec i { width: 20px; height: 20px; border-radius: 50%; margin: 0 16px; box-shadow: inset 0 0 0 3px var(--stop); }
-  #rec b { font-weight: 400; width: 152px; }
-  #rec span { display: flex; align-items: center; gap: 9px; height: 56px; margin-left: 10px; padding: 0 20px 0 17px; border-radius: 12px; }
-  #rec svg { width: 32px; height: 32px; }
-  #rec .stop { width: 158px; } #rec .stop svg { color: var(--stop); }
-  #setup { display: flex; padding: 8px; height: 116px; border-radius: 24px; font-size: 22px; line-height: 28px; }
-  #setup div { position: relative; min-width: 100px; margin: 0 2px; padding: 58px 12px 0; border-radius: 16px; text-align: center; white-space: nowrap; }
-  #setup .on { background: rgba(20, 184, 166, .18); }
-  #setup svg { position: absolute; left: 50%; top: 11px; width: 40px; height: 40px; margin-left: -20px; color: var(--accent); }
-  #setup .off { color: var(--off); } #setup .off svg { color: var(--off); }
-  #setup hr { width: 2px; margin: 10px; border: 0; background: var(--bar-line); }
-  #setup .go { width: 184px; margin: 8px 18px 8px 8px; padding: 0 0 0 36px; background: #e5342a; color: #fff; font-size: 28px; line-height: 76px; }
-  #setup .go::before { content: ""; position: absolute; left: 26px; top: 28px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
-  #setup .x { min-width: 0; width: 68px; padding: 0; } #setup .x svg { top: 28px; color: var(--icon); }
-
-  #typed { position: absolute; color: var(--red); font: 40px/52px "Segoe UI", sans-serif; white-space: pre; }
-  #toast { position: absolute; right: 28px; bottom: 96px; width: 600px; background: #f7fafb; border-radius: 14px; padding: 24px 28px; box-shadow: 0 14px 40px rgba(9, 35, 48, .4); display: flex; gap: 22px; align-items: center; }
-  #toast svg { width: 60px; height: 60px; flex: none; }
-  #toast b { display: block; font-size: 27px; font-weight: 600; }
-  #toast span { font-size: 23px; color: #46545e; }
-
-  #message { left: 860px; top: 250px; width: 860px; height: 690px; }
-  #message .to { padding: 20px 28px; font-size: 25px; color: #46545e; border-bottom: 2px solid #e6ecee; }
-  #message p { padding: 24px 28px 18px; font-size: 28px; }
-  #paste { position: absolute; left: 28px; top: 206px; width: 684px; height: 458px; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 2px #cfd9dd; transform-origin: 50% 40%; }
-  #paste > div { position: absolute; left: 0; top: 0; width: 1140px; height: 764px; transform: scale(.6); transform-origin: 0 0; }
-
-  /* Captions */
-  .caption { position: absolute; left: 0; right: 0; top: 900px; height: 130px; display: flex; align-items: center; justify-content: center; gap: 30px; font-size: 54px; font-weight: 600; letter-spacing: -1.2px; white-space: nowrap; }
-  .keys { display: flex; gap: 12px; }
-  .key { display: inline-block; min-width: 76px; height: 76px; padding: 0 22px; text-align: center; font-size: 32px; line-height: 70px; letter-spacing: 0; background: #fff; border-radius: 12px; border: 2px solid #b5c2c8; box-shadow: 0 6px 0 #b5c2c8; }
+  .size { position: absolute; background: var(--bar); border: 2px solid var(--bar-line); color: var(--icon); border-radius: 12px; font-size: 24px; line-height: 32px; padding: 6px 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
   /* Measurements */
-  #facts { position: absolute; left: 260px; right: 260px; top: 128px; }
-  #facts h2 { font-size: 72px; font-weight: 600; letter-spacing: -2px; margin-bottom: 38px; }
-  .fact { display: grid; grid-template-columns: 1fr 520px; align-items: baseline; padding: 26px 0; border-top: 3px solid var(--line); font-size: 46px; }
-  .fact b { font-size: 84px; line-height: 1; font-weight: 600; letter-spacing: -2.5px; color: #0b5790; font-variant-numeric: tabular-nums; }
+  #facts { position: absolute; left: 260px; right: 260px; top: 150px; color: var(--paper); }
+  #facts h2 { font-size: 72px; font-weight: 600; letter-spacing: -2px; margin-bottom: 44px; }
+  .fact { display: grid; grid-template-columns: 1fr 520px; align-items: baseline; padding: 26px 0; border-top: 2px solid var(--line); font-size: 44px; color: #c3d0d4; }
+  .fact b { font-size: 84px; line-height: 1; font-weight: 600; letter-spacing: -2.5px; color: var(--bright); font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="facts"></div>
   <div id="screen"><div id="zoom"><div id="world">
-    <svg class="abs" width="1920" height="1080" viewBox="0 0 1920 1080">
+    <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0">
       <rect width="1920" height="1080" fill="#8fbcc0"/>
       <circle cx="1530" cy="250" r="150" fill="#f2dfb8"/>
       <path d="M0 520C300 380 560 430 860 560S1500 640 1920 430V1080H0z" fill="#5f98a5"/>
       <path d="M0 760C380 560 700 700 1040 790S1640 720 1920 640V1080H0z" fill="#35687a"/>
       <path d="M0 930C460 800 900 960 1300 930S1760 860 1920 850V1080H0z" fill="#1f4657"/>
     </svg>
+    <div id="name" style="left:0;top:0;width:1920px;height:1080px">
+      <div class="mark"><span class="logo" style="display:contents"></span><span>SnapLite</span></div>
+      <div id="namelit" class="lit"></div>
+      <div id="nameframe" class="abs"></div>
+      <div id="namesize" class="size"></div>
+      <div id="tagline" class="under" style="top:736px;font-size:58px;font-weight:600;letter-spacing:-1.2px"></div>
+      <div id="license" class="under" style="top:732px;font-size:48px;font-weight:600;letter-spacing:-1px"></div>
+      <div id="url" class="under" style="top:814px;font-size:40px">nhutruong-struct.github.io/snap-lite</div>
+    </div>
+    <div class="window" id="app" style="left:120px;top:110px;width:1550px;height:820px"></div>
+    <div id="dropdown"></div>
+    <div class="window" id="message"></div>
+    <div class="window" id="folder"></div>
+    <div class="window" id="settings"><div class="titlebar"><span class="logo" style="display:contents"></span><span></span><b>–×</b></div><img alt=""></div>
+    <div id="pinned"><img alt=""></div>
     <div id="taskbar">
       <i style="background:#0f62a8"></i><i style="background:#f0b429"></i><i style="background:#5f98a5"></i><i style="background:#33414b"></i>
       <div id="tray"><span id="trayicon"></span><span>09:41</span></div>
     </div>
-    <div class="window" id="app" style="left:250px;top:110px;width:1420px;height:820px"></div>
-    <div class="window" id="message">
-      <div class="titlebar">New message<b>–□×</b></div>
-      <div class="to">To: Shop team</div>
-      <p>Saturday was our best day yet.</p>
-      <div id="paste"><div id="pasted"></div></div>
-    </div>
-    <div id="toast"><span id="toasticon"></span><div><b></b><span></span></div></div>
-
-    <div id="overlay" class="abs" style="width:1920px;height:1080px">
-      <div id="lit" class="lit"></div>
-      <div id="shapes" class="abs"></div>
-      <div id="frame" class="abs"></div>
-      <div id="size" class="box size"></div>
-      <div id="tools" class="box"></div>
-      <div id="setup" class="box"></div>
-      <div id="start" class="box"><span></span><span>Full screen<kbd>F</kbd></span><span>Without taskbar<kbd>W</kbd></span></div>
-      <div id="loupe" class="box"><i></i><em></em><b></b><span>C: copy the color</span></div>
-    </div>
-    <div id="rec" class="box"><i></i><b></b><span class="pause"></span><span class="stop"></span><span class="discard"></span></div>
-    <svg id="ripple" class="abs" width="120" height="120" viewBox="-60 -60 120 120"><circle fill="none" stroke="#14b8a6" stroke-width="6"/></svg>
-    <svg id="cursor" class="abs" width="44" height="60" viewBox="0 0 22 30"><path d="M2 2v20.5l4.9-4.6 3.4 7.9 3.9-1.7-3.4-7.7h6.7z" fill="#fff" stroke="#14191f" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <div id="menu"></div>
+    <div id="toast"><i class="logo" style="display:contents"></i><div><b></b><span></span></div></div>
+    <canvas id="shot" width="1920" height="1080" style="left:0;top:0"></canvas>
+    <div id="flash" style="inset:0"></div>
+    <canvas id="rings" width="1920" height="1080" style="left:0;top:0"></canvas>
+    <canvas id="bar"></canvas>
+    <canvas id="count" width="264" height="264" style="opacity:.91"></canvas>
+    <svg id="ripple" width="120" height="120" viewBox="-60 -60 120 120"><circle fill="none" stroke="#fff" stroke-width="5"/></svg>
+    <svg id="cursor" width="64" height="64" viewBox="-16 -16 32 32" overflow="visible"></svg>
   </div></div></div>
   <div id="captions"></div>
-  <div id="card" class="abs" style="width:1920px;height:1080px;overflow:hidden">
-    <div class="mark"><span id="markicon" style="display:contents"></span><span>SnapLite</span></div>
-    <div id="cardlit" class="lit"></div>
-    <div id="cardframe" class="abs"></div>
-    <div id="cardsize" class="box size"></div>
-    <div id="tagline" class="under" style="top:742px;font-size:58px;font-weight:600;letter-spacing:-1.2px">A lightweight screenshot tool for Windows</div>
-    <div id="license" class="under" style="top:732px;font-size:48px;font-weight:600;letter-spacing:-1px">Free and open source, MIT license</div>
-    <div id="url" class="under" style="top:814px;font-size:40px">github.com/nhutruong-struct/snap-lite</div>
-    <svg id="cardcursor" class="abs" width="44" height="60" viewBox="0 0 22 30"><path d="M2 2v20.5l4.9-4.6 3.4 7.9 3.9-1.7-3.4-7.7h6.7z" fill="#fff" stroke="#14191f" stroke-width="1.6" stroke-linejoin="round"/></svg>
-  </div>
 </div>
 
 <script>
 'use strict';
-const DURATION = 45;
+const options = new URLSearchParams(location.hash.slice(1)), LANG = options.get('lang') === 'vi' ? 'vi' : 'en';
+const FOLDER = options.get('clips') ?? `../../dist/intro-video/${LANG}/`;
+const say = (en, vi) => LANG === 'vi' ? vi : en;
+document.documentElement.lang = LANG;
 
 const $ = id => document.getElementById(id);
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -181,320 +181,471 @@ const run = (t, a, b, f = ease) => f(clamp((t - a) / (b - a)));
 /** Fades in at a and out before b. */
 const during = (t, a, b, d = .25) => Math.min(run(t, a, a + d, out), 1 - run(t, b - d, b, out));
 const mix = (a, b, v) => a + (b - a) * v;
-const mixRect = (a, b, v) => a.map((x, i) => mix(x, b[i], v));
+const mixAll = (a, b, v) => a.map((x, i) => mix(x, b[i], v));
 /** Value at t of a track of [time, ...numbers], eased between its points. */
 function track(t, points) {
   if (t <= points[0][0]) return points[0].slice(1);
   for (let i = 1; i < points.length; i++)
-    if (t < points[i][0]) return mixRect(points[i - 1].slice(1), points[i].slice(1), run(t, points[i - 1][0], points[i][0]));
+    if (t < points[i][0]) return mixAll(points[i - 1].slice(1), points[i].slice(1), run(t, points[i - 1][0], points[i][0]));
   return points.at(-1).slice(1);
 }
-const show = (el, opacity) => { el.style.opacity = opacity; el.style.visibility = opacity > 0 ? 'visible' : 'hidden'; };
-const place = (el, [l, t, r, b]) => Object.assign(el.style, { left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px' });
+const show = (el, opacity = 1) => { el.style.opacity = opacity; el.style.visibility = opacity > 0 ? 'visible' : 'hidden'; };
 const at = (el, x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; };
+const place = (el, [l, t, r, b]) => { at(el, l, t); el.style.width = r - l + 'px'; el.style.height = b - t + 'px'; };
 
 // ---- icons, from Icons.cs and make-icon.ps1
 const LOGO = `<svg viewBox="0 0 32 32"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#14b8a6"/><stop offset="1" stop-color="#0f62a8"/></linearGradient></defs>
   <rect width="32" height="32" rx="7" fill="url(#g)"/><path d="M12.5 7H7v5.5M19.5 7H25v5.5M25 19.5V25h-5.5M7 19.5V25h5.5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="3.6" fill="#fff"/></svg>`;
 const RECDOT = `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#fff" stroke="#b5c2c8"/><circle cx="16" cy="16" r="11.5" fill="#ff3b30"/></svg>`;
-/** Lines in the colour of the text, as Icons.cs draws them. */
-const ink = (d, w = 1.5) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`, solid = d => `<path d="${d}" fill="currentColor"/>`;
-const ring = (cx, cy, rx, ry = rx) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
-const round = (x, y, w, h, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
-let mosaic = '';
-for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++)
-  mosaic += `<rect x="${4 + x * 3}" y="${4 + y * 3}" width="3" height="3" fill="currentColor" opacity="${(x + y) % 2 === 0 ? 1 : x * y % 3 === 0 ? .25 : .5}"/>`;
-const ICONS = {
-  pen: ink('M3.5 16.5L4.4 12.6L13.1 3.9L16.1 6.9L7.4 15.6zM11 6L14 9'),
-  line: ink('M4 16L16 4', 1.7),
-  arrow: ink('M4 16L15.5 4.5M8.5 4.5H15.5V11.5', 1.65),
-  box: round(3, 4.5, 14, 11, 2),
-  ellipse: ring(10, 10, 7.2, 5.8),
-  marker: ink('M7 9.5L12.5 3.2L16.6 6.8L11 13z') + solid('M7 9.5L11 13L8.6 14.2H5.2z') + '<path d="M4 17.3H16" stroke="#ffd60a" stroke-width="2.2" stroke-linecap="round"/>',
-  text: ink('M4.5 6.5V4H15.5V6.5M10 4V16M7.8 16H12.2'),
-  step: ring(10, 10, 7) + ink('M8.5 7.9L10.4 6.5V13.5'),
-  pixelate: mosaic,
-  color: '<circle cx="10" cy="10" r="6" fill="#ff3b30"/><circle cx="10" cy="10" r="7.2" fill="none" stroke="#fff" stroke-width="1.5"/>',
-  undo: ink('M4 7.5H12A4 4 0 0 1 12 15.5H7.5M7.3 4.2L4 7.5L7.3 10.8'),
-  redo: ink('M16 7.5H8A4 4 0 0 0 8 15.5H12.5M12.7 4.2L16 7.5L12.7 10.8'),
-  pin: ink('M6.6 3.2H13.4M8 3.2V8.2L5.4 11.6H14.6L12 8.2V3.2M10 11.6V17'),
-  save: ink('M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5'),
-  copy: round(7, 7, 10, 10, 2) + ink('M4.6 13H4L3 12V4L4 3H12L13 4V4.6'),
-  close: ink('M5 5L15 15M15 5L5 15', 1.65),
-  pause: ink('M7 5.5V14.5M13 5.5V14.5', 2.4),
-  stop: solid('M5.5 5.5H14.5V14.5H5.5z') + ink('M5.5 5.5H14.5V14.5H5.5z'),
-  trash: ink('M3.8 5.6H16.2M7.8 5.4L8.2 3.2H11.8L12.2 5.4M5.3 5.6L6.2 16.8H13.8L14.7 5.6') + ink('M8.5 8.6L8.7 13.8M11.5 8.6L11.3 13.8', 1.2),
-};
-const icon = name => `<svg viewBox="0 0 20 20">${ICONS[name]}</svg>`;
+const icon = d => `<svg viewBox="0 0 20 20"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const circle = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+const SCREEN = 'M4.6 3.6H15.4A1.8 1.8 0 0 1 17.2 5.4V12.2A1.8 1.8 0 0 1 15.4 14H4.6A1.8 1.8 0 0 1 2.8 12.2V5.4A1.8 1.8 0 0 1 4.6 3.6zM7 17H13M10 14V17';
+const MENU = [
+  [say('Capture region or window', 'Chụp vùng hoặc ứng dụng'), icon('M7.5 3.5H3.5V7.5M12.5 3.5H16.5V7.5M3.5 12.5V16.5H7.5M16.5 12.5V16.5H12.5M10 7.4V12.6M7.4 10H12.6'), 'PrtSc'],
+  [say('Capture in 5 seconds', 'Chụp sau 5 giây'), icon(circle(10, 11, 6.4) + 'M10 7.8V11L12.4 12.6M8 1.9H12')],
+  [say('Save full screen', 'Lưu toàn màn hình'), icon(SCREEN), 'Shift+PrtSc'],
+  [say('Save full screen without taskbar', 'Lưu toàn màn hình, không TaskBar'), icon(SCREEN + 'M5.6 11.2H14.4')], null,
+  [say('Record the screen', 'Quay video màn hình'), `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="3.6" fill="#ff453a"/></svg>`, 'Ctrl+PrtSc'], null,
+  [say('Open image folder', 'Mở thư mục ảnh'), icon('M5 3.8H15A2.2 2.2 0 0 1 17.2 6V14A2.2 2.2 0 0 1 15 16.2H5A2.2 2.2 0 0 1 2.8 14V6A2.2 2.2 0 0 1 5 3.8zM3.4 14.2L7.6 9.4L10.8 13L12.4 11.4L16 15' + circle(13.1, 7.3, 1.1))],
+  [say('Open video folder', 'Mở thư mục video'), icon('M4.6 5.2H10.8A2 2 0 0 1 12.8 7.2V12.8A2 2 0 0 1 10.8 14.8H4.6A2 2 0 0 1 2.6 12.8V7.2A2 2 0 0 1 4.6 5.2zM12.8 9L17.2 6.4V13.6L12.8 11')],
+  [say('Settings…', 'Cài đặt…'), icon('M3 5H10.5M14.5 5H17M3 10H4.5M8.5 10H17M3 15H9M13 15H17' + circle(12.5, 5, 2) + circle(6.5, 10, 2) + circle(11, 15, 2))],
+  [say('About', 'Giới thiệu'), icon(circle(10, 10, 7.2) + 'M10 9.4V13.8M10 6.7V6.8')], null,
+  [say('Exit', 'Thoát'), icon('M13.9 5A6.6 6.6 0 1 1 6.1 5M10 2.8V9.4')],
+];
+$('menu').innerHTML = MENU.map(m => m ? `<div>${m[1]}${m[0]}${m[2] ? `<span>${m[2]}</span>` : ''}</div>` : '<hr>').join('');
 
 // ---- the captured app
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ORDERS = [42, 38, 51, 47, 63, 88, 71];
-const PEOPLE = [['Ada Moss', 'ada.moss@example.com', 14], ['Ben Okafor', 'ben.okafor@example.com', 11], ['Chi Tran', 'chi.tran@example.com', 9], ['Dana Reyes', 'dana.reyes@example.com', 8]];
-const DOCUMENT = `<div class="heading"><span class="total">400</span> orders this week</div>
-  <div class="panel"><h3>Orders per day</h3>${DAYS.map((d, i) => `<div class="bar${i === 5 ? ' top' : ''}" style="left:${60 + i * 145}px;height:${ORDERS[i] * 2.1}px"></div><div class="day" style="left:${60 + i * 145}px">${d}</div>`).join('')}</div>
-  <div class="table"><div class="row head"><span>Customer</span><span>Email</span><span>Orders</span></div>${PEOPLE.map(p => `<div class="row"><span>${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span></div>`).join('')}</div>`;
-$('app').innerHTML = `<div class="titlebar">Weekly report<b>–□×</b></div><div id="side"><div>Overview</div><div class="on">Orders</div><div>Customers</div><div>Stock</div></div>${DOCUMENT}`;
+const DAYS = say(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']), ORDERS = [42, 38, 51, 47, 63, 88, 71];
+const PEOPLE = say(
+  [['Ada Moss', 'ada.moss@example.com', 14], ['Ben Okafor', 'ben.okafor@example.com', 11], ['Chi Tran', 'chi.tran@example.com', 9], ['Dana Reyes', 'dana.reyes@example.com', 8]],
+  [['Phạm An', 'pham.an@example.com', 14], ['Lê Bình', 'le.binh@example.com', 11], ['Trần Chi', 'tran.chi@example.com', 9], ['Vũ Dũng', 'vu.dung@example.com', 8]]);
+$('app').innerHTML = `<div class="titlebar">${say('Weekly report', 'Báo cáo tuần')}<b>–□×</b></div>
+  <div id="side">${say(['Overview', 'Orders', 'Customers', 'Stock'], ['Tổng quan', 'Đơn hàng', 'Khách hàng', 'Kho']).map((s, i) => `<div${i === 1 ? ' class="on"' : ''}>${s}</div>`).join('')}</div>
+  <div class="heading"><span class="total"></span> ${say('orders this week', 'đơn hàng tuần này')}</div><div class="export">${say('Export', 'Xuất')} ▾</div>
+  <div class="panel"><h3>${say('Orders per day', 'Đơn hàng theo ngày')}</h3>${DAYS.map((d, i) => `<div class="bar" style="left:${60 + i * 145}px"><span></span></div><div class="day" style="left:${60 + i * 145}px">${d}</div>`).join('')}</div>
+  <div class="table"><div class="row head">${say(['Customer', 'Email', 'Orders'], ['Khách hàng', 'Email', 'Số đơn']).map(s => `<span>${s}</span>`).join('')}</div>${PEOPLE.map(p => `<div class="row"><span>${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span></div>`).join('')}</div>`;
+$('dropdown').innerHTML = say(['PDF', 'Spreadsheet', 'Print…', 'Copy link'], ['PDF', 'Bảng tính', 'In…', 'Copy liên kết']).map(s => `<div>${s}</div>`).join('');
 
-const SIDE = [250, 166, 530, 930], CHART = [562, 282, 1638, 600], DOC = [530, 166, 1670, 930];
-
-// ---- what is drawn on the picture; coordinates are those of the screen
-const EMAILS = [892, 668, 1230, 886];
-const EMAIL_ENDS = [1185, 1201, 1164, 1201];
-const BLOCK = 20;
-const shade = (x, y) => { const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return v - Math.floor(v); };
-function pixels(l, t, r, b) {
-  let s = '';
-  for (let y = Math.floor(t / BLOCK) * BLOCK; y < b; y += BLOCK) for (let x = Math.floor(l / BLOCK) * BLOCK; x < r; x += BLOCK) {
-    const x0 = Math.max(x, l), y0 = Math.max(y, t), w = Math.min(x + BLOCK, r) - x0, h = Math.min(y + BLOCK, b) - y0;
-    // How much of the block a line of text covers decides how dark its average is.
-    let ink = 0;
-    EMAIL_ENDS.forEach((end, i) => {
-      const top = 664 + i * 56 + 17, across = Math.min(x0 + w, end) - Math.max(x0, 902), down = Math.min(y0 + h, top + 24) - Math.max(y0, top);
-      if (across > 0 && down > 0) ink += across * down / (w * h) * (.24 + .26 * shade(x, y));
-    });
-    const c = Math.round(255 - ink * 235);
-    s += `<rect x="${x0}" y="${y0}" width="${w + .5}" height="${h + .5}" fill="rgb(${c},${c},${c})"/>`;
-  }
-  return s;
-}
-function arrow(x1, y1, x2, y2, w = 8) {
-  const d = Math.hypot(x2 - x1, y2 - y1);
-  if (d < 1) return '';
-  const ux = (x2 - x1) / d, uy = (y2 - y1) / d, head = Math.min(w * 4, d), half = head * .45, bx = x2 - ux * head, by = y2 - uy * head;
-  return `<path d="M${x1} ${y1}L${bx + ux * head * .3} ${by + uy * head * .3}" stroke="#ff3b30" stroke-width="${w}" stroke-linecap="round"/><path d="M${x2} ${y2}L${bx - uy * half} ${by + ux * half}L${bx + uy * half} ${by - ux * half}z" fill="#ff3b30"/>`;
-}
-const TYPED = 'Best day yet';
-/** Everything drawn so far at t, as markup in screen coordinates. */
-function drawing(t) {
-  const box = run(t, 12.7, 13.5), arr = run(t, 14.8, 15.5), pix = run(t, 18.9, 20);
-  let s = '';
-  if (pix > 0) s += pixels(EMAILS[0], EMAILS[1], mix(EMAILS[0] + 4, EMAILS[2], pix), mix(EMAILS[1] + 4, EMAILS[3], pix));
-  if (box > 0) s += `<rect x="1322" y="350" width="${134 * box}" height="${242 * box}" fill="none" stroke="#ff3b30" stroke-width="8"/>`;
-  if (arr > 0) s += arrow(1096, 336, mix(1096, 1304, arr), mix(336, 384, arr));
-  const typed = TYPED.slice(0, Math.floor(clamp((t - 16.7) / 1) * TYPED.length));
-  const caret = t > 16.5 && t < 18.2 && (t * 2 % 1 < .6 || t < 17.8) ? '<span style="border-left:3px solid #ff3b30"></span>' : '';
-  return `<svg class="abs" width="1920" height="1080" viewBox="0 0 1920 1080">${s}</svg><div id="typed" style="left:858px;top:300px">${typed}${caret}</div>`;
+/** The chart, which goes on while it is recorded. */
+function chart(orders = ORDERS, selected = 5, label = false) {
+  $('app').querySelectorAll('.bar').forEach((bar, i) => {
+    bar.className = i === selected ? 'bar top' : 'bar';
+    bar.style.height = orders[i] * 2.1 + 'px';
+    bar.firstElementChild.textContent = label && i === selected ? Math.round(orders[i]) : '';
+  });
+  $('app').querySelector('.total').textContent = Math.round(orders.reduce((a, b) => a + b));
 }
 
-// ---- parts of the overlay
-const GROUPS = [['pen', 'line', 'arrow', 'box', 'ellipse', 'marker', 'text', 'step', 'pixelate'], ['color', 'undo', 'redo'], ['pin', 'save', 'copy', 'close']];
-const SPOTS = {}, COPY_WIDTH = 142;
-let along = 10, parts = '';
-GROUPS.forEach((group, i) => {
-  if (i) { parts += `<hr style="left:${along + 8}px">`; along += 21; }
-  for (const name of group) {
-    const wide = name === 'copy', width = wide ? COPY_WIDTH : 68;
-    if (wide) along += 10;
-    SPOTS[name] = along + width / 2;
-    parts += `<div class="cell${wide ? ' copy' : ''}" data-id="${name}" style="left:${along - 2}px;width:${width}px"><u></u>${icon(name)}${wide ? '<b>Copy</b>' : ''}</div>`;
-    along += wide ? width + 10 : width;
-  }
-});
-$('tools').innerHTML = parts;
-const TOOLS_WIDTH = along + 10, TOOLS_LEFT = Math.round((DOC[0] + DOC[2] - TOOLS_WIDTH) / 2);
-const TOOLBAR = [TOOLS_LEFT, DOC[3] + 20, TOOLS_LEFT + TOOLS_WIDTH, DOC[3] + 108];
-const toolAt = n => [TOOLBAR[0] + SPOTS[n] + 6, TOOLBAR[1] + 50];
+// ---- the other windows
+$('message').innerHTML = `<div class="titlebar">${say('New message', 'Tin nhắn mới')}<b>–□×</b></div><div class="to">${say('To: Shop team', 'Tới: Nhóm bán hàng')}</div>
+  <p>${say('Saturday was our best day yet.', 'Thứ Bảy là ngày bán chạy nhất từ trước đến nay.')}</p><img id="paste" alt=""><p id="note"></p>`;
+const WALL = document.querySelector('#world > svg').innerHTML;
+const VIDEO = 'SnapLite_2026-12-23_09-41-26.mp4';
+$('folder').innerHTML = `<div class="titlebar">SnapLite<b>–□×</b></div><div class="path">←&ensp;→&ensp;↑ <span>Videos&ensp;›&ensp;SnapLite</span></div>
+  <div class="places">${say(['Home', 'Desktop', 'Documents', 'Pictures', 'Videos'], ['Trang chủ', 'Màn hình nền', 'Tài liệu', 'Hình ảnh', 'Video']).map((s, i) => `<div${i === 4 ? ' class="on"' : ''}>${s}</div>`).join('')}</div>
+  <div class="files">${['SnapLite_2026-12-21_15-20-08.mp4', 'SnapLite_2026-12-22_10-05-41.gif', 'SnapLite_2026-12-22_16-32-55.mp4', VIDEO].map((f, i) => `<div class="file${f === VIDEO ? ' on' : ''}"><div class="thumb">${i % 2 ? '<img alt="">' : `<svg width="100%" height="100%" viewBox="${[900, 0, 0][i]} ${[100, 0, 380][i]} ${[1000, 0, 1240][i]} ${[520, 0, 640][i]}" preserveAspectRatio="xMidYMid slice">${WALL}</svg>`}</div>${f}</div>`).join('')}</div>`;
+$('settings').querySelector('.titlebar span:nth-child(2)').textContent = say('SnapLite settings', 'Cài đặt SnapLite');
+for (const el of document.querySelectorAll('.logo')) el.innerHTML = LOGO;
 
-// The bar at the area to record: what goes into the video. What is off is struck through.
-const STRIKE = '<path d="M3.9 2.5L18.9 17.5" stroke="#1b1e24" stroke-width="1.8"/>' + ink('M2.5 2.5L17.5 17.5', 1.6);
-const CHOICES = [
-  ['Computer', true, solid('M3 7.5H6L10 4V16L6 12.5H3z') + ink('M12.75 7.4A2.5 3 0 0 1 12.75 12.6M15.26 5.1A5.25 6 0 0 1 15.26 14.9')],
-  ['Microphone', false, '<path d="M10 5.5V9.5" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>' + ink('M15.1 10.1A5.2 5.2 0 0 1 4.9 10.1M10 14.6V17.2M7 17.2H13')],
-  ['Pointer', true, solid('M5 2.5V15.6L8.3 12.6L10.6 17.6L13 16.5L10.7 11.7L15 11.4z')],
-  ['Click ring', true, ring(10, 10, 7.2) + '<circle cx="10" cy="10" r="4.4" fill="currentColor" opacity=".44"/><circle cx="10" cy="10" r="2" fill="currentColor"/>'],
-  ['Click sound', false, solid('M8 7V17.4L10.6 15L12.4 18.6L14.2 17.8L12.5 14.2L16 13.9z') + ink('M8 1.8V3.8M2.6 7.2H4.6M4.1 3.3L5.5 4.7M11.9 3.3L10.5 4.7')],
-  ['No wait', false, ring(10, 11, 6.4) + ink('M10 7.8V11L12.4 12.6M8 1.9H12')],
-  ['30 fps', true, ink('M3.23 14.26A7.2 7.2 0 1 1 16.77 14.26M10 11.8L13.4 8.2') + '<circle cx="10" cy="11.8" r="1.4" fill="currentColor"/>'],
-  ['MP4', true, round(2.8, 4, 14.4, 12, 2) + ink('M6.4 4.2V15.8M13.6 4.2V15.8M3 10H6.2M13.8 10H17', 1.35)],
-];
-$('setup').innerHTML = CHOICES.map(([label, on, icon]) => `<div class="${on ? 'on' : 'off'}"><svg viewBox="0 0 20 20">${icon}${on ? '' : STRIKE}</svg>${label}</div>`).join('')
-  + `<hr><div class="go">Record</div><div class="x">${icon('close')}</div>`;
-/** Puts a bar in the middle of the recorded area; returns the centre of one of its buttons. */
-function centre(bar, top, button) {
-  const left = Math.round((CHART[0] + CHART[2] - bar.offsetWidth) / 2);
-  at(bar, left, top);
-  return [left + button.offsetLeft + button.offsetWidth / 2, top + bar.offsetHeight / 2];
-}
-$('rec').querySelector('.pause').innerHTML = icon('pause') + 'Pause';
-$('rec').querySelector('.stop').innerHTML = icon('stop') + '<s style="text-decoration:none"></s>';
-$('rec').querySelector('.discard').innerHTML = icon('trash') + 'Discard';
-const RECORD = centre($('setup'), CHART[3] + 20, $('setup').querySelector('.go'));
-const STOP = centre($('rec'), CHART[1] - 16 - 76, $('rec').querySelector('.stop'));
+$('tagline').textContent = say('Fast, lightweight screen capture and recording', 'Chụp và quay màn hình nhanh, nhẹ');
+$('license').textContent = say('Free and open source for Windows', 'Miễn phí, mã nguồn mở, cho Windows');
+const FACTS = say(
+  [['Size of the exe', '2.3 MB'], ['Memory while it waits', '3.5 MB'], ['CPU while it waits', '0%'], ['Sent over the network', 'Nothing']],
+  [['Dung lượng tệp exe', '2,3 MB'], ['Bộ nhớ khi chờ', '3,5 MB'], ['CPU khi chờ', '0%'], ['Gửi qua mạng', 'Không gì cả']]);
+$('facts').innerHTML = `<h2>${say('One small exe. Nothing to install.', 'Một tệp exe nhỏ. Không cần cài đặt.')}</h2>` + FACTS.map(f => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
 
-/** The frame just outside the selection, with its eight handles. */
+/** The frame just outside a selection, with its eight handles, as the app draws it. */
 function frame([l, t, r, b]) {
   const handle = (x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#14b8a6" stroke-width="3"/>`, cx = (l + r) / 2, cy = (t + b) / 2;
   return `<svg class="abs" width="1920" height="1080" viewBox="0 0 1920 1080"><rect x="${l - 2}" y="${t - 2}" width="${r - l + 4}" height="${b - t + 4}" fill="none" stroke="#14b8a6" stroke-width="4"/>${[[l, t], [r, t], [l, b], [r, b], [cx, t], [cx, b], [l, cy], [r, cy]].map(([x, y]) => handle(x + Math.sign(x - cx) * 2, y + Math.sign(y - cy) * 2)).join('')}</svg>`;
 }
-const sizeOf = ([l, t, r, b]) => `${Math.round(r - l)} × ${Math.round(b - t)}`;
 
-// ---- captions
-const CAPTIONS = [
-  { a: 5.2, b: 7.5, keys: ['PrtSc'], press: [6.1], text: 'Press Print Screen' },
-  { a: 7.5, b: 11.4, text: 'Point at part of an app. The wheel makes it larger.' },
-  { a: 11.4, b: 18.2, text: 'Draw arrows, boxes and text' },
-  { a: 18.2, b: 20.7, text: 'Pixelate what should stay private' },
-  { a: 20.7, b: 24.1, keys: ['Ctrl', 'C'], press: [21.5], text: 'Copy it, then paste it anywhere' },
-  { a: 24.1, b: 26.5, keys: ['Ctrl', 'S'], press: [24.7], text: 'Or save it as PNG or JPG' },
-  { a: 26.5, b: 29.3, keys: ['Ctrl', 'PrtSc'], press: [27.2], text: 'Record the screen the same way' },
-  { a: 29.3, b: 35.4, text: 'The MP4 or GIF is ready as soon as you stop' },
-];
-$('captions').innerHTML = CAPTIONS.map(c => `<div class="caption">${c.keys ? `<span class="keys">${c.keys.map(k => `<span class="key">${k}</span>`).join('')}</span>` : ''}<span>${c.text}</span></div>`).join('');
-
-const FACTS = [['Size of the exe', '2.3 MB'], ['Memory while it waits', '3.5 MB'], ['CPU while it waits', '0%'], ['Sent over the network', 'Nothing']];
-$('facts').innerHTML = `<h2>One small exe. Nothing to install.</h2>` + FACTS.map(f => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
-
-$('markicon').innerHTML = LOGO; $('trayicon').innerHTML = LOGO; $('toasticon').innerHTML = LOGO;
-
-// ---- the mouse on the monitor, and its clicks
-const MOUSE = [
-  [6.3, 1180, 1010], [7.5, 390, 640], [8.1, 390, 640], [8.9, 1010, 470], [11.4, 1010, 470],
-  [12.1, ...toolAt('box')], [12.35, ...toolAt('box')], [12.7, 1322, 350], [13.5, 1456, 592],
-  [14.1, ...toolAt('arrow')], [14.35, ...toolAt('arrow')], [14.8, 1096, 336], [15.5, 1304, 384],
-  [16, ...toolAt('text')], [16.2, ...toolAt('text')], [16.5, 858, 326], [17.7, 858, 326],
-  [18.35, ...toolAt('pixelate')], [18.55, ...toolAt('pixelate')], [18.9, EMAILS[0], EMAILS[1]], [20, EMAILS[2], EMAILS[3]],
-  [20.4, EMAILS[2], EMAILS[3]], [21.3, ...toolAt('copy')], [21.6, ...toolAt('copy')], [22.6, 1500, 640], [26.6, 1500, 640],
-  [27.6, 1090, 500], [28.5, 1090, 500], [29.1, ...RECORD], [29.4, ...RECORD], [30.3, 1220, 470], [33, 1220, 470], [33.9, ...STOP],
-];
-const CLICKS = [11.2, 12.2, 14.2, 16.1, 16.5, 18.45, 21.5, 28.4, 29.3, 34];
-const ACTIVE = [['box', 12.2, 14.2], ['arrow', 14.2, 16.1], ['text', 16.1, 18.45], ['pixelate', 18.45, 21.7]];
-
-function overlay(t) {
-  const shot = t < 24, a = during(t, shot ? 6.2 : 27.3, shot ? 21.7 : 29.5, .16);
-  show($('overlay'), a);
-  if (!a) return;
-  const start = shot ? run(t, 11.2, 11.25) === 0 : t < 28.4;
-  let rect;
-  if (!shot) rect = CHART;
-  else if (t < 7.2) rect = null;
-  else if (t < 8.5) rect = SIDE;
-  else if (t < 9.9) rect = CHART;
-  else rect = DOC;
-
-  $('lit').className = 'lit' + (start && rect ? ' target' : '');
-  place($('lit'), rect ?? [-20, -20, -10, -10]);
-  show($('start'), start ? 1 : 0);
-  $('start').firstElementChild.textContent = shot ? 'Click the lit area or drag \u00a0·\u00a0 Wheel: resize \u00a0·\u00a0 A: whole window' : 'Click the lit area or drag to record \u00a0·\u00a0 Wheel: resize \u00a0·\u00a0 A: whole window';
-  show($('size'), rect ? 1 : 0);
-  if (rect) { $('size').textContent = sizeOf(rect); at($('size'), rect[0], rect[1] - 62); }
-  $('frame').innerHTML = start ? '' : frame(rect);
-  $('shapes').innerHTML = shot && !start ? drawing(t) : '';
-
-  show($('tools'), shot && !start ? 1 : 0);
-  place($('tools'), TOOLBAR);
-  for (const c of $('tools').querySelectorAll('.cell')) {
-    const on = ACTIVE.some(([id, from, to]) => id === c.dataset.id && t >= from && t < to);
-    c.firstElementChild.style.background = on ? 'var(--accent)' : c.dataset.id !== 'copy' ? 'none' : t > 21.1 ? '#22cdba' : 'var(--accent)';
-    c.style.color = c.dataset.id === 'redo' || (c.dataset.id === 'undo' && t < 13.5) ? 'var(--off)' : on || c.dataset.id === 'copy' ? '#fff' : 'inherit';
-  }
-  // The magnifier at the mouse while nothing is selected. The colours of the made-up app are plain enough to name.
-  const [x, y] = track(t, MOUSE), inside = ([l, u, r, b]) => x >= l && x < r && y >= u && y < b;
-  const color = inside(DOC) ? '#FFFFFF' : inside(SIDE) ? '#F0F4F5' : y > 1008 ? '#EDF2F4' : y < 900 ? '#5F98A5' : '#1F4657';
-  show($('loupe'), start ? 1 : 0);
-  at($('loupe'), x + 40 + 290 > 1920 ? x - 330 : x + 40, y + 40 + 250 > 1080 ? y - 290 : y + 40);
-  $('loupe').querySelector('i').style.background = $('loupe').querySelector('em').style.background = color;
-  $('loupe').querySelector('b').textContent = color;
-  show($('setup'), !shot && !start ? 1 : 0);
-  $('setup').querySelector('.go').style.background = t > 28.9 ? '#ff5a50' : '#e5342a';
-}
-
-function monitor(t) {
-  const a = Math.min(run(t, 4.4, 5.2, out), 1 - run(t, 35.3, 35.9));
-  show($('screen'), a);
-  if (!a) return;
-  $('screen').style.transform = `translateY(${(t < 20 ? 1 - run(t, 4.4, 5.4, out) : -run(t, 35.3, 35.9)) * 90}px)`;
-  // A slow push in while drawing, kept inside the screen.
-  const z = 1 + .06 * (run(t, 11.4, 12.4) - run(t, 21.6, 22.4) + run(t, 29.6, 30.6) - run(t, 34.3, 35.1));
-  const px = Math.max(0, Math.min(1920 - 1920 / z, 1010 - 960 / z)), py = Math.max(0, Math.min(1080 - 1080 / z, 600 - 540 / z));
-  $('zoom').style.transform = `scale(${.75 * z}) translate(${-px}px, ${-py}px)`;
-
-  overlay(t);
-
-  const msg = during(t, 21.9, 26.7, .35), into = run(t, 21.9, 22.5, out);
-  show($('message'), msg);
-  $('message').style.transform = `translateY(${(1 - into) * 60}px)`;
-  const pasted = run(t, 22.9, 23.25, out);
-  show($('paste'), pasted);
-  $('paste').style.transform = `scale(${mix(.92, 1, pasted)})`;
-
-  const toastA = during(t, 24.8, 26.7, .3), toastB = during(t, 34.35, 35.6, .3), toast = Math.max(toastA, toastB);
-  show($('toast'), toast);
-  $('toast').style.transform = `translateX(${(1 - (t < 30 ? run(t, 24.8, 25.2, out) : run(t, 34.35, 34.75, out))) * 120}px)`;
-  $('toast').querySelector('b').textContent = t < 30 ? 'Image saved' : 'Video saved';
-  $('toast').querySelector('#toast div span').textContent = t < 30 ? 'SnapLite_2026-12-22_09-41-07.png' : 'SnapLite_2026-12-22_09-41-26.mp4';
-
-  // The recording: the chart moves so that there is something to record.
-  const recording = during(t, 29.6, 34.35, .15), first = 30.4, stop = 34;
-  show($('rec'), recording);
-  $('rec').querySelector('b').textContent = t < first ? 'Preparing…' : t < stop ? `00:00:0${Math.floor(t - first)}` : 'Saving…';
-  $('rec').querySelector('i').style.background = t >= first && t < stop && (t - first) % 1 >= .5 ? 'none' : 'var(--stop)';
-  $('rec').querySelector('.pause').style.color = t >= first && t < stop ? 'var(--icon)' : 'var(--off)';
-  $('rec').querySelector('.discard').style.color = t >= first && t < stop ? 'var(--hint)' : 'var(--off)';
-  $('rec').querySelector('.stop s').textContent = t < first ? 'Cancel' : 'Stop';
-  $('rec').querySelector('.stop').style.background = t > 33.7 && t < stop ? 'var(--hover)' : 'none';
-  $('trayicon').innerHTML = recording ? RECDOT : LOGO;
-  const live = t > 27 ? t : 0, bars = $('app').querySelectorAll('.bar');
-  let total = 0;
-  bars.forEach((bar, i) => {
-    const grow = live ? run(live, 30.5 + i * .3, 31.7 + i * .3, out) : 1, v = live && live < 30.5 ? ORDERS[i] : ORDERS[i] * grow;
-    bar.style.height = Math.max(4, v * 2.1) + 'px';
-    total += v;
+// ---- captions: a text, or one for each key that is pressed meanwhile; $ stands for the key pressed now or next
+const CAPTIONS = {
+  press: ['PrtSc', say('Press Print Screen', 'Nhấn Print Screen')],
+  point: ['', say('Point at a part of an app and it lights up', 'Trỏ vào một phần của ứng dụng, phần đó sáng lên')],
+  wheel: [say('Wheel', 'Lăn chuột'), say('A larger part, or a smaller one', 'Lấy phần lớn hơn hoặc nhỏ hơn')],
+  whole: ['$', { A: say('The whole window', 'Cả cửa sổ ứng dụng'), F: say('The full screen', 'Toàn màn hình'), W: say('The screen without the taskbar', 'Màn hình, không có thanh tác vụ') }],
+  color: ['$', say('Copy the color under the mouse', 'Copy mã màu dưới con trỏ')],
+  drag: ['', say('Or drag any area, exact to the pixel', 'Hoặc kéo chọn vùng bất kỳ, chuẩn từng pixel')],
+  mark: ['$', { A: say('Rectangles and arrows', 'Khung và mũi tên'), T: say('Text', 'Chữ') }],
+  style: ['', say('Any tool, in your color and width', 'Công cụ nào cũng đổi được màu và độ dày')],
+  more: ['$', { L: say('Straight lines', 'Đường thẳng'), P: say('A free pen', 'Bút vẽ tự do') }],
+  marker: ['$', say('A highlighter', 'Bút tô sáng')],
+  steps: ['$', say('Numbered steps, one click each', 'Đánh số các bước, mỗi bước một cú bấm')],
+  blur: ['$', say('Pixelate what should stay private', 'Làm mờ thông tin riêng tư')],
+  undo: ['$', { 'Ctrl+Z': say('Undo', 'Hoàn tác'), 'Ctrl+Y': say('Redo', 'Làm lại') }],
+  copy: ['$', say('Copy the picture', 'Copy ảnh')],
+  paste: ['Ctrl+V', say('Paste it anywhere', 'Dán vào bất cứ đâu')],
+  again: ['$', say('Take the same area as last time', 'Chụp lại đúng vùng lần trước')],
+  save: ['$', say('Save it where you like, as PNG or JPG', 'Lưu vào nơi bạn chọn, thành PNG hoặc JPG')],
+  pin: ['$', say('Pin it to the screen', 'Ghim ảnh lên màn hình')],
+  ontop: ['', say('It stays on top while you work', 'Ảnh luôn nằm trên cùng trong lúc bạn làm việc')],
+  smaller: [say('Wheel', 'Lăn chuột'), say('Larger or smaller', 'Phóng to, thu nhỏ')],
+  through: [say('Ctrl+Wheel', 'Ctrl+Lăn chuột'), say('See through it', 'Nhìn xuyên qua ảnh')],
+  later: ['', say('To capture an open menu, let SnapLite wait', 'Muốn chụp menu đang mở, hãy hẹn giờ')],
+  open: ['', say('You have 5 seconds to open it', 'Bạn có 5 giây để mở menu')],
+  caught: ['', say('And it is still there to capture', 'Menu vẫn còn nguyên để chụp')],
+  record: ['Ctrl+PrtSc', say('Record the screen the same way', 'Quay màn hình cũng y như vậy')],
+  choices: ['$', { M: say('With your microphone', 'Thu cả micro'), C: say('A sound for every click', 'Tiếng cho mỗi cú bấm chuột'), H: say('A ring around every click', 'Vòng tròn quanh mỗi cú bấm chuột') }],
+  format: ['$', { R: say('30 or 60 frames per second', '30 hoặc 60 khung hình mỗi giây'), G: say('MP4 or an animated GIF', 'MP4 hoặc ảnh động GIF') }],
+  count: ['', say('A countdown gives you time to get ready', 'Đếm ngược để bạn kịp chuẩn bị')],
+  rings: ['', say('The bar and the countdown stay out of the video', 'Thanh điều khiển không lọt vào video')],
+  pause: ['', say('Pause, and go on when you are ready', 'Tạm dừng, rồi quay tiếp khi sẵn sàng')],
+  ready: ['', say('Stop, and the video is ready in its folder', 'Dừng là có ngay video trong thư mục')],
+  discard: ['', say('Went wrong? Press Discard twice, no file is left', 'Quay hỏng? Bấm Bỏ hai lần, không để lại tệp')],
+  settings: ['', say('Set it up the way you like', 'Tùy chỉnh theo ý bạn')],
+  theme: ['', say('Light or dark', 'Giao diện sáng hoặc tối')],
+  languages: ['', 'English, Tiếng Việt, 日本語'],
+};
+/** The captions of a clip as a list: when each begins and ends, its keys, its text, and when its key goes down. */
+function captionsOf(clip, first, duration) {
+  const says = [...(first ? [[0, first]] : []), ...clip.says.map(([f, id]) => [f / 30, id])], keys = clip.keys.map(([f, k]) => [f / 30, k]);
+  return says.flatMap(([a, id], i) => {
+    const b = says[i + 1]?.[0] ?? duration, [cap, text] = CAPTIONS[id], pressed = keys.filter(([t]) => t >= a && (t < b || i === says.length - 1)); // a key at the very end belongs to the next caption
+    if (cap !== '$') return [{ a, b, keys: cap, text, press: [] }];
+    // Each key comes a moment before it is pressed; pressing it again changes nothing.
+    const parts = [];
+    for (const [t, key] of pressed) {
+      if (typeof text === 'object' && !text[key]) continue;
+      const same = parts.at(-1)?.keys === key ? parts.at(-1) : null;
+      if (same) same.press.push(t);
+      else parts.push({ a: parts.length ? Math.max(t - .3, parts.at(-1).press.at(-1) + .3) : a, b, keys: key, text: typeof text === 'object' ? text[key] : text, press: [t], follows: parts.length > 0 });
+    }
+    parts.forEach((p, k) => { if (parts[k + 1]) { p.b = parts[k + 1].a; p.leads = true; } });
+    return parts;
   });
-  $('app').querySelector('.total').textContent = Math.round(total);
-
-  const [x, y] = track(t, MOUSE);
-  show($('cursor'), run(t, 6.2, 6.4));
-  at($('cursor'), x - 4, y - 4);
-  const click = CLICKS.find(c => t >= c && t < c + .4);
-  show($('ripple'), click ? 1 - (t - click) / .4 : 0);
-  if (click) { at($('ripple'), x - 60, y - 60); $('ripple').firstElementChild.setAttribute('r', mix(8, 50, run(t, click, click + .4, out))); }
 }
+const captionMarkup = c => `<div class="caption">${c.keys ? `<span class="keys">${c.keys.split('+').map(k => `<span class="key">${k}</span>`).join('')}</span>` : ''}<span>${c.text}</span></div>`;
+
+// ---- the mouse
+const POINTER = '<path d="M0 0v20.5l4.9-4.6 3.4 7.9 3.9-1.7-3.4-7.7h6.7z" fill="#fff" stroke="#14191f" stroke-width="1.6" stroke-linejoin="round"/>';
+const both = d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#14191f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+const TWO_WAY = both('M-10 0H10M-6.5 -3.5L-10 0L-6.5 3.5M6.5 -3.5L10 0L6.5 3.5');
+const turned = (angle, s) => `<g transform="rotate(${angle})">${s}</g>`;
+const CURSORS = {
+  Arrow: POINTER, Cross: both('M-12 0H12M0 -12V12'), Move: TWO_WAY + turned(90, TWO_WAY), Text: both('M0 -9V9M-3 -10.5L0 -9L3 -10.5M-3 10.5L0 9L3 10.5'),
+  SizeWE: TWO_WAY, SizeNS: turned(90, TWO_WAY), SizeNWSE: turned(45, TWO_WAY), SizeNESW: turned(-45, TWO_WAY),
+  Hand: '<path d="M-1.8 -1.2C-1.8 -3.8 2 -3.8 2 -1.2V7.6L9 9C11.4 9.5 12.6 11 12.2 13.4L11 20.6H-.2L-6.8 12.6C-8 11 -5.8 8.8 -4.2 10.2L-1.8 12.2z" fill="#fff" stroke="#14191f" stroke-width="1.6" stroke-linejoin="round"/>',
+};
+function mouse(x, y, kind = 'Arrow') {
+  if ($('cursor').dataset.kind !== kind) { $('cursor').innerHTML = CURSORS[kind]; $('cursor').dataset.kind = kind; }
+  at($('cursor'), x - 32, y - 32);
+  show($('cursor'));
+}
+function clicked(t, clicks, x, y) {
+  const c = clicks.findLast(c => t >= c && t < c + .4);
+  if (c === undefined) return;
+  show($('ripple'), .8 * (1 - (t - c) / .4));
+  at($('ripple'), x - 60, y - 60);
+  $('ripple').firstElementChild.setAttribute('r', mix(10, 46, run(t, c, c + .4, out)));
+}
+
+// ---- pictures from the app
+const pictures = new Map();
+function picture(name) {
+  let p = pictures.get(name);
+  if (!p) {
+    const img = new Image();
+    img.src = FOLDER + name + '.png';
+    pictures.set(name, p = img.decode().then(() => img, () => { throw new Error('Cannot read ' + img.src); }));
+    if (pictures.size > 40) pictures.delete(pictures.keys().next().value);
+  }
+  return p;
+}
+async function paint(canvas, name, opacity = 1) {
+  const img = await picture(name);
+  if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) [canvas.width, canvas.height] = [img.naturalWidth, img.naturalHeight];
+  if (canvas.dataset.name !== name) { canvas.getContext('2d').drawImage(img, 0, 0); canvas.dataset.name = name; }
+  show(canvas, opacity);
+}
+async function use(img, name) {
+  await picture(name);
+  if (!img.src.endsWith('/' + name + '.png')) { img.src = FOLDER + name + '.png'; await img.decode(); }
+}
+
+// ---- the camera
+const MONITOR = [160, 28, 1760, 928], FULL = [0, 0, 1920, 1080];
+/** @param size 0 for all of the stage, 1 for the monitor in its place. */
+function monitor(size = 1, zoom = 1, x = 960, y = 540, opacity = 1, down = 0) {
+  const r = mixAll(FULL, MONITOR, size), k = (r[2] - r[0]) / 1920;
+  place($('screen'), [r[0], r[1] + down, r[2], r[3] + down]);
+  $('screen').style.borderRadius = 16 * size + 'px';
+  $('screen').style.boxShadow = `0 0 0 ${2 * size}px #33434b`;
+  const px = Math.max(0, Math.min(1920 - 1920 / zoom, x - 960 / zoom)), py = Math.max(0, Math.min(1080 - 1080 / zoom, y - 540 / zoom));
+  $('zoom').style.transform = `scale(${k * zoom}) translate(${-px}px, ${-py}px)`;
+  show($('screen'), opacity);
+}
+function look(t, looks) {
+  let now = [1, 960, 540];
+  for (const [f, zoom, x, y] of looks) now = mixAll(now, [zoom, x, y], run(t, f / 30, f / 30 + .9));
+  monitor(1, ...now);
+}
+
+// ---- the parts of the video
+const fileOf = (name, n) => `${name}-${String(n).padStart(4, '0')}`;
+const frameOf = (clip, t) => Math.max(0, Math.min(clip.frames.length - 1, Math.floor(t * 30 + .001)));
+
+/** What the app's overlay shows, over everything else. */
+function overlay(name, first) {
+  const clip = CLIPS[name], duration = clip.frames.length / 30;
+  return {
+    id: name, says: clip.says, duration, captions: captionsOf(clip, first, duration),
+    async draw(t) {
+      const i = frameOf(clip, t), [x, y, kind] = clip.mouse[i];
+      look(t, clip.looks);
+      show($('dropdown'), name === 'later' ? 1 : 0);
+      $('app').querySelector('.export').classList.toggle('open', name === 'later');
+      await paint($('shot'), fileOf(name, clip.frames[i]), run(t, -.05, .13, out));
+      mouse(x, y, kind);
+      clicked(t, clip.clicks.map(f => f / 30), x, y);
+    },
+  };
+}
+
+/** A ring where the mouse was clicked, as ClickRings.cs draws it. */
+function ring(t, c, x, y) {
+  const v = (t - c) / .45, g = $('rings').getContext('2d');
+  if (v < 0 || v >= 1) return;
+  const grown = 1 - (1 - v) * (1 - v), fade = 1 - v * v, r = (12 + 13 * grown) * 2;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = `rgba(255,200,10,${.3 * fade})`; g.fill();
+  g.strokeStyle = `rgba(255,200,10,${.95 * fade})`; g.lineWidth = 5; g.stroke();
+  show($('rings'));
+}
+
+/** The bar and the countdown over the desktop, on which things go on. */
+function recording(name, first) {
+  const { clip, at: [bx, by], countdown, countdownAt, elapsed } = CLIPS[name], duration = clip.frames.length / 30, clicks = clip.clicks.map(f => f / 30);
+  // The bars of the chart that are clicked, from Monday on.
+  const picks = clip.clicks.map((f, i) => [f / 30, Math.round((clip.mouse[f][0] - 666) / 145), clip.mouse[f][1] > 300]).filter(p => p[2]);
+  return {
+    id: name, says: clip.says, duration, captions: captionsOf(clip, first, duration),
+    async draw(t) {
+      const i = frameOf(clip, t), [x, y, kind] = clip.mouse[i], lately = picks.findLast(p => p[0] <= t);
+      look(t, clip.looks);
+      $('trayicon').innerHTML = RECDOT;
+      const more = name === 'discard' ? 13 : elapsed[i] * 1.7;
+      chart([...ORDERS.slice(0, 6), ORDERS[6] + Math.min(13, more)], name === 'discard' ? 5 : lately?.[1] ?? 5, name === 'discard' || !!lately);
+      await paint($('bar'), fileOf(name, clip.frames[i]));
+      at($('bar'), bx, by);
+      if (i < countdown) { await paint($('count'), fileOf(name + '-count', i), .91); at($('count'), countdownAt[0], countdownAt[1]); }
+      for (const [c] of picks) { const f = Math.round(c * 30); ring(t, c, clip.mouse[f][0], clip.mouse[f][1]); }
+      mouse(x, y, kind);
+      if (!picks.some(p => t >= p[0] && t < p[0] + .45)) clicked(t, clicks, x, y);
+    },
+  };
+}
+
+/** A part drawn by this page only. */
+const part = (id, duration, captions, draw) => ({ id, duration, draw, captions: captions.map(([a, b, id, press = []]) => ({ a, b, keys: CAPTIONS[id][0], text: CAPTIONS[id][1], press })) });
 
 const NAME = [408, 334, 1512, 652];
-function card(t) {
-  const end = t > 20, a = end ? run(t, 40.7, 41.2, out) : 1 - run(t, 4.1, 4.6);
-  show($('card'), a);
-  if (!a) return;
-  const from = end ? 41.3 : .7, v = run(t, from, from + 1.1), rect = mixRect([NAME[0], NAME[1], NAME[0] + 2, NAME[1] + 2], NAME, v), on = t >= from ? 1 : 0;
-  show($('cardlit'), on); show($('cardsize'), on); show($('cardframe'), on);
-  if (on) {
-    place($('cardlit'), rect);
-    $('cardframe').innerHTML = frame(rect);
-    $('cardsize').textContent = sizeOf(rect); at($('cardsize'), rect[0], rect[1] - 62);
+function name(t, end) {
+  const from = .6, v = run(t, from, from + 1), rect = mixAll([NAME[0], NAME[1], NAME[0] + 2, NAME[1] + 2], NAME, v), on = t >= from ? 1 : 0;
+  show($('name'));
+  show($('namelit'), on); show($('namesize'), on); show($('nameframe'), on);
+  place($('namelit'), rect);
+  $('nameframe').innerHTML = on ? frame(rect) : '';
+  $('namesize').textContent = `${Math.round(rect[2] - rect[0])} × ${Math.round(rect[3] - rect[1])}`;
+  at($('namesize'), rect[0], rect[1] - 62);
+  const [x, y] = track(t, [[0, 250, 210], [from - .05, NAME[0], NAME[1]], [from, NAME[0], NAME[1]], [from + 1, NAME[2], NAME[3]], [from + 1.3, NAME[2], NAME[3]], [from + 2.2, NAME[2] + 90, NAME[3] + 60]]);
+  mouse(x, y, t < from + 1.3 ? 'Cross' : 'Arrow');
+  show($('tagline'), end ? 0 : run(t, 1.5, 1.9, out));
+  show($('license'), end ? run(t, 1.7, 2.1, out) : 0);
+  show($('url'), end ? run(t, 2, 2.4, out) : 0);
+}
+
+const CHART = [562, 282, 1638, 600];
+const SETTINGS = [[0, 'light-pictures'], [1.35, 'light-recording'], [2.7, 'light-shortcuts'], [4.05, 'light-general'], [5.2, 'dark-general'], [6.5, 'dark-general', 'ja'], [7.6, 'dark-general', say('vi', 'en')]];
+const PARTS = () => [
+  // the name on the wallpaper
+  part('title', 3.3, [], t => { monitor(0); name(t, false); show($('app'), 0); $('taskbar').style.transform = 'translateY(72px)'; }),
+  part('press', 2.3, [[.8, 2.3, 'press', [1.85]]], t => {
+    monitor(run(t, 0, .9));
+    if (t < .3) { name(3.3 + t, false); show($('name'), 1 - run(t, 0, .3)); show($('cursor'), 0); }
+    const up = run(t, .35, .95, out);
+    show($('app'), up); $('app').style.transform = `translateY(${(1 - up) * 70}px)`;
+    $('taskbar').style.transform = `translateY(${(1 - run(t, .2, .7, out)) * 72}px)`;
+    if (t > .6) { mouse(...track(t, [[.6, 1500, 940], [1.6, 1180, 1000]])); show($('cursor'), run(t, .6, .8)); }
+  }),
+  overlay('capture'),
+  part('paste', 3.4, [[.35, 3.4, 'paste', [1.3]]], async t => {
+    monitor();
+    await use($('paste'), 'capture-result');
+    const up = during(t, .1, 3.4, .4), pasted = run(t, 1.35, 1.7, out);
+    show($('message'), up); $('message').style.transform = `translateY(${(1 - run(t, .1, .6, out)) * 70}px)`;
+    show($('paste'), Math.min(up, pasted)); $('paste').style.transform = `scale(${mix(.92, 1, pasted)})`;
+    mouse(...track(t, [[0, 1236, 886], [.9, 1560, 420], [2.2, 1560, 420], [3.3, 1500, 640]]));
+  }),
+  overlay('again', 'again'),
+  part('saved', 2.5, [[0, 2.5, 'saved']], t => {
+    monitor();
+    toast(t, say('Image saved', 'Đã lưu ảnh'), 'D:\\Pictures\\SnapLite\\SnapLite_2026-12-23_09-41-07.png');
+    mouse(1500, 640);
+  }),
+  part('instant', 2.8, [[0, 2.8, 'instant', [.6]]], t => {
+    monitor();
+    $('flash').style.background = '#fff'; show($('flash'), t > .7 ? .55 * (1 - run(t, .7, 1.1, out)) : 0);
+    toast(t - .55, say('Image saved', 'Đã lưu ảnh'), 'D:\\Pictures\\SnapLite\\SnapLite_2026-12-23_09-41-12.png');
+    mouse(1500, 640);
+  }),
+  overlay('pin', 'pin'),
+  part('pinned', 8, [[0, 3, 'ontop'], [3, 4.6, 'smaller'], [4.6, 6.4, 'through'], [6.4, 8, 'close']], async t => {
+    monitor();
+    const grip = [1100, 440], [x, y] = track(t, [[0, ...grip], [.35, ...grip], [1.35, 1000, 300], [2.9, 1000, 300], [6.6, 1000, 300], [7.6, 1000, 300]]);
+    const steps = (a, n) => Math.max(0, Math.min(n, Math.floor((t - a) / .13) + 1)), zoom = Math.pow(1.1, -steps(3.4, 4)), clear = steps(5, 5) * .1;
+    // The wheel keeps the point under the mouse where it is.
+    const l = x - (grip[0] - CHART[0]) * zoom, top = y - (grip[1] - CHART[1]) * zoom;
+    const up = run(t, 1.6, 2.1, out);
+    show($('message'), up); $('message').style.transform = `translateY(${(1 - up) * 70}px)`; show($('paste'), 0);
+    note(t, 2.2, 6.4);
+    await use($('pinned').firstElementChild, 'pin-result');
+    place($('pinned'), [l, top, l + 1076 * zoom, top + 318 * zoom]);
+    show($('pinned'), (1 - clear) * (1 - run(t, 7.35, 7.45)));
+    mouse(x, y);
+    clicked(t, [7.05, 7.25], x, y);
+  }),
+  part('menu', 3.2, [[0, 3.2, 'later']], t => {
+    monitor();
+    const gone = 1 - run(t, 0, .3, out);
+    show($('message'), gone); show($('paste'), 0);
+    note(9, 2.2, 6.4); show($('note'), gone);
+    // The tray icon, and the second line of its menu.
+    const icon = [TRAY[0] + 6, TRAY[1] + 6], width = $('menu').offsetWidth, height = $('menu').offsetHeight, left = Math.min(icon[0], 1920 - width - 8), top = icon[1] - height;
+    const [x, y] = track(t, [[0, 1000, 300], [1, ...icon], [1.4, ...icon], [2.2, left + 210, top + 86], [3.2, left + 210, top + 86]]);
+    at($('menu'), left, top);
+    show($('menu'), during(t, 1.15, 3, .14));
+    const line = Math.floor((y - top - 10) / 50);
+    $('menu').querySelectorAll('div').forEach((d, i) => d.classList.toggle('on', t > 1.3 && i === (y > top + 220 ? -1 : line)));
+    mouse(x, y);
+    clicked(t, [1.1, 2.75], x, y);
+  }),
+  part('open', 3.1, [[0, 3.1, 'open']], async t => {
+    monitor();
+    const left = Math.min($('menu').offsetWidth + 8, 1920 - TRAY[0] - 6), [x, y] = track(t, [[0, 1920 - left + 210, TRAY[1] + 92 - $('menu').offsetHeight], [1.1, 1564, 206], [1.6, 1564, 206], [2.4, 1470, 330]]);
+    // Faster than it runs: five seconds in three.
+    const i = Math.min(149, Math.floor(t / 3.1 * 150));
+    await paint($('count'), fileOf('later-count', i), .91); at($('count'), 1920 - 264, 1008 - 264);
+    show($('dropdown'), run(t, 1.4, 1.5));
+    $('app').querySelector('.export').classList.toggle('open', t > 1.4);
+    mouse(x, y);
+    clicked(t, [1.35], x, y);
+  }),
+  overlay('later', 'caught'),
+  part('key', 1.7, [[0, 1.7, 'record', [1.3]]], t => { monitor(); mouse(...track(t, [[0, 1470, 330], [1.1, 1500, 640]])); }),
+  overlay('setup', 'record2'),
+  recording('record'),
+  part('folder', 2.9, [[0, 2.9, 'ready']], async t => {
+    monitor();
+    const up = during(t, .1, 2.9, .35);
+    chart([...ORDERS.slice(0, 6), 84], 5, true);
+    const [marked, chosen] = $('folder').querySelectorAll('img');
+    await use(marked, 'capture-result'); await use(chosen, 'pin-result');
+    show($('folder'), up); $('folder').style.transform = `scale(${mix(.96, 1, run(t, .1, .45, out))})`;
+    const last = CLIPS.record.clip.mouse.at(-1);
+    mouse(...track(t, [[0, last[0], last[1]], [.4, last[0], last[1]], [1.5, 860, 780], [2.9, 860, 780]]));
+  }),
+  recording('discard', 'discard'),
+  part('settings', 8.9, [[0, 5.2, 'settings'], [5.2, 6.5, 'theme'], [6.5, 8.9, 'languages']], async t => {
+    monitor(1, 1, 960, 540, 1 - run(t, 8.5, 8.9), -run(t, 8.5, 8.9) * 60);
+    chart([...ORDERS.slice(0, 6), 84], 5, true);
+    const [, page, lang = LANG] = SETTINGS.findLast(s => t >= s[0]) ?? SETTINGS[0], img = $('settings').querySelector('img');
+    await use(img, `settings-${lang}-${page}`);
+    const w = img.naturalWidth, h = img.naturalHeight + 56, k = Math.min(1, 940 / h), up = run(t, .05, .5, out);
+    $('settings').className = page.startsWith('dark') ? 'window dark' : 'window';
+    $('settings').querySelector('.titlebar span:nth-child(2)').textContent = { en: 'SnapLite settings', vi: 'Cài đặt SnapLite', ja: 'SnapLite の設定' }[lang];
+    place($('settings'), [(1920 - w) / 2, (1008 - h) / 2, (1920 + w) / 2, (1008 + h) / 2]);
+    $('settings').style.transform = `translateY(${(1 - up) * 60}px) scale(${k})`;
+    show($('settings'), up);
+  }),
+  part('facts', 4.9, [], t => {
+    show($('screen'), 0);
+    show($('facts'), Math.min(run(t, 0, .3, out), 1 - run(t, 4.5, 4.9)));
+    [...$('facts').children].forEach((el, i) => {
+      const v = run(t, i * .35, .5 + i * .35, out);
+      el.style.opacity = v;
+      el.style.transform = `translateY(${(1 - v) * 30}px)`;
+    });
+  }),
+  part('end', 4.6, [], t => { monitor(0, 1, 960, 540, run(t, 0, .5)); name(t - .2, true); show($('app'), 0); $('taskbar').style.transform = 'translateY(72px)'; }),
+];
+CAPTIONS.saved = ['', say('Click the message to open its folder', 'Bấm vào thông báo để mở thư mục')];
+CAPTIONS.instant = ['Shift+PrtSc', say('Or save the full screen in one press', 'Hoặc lưu cả màn hình chỉ bằng một lần nhấn')];
+CAPTIONS.close = ['', say('Double-click to close it', 'Bấm đúp để đóng')];
+CAPTIONS.record2 = ['', say('Choose what to record', 'Chọn vùng cần quay')];
+
+/** What is typed while looking at the pinned picture. */
+function note(t, from, to) {
+  const text = [5, 6, 4].map(i => `${say(['', '', '', '', 'Friday', 'Saturday', 'Sunday'], ['', '', '', '', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'])[i]}: ${ORDERS[i]} ${say('orders', 'đơn')}`).join('\n');
+  $('note').textContent = text.slice(0, Math.floor(clamp((t - from) / (to - from)) * text.length));
+  show($('note'), t > from ? 1 : 0);
+}
+
+function toast(t, title, file) {
+  $('toast').querySelector('b').textContent = title;
+  $('toast').querySelector('span').innerHTML = `${file}<br>${say('Click to open the folder.', 'Bấm để mở thư mục.')}`;
+  show($('toast'), during(t, .1, 2.3, .3));
+  $('toast').style.transform = `translateX(${(1 - run(t, .1, .5, out)) * 120}px)`;
+}
+
+let parts = [], DURATION = 0, TRAY;
+/** Puts everything back that a part may have changed. */
+function reset() {
+  for (const id of ['facts', 'name', 'dropdown', 'message', 'folder', 'settings', 'pinned', 'menu', 'toast', 'flash', 'shot', 'bar', 'count', 'rings', 'ripple', 'cursor', 'paste', 'note', 'namelit', 'namesize', 'nameframe', 'tagline', 'license', 'url']) show($(id), 0);
+  $('rings').getContext('2d').clearRect(0, 0, 1920, 1080);
+  show($('app')); $('app').style.transform = $('taskbar').style.transform = '';
+  $('app').querySelector('.export').classList.remove('open');
+  $('trayicon').innerHTML = LOGO;
+  chart();
+}
+async function seek(t) {
+  reset();
+  const now = parts.findLast(p => t >= p.from) ?? parts[0];
+  await now.draw(t - now.from);
+  let markup = '';
+  for (const c of now.captions) {
+    const u = t - now.from;
+    if (u < c.a || u >= c.b) continue;
+    const a = Math.min(c.follows ? 1 : run(u, c.a, c.a + .2, out), c.leads ? 1 : 1 - run(u, c.b - .16, c.b, out)), down = c.press.some(p => u >= p && u < p + .2);
+    markup = captionMarkup(c).replace('class="caption"', `class="caption" style="opacity:${a};transform:translateY(${c.follows ? 0 : (1 - run(u, c.a, c.a + .3, out)) * 20}px)"`);
+    if (down) markup = markup.replaceAll('class="key"', 'class="key down"');
   }
-  const [x, y] = track(t, [[from - .7, 250, 210], [from - .05, NAME[0], NAME[1]], [from, NAME[0], NAME[1]], [from + 1.1, NAME[2], NAME[3]], [from + 1.5, NAME[2], NAME[3]], [from + 2.3, NAME[2] + 90, NAME[3] + 60]]);
-  at($('cardcursor'), x - 4, y - 4);
-  show($('tagline'), end ? 0 : run(t, 1.9, 2.3, out));
-  show($('license'), end ? run(t, 42.5, 42.9, out) : 0);
-  show($('url'), end ? run(t, 42.8, 43.2, out) : 0);
+  $('captions').innerHTML = markup;
+}
+/** When a part begins, or what is said in it, such as "capture" and "capture/mark". */
+function moment(name) {
+  const [id, said] = name.split('/'), p = parts.find(p => p.id === id);
+  return p.from + (said ? p.says.find(s => s[1] === said)[0] / 30 : 0);
+}
+/** Only the desktop, full size, for the app to work on. */
+function desktop(kind) {
+  reset();
+  monitor(0);
+  $('screen').style.boxShadow = 'none';
+  show($('dropdown'), kind === 'menu' ? 1 : 0);
+  $('app').querySelector('.export').classList.toggle('open', kind === 'menu');
 }
 
-function seek(t) {
-  card(t);
-  monitor(t);
-  CAPTIONS.forEach((c, i) => {
-    const el = $('captions').children[i], a = during(t, c.a, c.b, .22);
-    show(el, a);
-    el.style.transform = `translateY(${(1 - run(t, c.a, c.a + .35, out)) * 24}px)`;
-    if (!c.keys) return;
-    const down = c.press.some(p => t >= p && t < p + .28);
-    for (const k of el.querySelectorAll('.key')) { k.style.transform = down ? 'translateY(6px)' : ''; k.style.boxShadow = down ? '0 0 0 #b5c2c8' : ''; k.style.background = down ? '#cfeeea' : ''; }
-  });
-  show($('facts'), Math.min(run(t, 35.8, 36.1, out), 1 - run(t, 40.4, 40.8)));
-  [...$('facts').children].forEach((el, i) => {
-    const v = run(t, 35.8 + i * .38, 36.3 + i * .38, out);
-    el.style.opacity = v;
-    el.style.transform = `translateY(${(1 - v) * 30}px)`;
-  });
-}
+/** Resolves to the length of the video in seconds. */
+const ready = options.has('desktop') ? Promise.resolve(0) : new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = FOLDER + 'clips.js';
+  script.onerror = () => reject(new Error(`No pictures in ${FOLDER}. Run render.mjs first.`));
+  script.onload = () => {
+    parts = PARTS();
+    for (const p of parts) { p.from = DURATION; DURATION += p.duration; }
+    monitor(0);
+    const r = $('trayicon').getBoundingClientRect();
+    TRAY = [r.left + r.width / 2, r.top + r.height / 2];
+    resolve(DURATION);
+  };
+  document.head.append(script);
+});
 
-// The pasted picture is the document with everything drawn on it.
-$('pasted').innerHTML = `<div style="position:absolute;left:-280px;top:-56px;width:1420px;height:820px;background:#fff">${DOCUMENT}</div><div style="position:absolute;left:${-DOC[0]}px;top:${-DOC[1]}px">${drawing(21)}</div>`;
-
-if (!location.hash) {
-  const begin = performance.now();
-  (function next() { seek((performance.now() - begin) / 1000 % DURATION); requestAnimationFrame(next); })();
-}
+if (!options.has('render') && !options.has('desktop')) ready.then(async () => {
+  const begin = performance.now() - 1000 * (options.get('at') ?? 0);
+  for (;;) { await seek((performance.now() - begin) / 1000 % DURATION); await new Promise(requestAnimationFrame); }
+}, e => { document.body.textContent = e.message; document.body.style.cssText = 'color:#fff;padding:40px;font-size:30px'; });
 </script>
 </body>
 </html>
