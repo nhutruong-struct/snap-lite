@@ -48,6 +48,8 @@ internal sealed class Settings
     public RecordingSetup Recording { get; set; } = RecordingSetup.Default;
     /// <summary>Whether Explorer shows a finished video in its folder.</summary>
     public bool ShowVideoInFolder { get; set; } = true;
+    /// <summary>Whether opening the exe shows the start window. Opening it while SnapLite runs always does.</summary>
+    public bool ShowStartWindow { get; set; } = true;
     public DrawingStyle Style { get; } = new();
 
     public static Settings Load() => File.Exists(FilePath) ? Parse(File.ReadAllLines(FilePath)) : new Settings();
@@ -56,6 +58,13 @@ internal sealed class Settings
     {
         Directory.CreateDirectory(Folder);
         File.WriteAllLines(FilePath, ToLines());
+    }
+
+    /// <summary>For a choice made in passing: where the settings cannot be written, it holds until SnapLite exits.</summary>
+    public void TrySave()
+    {
+        try { Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ErrorLog.Write(ex); }
     }
 
     /// <summary>Unknown keys and invalid values are skipped, leaving the default.</summary>
@@ -85,6 +94,7 @@ internal sealed class Settings
                 case "RecordClickSound": if (bool.TryParse(value, out bool clicks)) s.Recording = s.Recording with { ClickSound = clicks }; break;
                 case nameof(VideoFolder): if (Path.IsPathFullyQualified(value)) s.VideoFolder = value; break;
                 case nameof(ShowVideoInFolder): if (bool.TryParse(value, out bool show)) s.ShowVideoInFolder = show; break;
+                case nameof(ShowStartWindow): if (bool.TryParse(value, out bool start)) s.ShowStartWindow = start; break;
                 case nameof(SaveFolder): if (Path.IsPathFullyQualified(value)) s.SaveFolder = value; break;
                 case nameof(Format): if (value is "Png" or "Jpg") s.Format = value == "Jpg" ? ImageFormat.Jpg : ImageFormat.Png; break;
                 case nameof(JpegQuality): if (int.TryParse(value, out int quality)) s.JpegQuality = Math.Clamp(quality, 10, 100); break;
@@ -127,6 +137,7 @@ internal sealed class Settings
         $"RecordClickSound={Recording.ClickSound}",
         $"RecordGif={Recording.Gif}",
         $"{nameof(ShowVideoInFolder)}={ShowVideoInFolder}",
+        $"{nameof(ShowStartWindow)}={ShowStartWindow}",
         $"Color={Style.Color & 0xFFFFFF:X6}",
         $"MarkerColor={Style.MarkerColor & 0xFFFFFF:X6}",
         $"LineWidth={Style.Width}",
@@ -146,7 +157,10 @@ internal static unsafe class AutoStart
     private const nint CurrentUser = unchecked((int)0x80000001);
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "SnapLite";
 
-    private static string Command => $"\"{Environment.ProcessPath}\"";
+    /// <summary>Tells a start by Windows, which stays silent, from one by the user.</summary>
+    public const string Argument = "--autostart";
+
+    private static string Command => $"\"{Environment.ProcessPath}\" {Argument}";
 
     private static string? Read()
     {
@@ -166,7 +180,7 @@ internal static unsafe class AutoStart
         }
     }
 
-    /// <summary>Follows the exe if the user moved it since turning auto-start on.</summary>
+    /// <summary>Follows the exe if the user moved it since turning auto-start on; adds the argument to entries of older versions.</summary>
     public static void Refresh()
     {
         if (Read() is { } command && command != Command) Enabled = true;

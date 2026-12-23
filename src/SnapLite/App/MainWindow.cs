@@ -11,10 +11,11 @@ namespace SnapLite.App;
 internal static unsafe class MainWindow
 {
     public const string ClassName = "SnapLite.Main";
-    public const uint ShowSettingsMessage = Win32.WM_APP + 1;
+    /// <summary>From an exe that was opened while this one runs. Versions before 1.5.0 send it too.</summary>
+    public const uint ShowStartMessage = Win32.WM_APP + 1;
     private const uint TrayMessage = Win32.WM_APP + 2, SavedMessage = Win32.WM_APP + 3;
     private const int RegionId = 1, ScreenId = 2, RecordId = 3, PauseId = 4;
-    private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3, RecordTimer = 5, LaterTimer = 6;
+    private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3, RecordTimer = 5, LaterTimer = 6, TrayTimer = 7;
     /// <summary>Seconds to open a menu or arrange windows before the screen is captured.</summary>
     private const int LaterSeconds = 5;
     private enum Command { Region = 1, Later, Screen, ScreenNoTaskbar, Record, Pause, OpenFolder, OpenVideoFolder, Settings, About, Exit }
@@ -25,14 +26,18 @@ internal static unsafe class MainWindow
     private static uint s_taskbarCreated;
     private static string? s_balloonFile;
     private static bool s_balloonOpensSettings;
+    /// <summary>The shortcuts that another app has taken, or an empty text.</summary>
+    private static string s_taken = "";
+    private static bool s_takenUnreported;
 
-    public static void Create(Settings settings, bool firstRun)
+    /// <param name="silent">Started by Windows, not by the user: only problems are reported.</param>
+    public static void Create(Settings settings, bool silent)
     {
         s_settings = settings;
         s_icon = Win32.LoadAppIcon(Win32.GetSystemMetrics(49));
         s_taskbarCreated = Win32.RegisterWindowMessageW("TaskbarCreated");
         Win32.RegisterClass(ClassName, &WndProc, icon: Win32.LoadAppIcon(32));
-        s_hwnd = Win32.CreateWindowExW(0, ClassName, "SnapLite", Win32.WS_POPUP, 0, 0, 0, 0, 0, 0, Win32.GetModuleHandleW(0), 0);
+        s_hwnd = Win32.CreateWindowExW(0, ClassName, SingleInstance.Title, Win32.WS_POPUP, 0, 0, 0, 0, 0, 0, Win32.GetModuleHandleW(0), 0);
         RecordingControl.Init(s_hwnd, settings);
         RecordingControl.Changed += OnRecordingChanged;
         RecordingControl.Report += (title, text, error, file) =>
@@ -41,9 +46,28 @@ internal static unsafe class MainWindow
             s_balloonFile = file;
         };
         AddTrayIcon();
-        bool ok = RegisterHotkeys();
-        if (firstRun && ok) Balloon(Strings.ReadyTitle, Strings.ReadyText(settings.RegionHotkey.ToString()));
+        bool showStart = !silent && settings.ShowStartWindow, ok = RegisterHotkeys(report: !showStart);
+        if (showStart) Win32.PostMessageW(s_hwnd, ShowStartMessage, 0, 0);
+        else if (!silent && ok) Balloon(Strings.ReadyTitle, Strings.ReadyText(settings.RegionHotkey.ToString()));
     }
+
+    /// <summary>The answer to opening the exe: a window, because a notification is easily missed and Windows hides new tray icons.</summary>
+    private static void ShowStart()
+    {
+        if (OverlayWindow.IsOpen) return;
+        AddTrayIcon(); // the window says where it is
+        if (!SettingsWindow.IsOpen) RegisterHotkeys(report: false); // the other app may be gone by now
+        SettingsWindow.OpenStart(s_settings, s_taken, onClosed: TrimMemory);
+    }
+
+    /// <summary>The first capture of a new user, from the start window.</summary>
+    public static void TryCapture()
+    {
+        SettingsWindow.CloseStart(atOnce: true);
+        Win32.SetTimer(s_hwnd, RegionTimer, 250, 0);
+    }
+
+    private static void TrimMemory() => Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
 
     [UnmanagedCallersOnly]
     private static nint WndProc(nint hwnd, uint msg, nint wp, nint lp)
@@ -73,17 +97,23 @@ internal static unsafe class MainWindow
                 Win32.KillTimer(hwnd, RecordTimer);
                 RecordingControl.Toggle();
                 return true;
+            case Win32.WM_TIMER when (nuint)wp == TrayTimer:
+                Win32.KillTimer(hwnd, TrayTimer);
+                AddTrayIcon();
+                if (s_takenUnreported) ReportTaken();
+                return true;
             case Win32.WM_TIMER when (nuint)wp != RecordingControl.WatchTimer:
                 Win32.KillTimer(hwnd, (nuint)wp);
                 if ((nuint)wp is RegionTimer or LaterTimer) CaptureRegion(); else CaptureScreen(taskbar: (nuint)wp == ScreenTimer);
                 return true;
-            case ShowSettingsMessage: OpenSettings(); return true;
+            case ShowStartMessage: ShowStart(); return true;
             case SavedMessage: ReportSaved(); return true;
             case TrayMessage: OnTray((uint)(lp & 0xFFFF)); return true;
             case Win32.WM_ENDSESSION when wp != 0: s_settings.Save(); return true;
             case Win32.WM_CLOSE: Win32.DestroyWindow(hwnd); return true;
             case Win32.WM_DESTROY:
                 Win32.PostQuitMessage(0); // first: whatever fails below, the process must not stay behind without a window
+                Win32.SetWindowTextW(hwnd, SingleInstance.Closing);
                 RecordingControl.Shutdown();
                 SuspendHotkeys();
                 PrintScreenHook.Stop();
@@ -166,23 +196,31 @@ internal static unsafe class MainWindow
                 s_balloonFile = result.Path;
             }
         }
-        Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+        TrimMemory();
     }
 
     // ---- hotkeys
 
-    private static bool RegisterHotkeys()
+    /// <param name="report">Whether to tell the user about shortcuts that another app has taken.</param>
+    private static bool RegisterHotkeys(bool report = true)
     {
         SuspendHotkeys();
         (int Id, Hotkey Key)[] keys = [(RegionId, s_settings.RegionHotkey), (ScreenId, s_settings.ScreenHotkey), (RecordId, s_settings.RecordHotkey)];
         if (!Array.Exists(keys, k => k.Key.IsPlainPrintScreen)) PrintScreenHook.Stop();
-        string failed = string.Join(", ", keys.Where(k => !Register(k.Id, k.Key)).Select(k => k.Key));
+        s_takenUnreported = false;
+        s_taken = string.Join(", ", keys.Where(k => !Register(k.Id, k.Key)).Select(k => k.Key));
         UpdatePauseHotkey();
-        if (failed == "") return true;
-        if (SettingsWindow.IsOpen) return false; // reported once the window closes
-        Balloon(Strings.ShortcutTakenTitle(failed), Strings.ShortcutTakenText, error: true);
-        s_balloonOpensSettings = true;
+        if (s_taken == "") return true;
+        if (!report || SettingsWindow.IsOpen) return false; // the settings report it once they close
+        ReportTaken();
         return false;
+    }
+
+    private static void ReportTaken()
+    {
+        // While Windows starts there may be no icon yet for the notification to come from.
+        s_takenUnreported = !Balloon(Strings.ShortcutTakenTitle(s_taken), Strings.ShortcutTakenText, error: true);
+        s_balloonOpensSettings = true;
     }
 
     /// <summary>Returns false when Windows refuses the key, which another app has taken. A key that is not set is fine.</summary>
@@ -222,7 +260,7 @@ internal static unsafe class MainWindow
         Win32.UnregisterHotKey(s_hwnd, PauseId);
     }
 
-    private static void OpenSettings(SettingsPage page = SettingsPage.Pictures)
+    public static void OpenSettings(SettingsPage page = SettingsPage.Pictures)
     {
         if (!OverlayWindow.IsOpen) SettingsWindow.Open(s_settings, onClosed: ResumeHotkeys, page);
     }
@@ -244,11 +282,12 @@ internal static unsafe class MainWindow
         target[text.Length] = '\0';
     }
 
+    /// <summary>Does no harm if the icon is there already. While Windows starts, the taskbar can be too busy to take it.</summary>
     private static void AddTrayIcon()
     {
         var data = TrayData(1 | 2 | 4);
         SetText(data.Tip, 128, $"SnapLite – {Tip()}");
-        Win32.Shell_NotifyIconW(0, &data);
+        if (Win32.Shell_NotifyIconW(1, &data) == 0 && Win32.Shell_NotifyIconW(0, &data) == 0) Win32.SetTimer(s_hwnd, TrayTimer, 2000, 0);
     }
 
     private static string Tip() => RecordingControl.IsPaused ? Strings.TrayTipPaused
@@ -284,7 +323,8 @@ internal static unsafe class MainWindow
         Win32.Shell_NotifyIconW(2, &data);
     }
 
-    private static void Balloon(string title, string text, bool error = false)
+    /// <summary>Returns whether the taskbar took it.</summary>
+    private static bool Balloon(string title, string text, bool error = false)
     {
         s_balloonFile = null;
         s_balloonOpensSettings = false;
@@ -292,7 +332,7 @@ internal static unsafe class MainWindow
         SetText(data.InfoTitle, 64, title);
         SetText(data.Info, 256, text);
         data.InfoFlags = (error ? 2u : 1u) | 0x10; // no sound
-        Win32.Shell_NotifyIconW(1, &data);
+        return Win32.Shell_NotifyIconW(1, &data) != 0;
     }
 
     private static void OnTray(uint msg)

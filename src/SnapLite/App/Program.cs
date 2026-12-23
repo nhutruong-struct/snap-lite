@@ -19,26 +19,17 @@ internal static class Program
             }
         }
 
-        using var single = new Mutex(false, @"Local\SnapLite.SingleInstance", out bool isFirst);
-        if (!isFirst)
-        {
-            // Opening the exe again is a request to see something: show the running copy's settings.
-            nint other = Win32.FindWindowW(MainWindow.ClassName, null);
-            if (other == 0) return 1;
-            Win32.AllowSetForegroundWindow(-1);
-            Win32.PostMessageW(other, MainWindow.ShowSettingsMessage, 0, 0);
-            return 0;
-        }
-
+        bool silent = args.Contains(AutoStart.Argument);
         try
         {
+            if (!SingleInstance.Enter(silent)) return 0;
             Win32.OleInitialize(0);
             bool firstRun = !File.Exists(Settings.FilePath);
             var settings = Settings.Load();
             (Strings.Language, Appearance.Choice) = (settings.Language, settings.Theme);
             if (firstRun) settings.Save();
             AutoStart.Refresh();
-            MainWindow.Create(settings, firstRun);
+            MainWindow.Create(settings, silent);
         }
         catch (Exception ex)
         {

@@ -83,6 +83,7 @@
   .toolbar svg { display: block; width: 22px; height: 22px; }
   .under { position: relative; z-index: 2; margin-top: 16px; color: #dbe7ea; font-size: 1rem; }
   .under .draw { display: none; }
+  .under a { color: inherit; white-space: nowrap; }
   @media (hover: hover) and (pointer: fine) {
     .live .stage, .live.hero { cursor: crosshair; user-select: none; }
     .live .toolbar button { display: block; } .live .toolbar hr { display: block; }
@@ -159,6 +160,8 @@
   .last h2 + p { color: #fff; }
   @media (max-width: 760px) { .last circle { display: none; } } /* the sun would lie behind the text */
   .last .toolbar { margin-top: 28px; }
+  .steps { max-width: 40em; margin: 30px 0 0; padding: 0 0 0 1.4em; }
+  .steps li { margin-top: 8px; padding-left: 4px; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
   footer a { color: #fff; padding: 6px 0; } footer span { margin-right: auto; padding: 6px 0; }
@@ -201,7 +204,7 @@
       <button type="button" data-undo disabled aria-label="Hoàn tác" title="Hoàn tác"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5H12A4 4 0 0 1 12 15.5H7.5M7.3 4.2L4 7.5L7.3 10.8"/></svg></button><hr>
       <a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải về</a><a href="https://github.com/nhutruong-struct/snap-lite">Xem mã nguồn</a>
     </div>
-    <p class="under"><span class="plain">Cho Windows 64-bit, không cần cài đặt.</span><span class="draw">Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.</span></p>
+    <p class="under"><span class="plain">Cho Windows 64-bit, không cần cài đặt.</span><span class="draw">Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.</span> <a href="#start">Cách mở lần đầu</a></p>
   </div>
 </div>
 
@@ -290,7 +293,7 @@
   <h2>Chạy mà như không chạy</h2>
   <dl class="figures">
     <div><dt>Dung lượng tệp exe</dt><dd>2,3 MB</dd><dd>Không cần cài .NET.</dd></div>
-    <div><dt>Bộ nhớ khi chờ</dt><dd>3,5 MB</dd><dd>Bộ nhớ riêng, trước lần chụp đầu tiên.</dd></div>
+    <div><dt>Bộ nhớ khi chờ</dt><dd>3,5 MB</dd><dd>Bộ nhớ riêng khi mở cùng Windows; tới 5,5 MB sau khi chụp.</dd></div>
     <div><dt>CPU khi chờ</dt><dd>0%</dd><dd>0 ms trong 3 giây.</dd></div>
     <div><dt>Từ lúc nhấn phím tới lúc chọn được</dt><dd>0,2 giây</dd><dd>143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.</dd></div>
   </dl>
@@ -309,9 +312,10 @@
 <section id="questions" style="padding-top:0"><div class="wrap">
   <h2>Hỏi đáp</h2>
   <div class="ask">
-    <details open><summary>Windows cảnh báo khi mở tệp. Có bình thường không?</summary><p>Có. Tệp exe chưa có chữ ký số nên SmartScreen có thể hiện cảnh báo ở lần đầu. <a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Trang phát hành</a> ghi mã SHA256 của tệp để bạn đối chiếu, và toàn bộ mã nguồn nằm trên GitHub.</p></details>
-    <details><summary>Cập nhật bản mới thế nào?</summary><p>Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ, chọn <i>Thoát</i>, rồi mới mở tệp mới. Khi bản cũ còn chạy, mở tệp mới chỉ hiện cài đặt của bản cũ. Các cài đặt của bạn được giữ nguyên.</p></details>
-    <details><summary>Đổi ngôn ngữ ở đâu?</summary><p>Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, bấm chuột phải vào biểu tượng SnapLite ở khay hệ thống (cạnh đồng hồ), chọn <i>Cài đặt…</i>, mở trang <i>Chung</i>, chọn ở mục <i>Ngôn ngữ</i> rồi bấm <i>Lưu</i>.</p></details>
+    <details open><summary>Windows cảnh báo khi mở tệp. Có bình thường không?</summary><p>Có. Tệp exe chưa có chữ ký số nên ở lần đầu SmartScreen có thể chặn lại với dòng "Windows protected your PC". Bấm <i>More info</i> rồi <i>Run anyway</i>. <a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Trang phát hành</a> ghi mã SHA256 của tệp để bạn đối chiếu, và toàn bộ mã nguồn nằm trên GitHub.</p></details>
+    <details><summary>Mở tệp rồi, SnapLite nằm ở đâu?</summary><p>Một cửa sổ hiện ra báo SnapLite đang chạy. Khi bạn đóng cửa sổ đó, SnapLite chờ sẵn dưới dạng biểu tượng cạnh đồng hồ, trên Windows 11 thường nằm sau dấu <kbd>^</kbd>. Kéo biểu tượng ra ngoài nếu muốn luôn nhìn thấy, hoặc mở lại tệp: cửa sổ luôn hiện ra.</p></details>
+    <details><summary>Cập nhật bản mới thế nào?</summary><p>Mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ, hãy bấm chuột phải vào biểu tượng và chọn <i>Thoát</i> trước: Windows không cho ghi đè tệp đang chạy.</p></details>
+    <details><summary>Đổi ngôn ngữ ở đâu?</summary><p>Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, chọn ở mục <i>Ngôn ngữ</i> ngay trong cửa sổ hiện ra khi mở SnapLite.</p></details>
     <details><summary>Có dữ liệu nào bị gửi đi không?</summary><p>Không. Không tải lên, không tài khoản, và ứng dụng không hề dùng mạng. Trang Giới thiệu có hai nút mở trang web này và bản mới nhất bằng trình duyệt của bạn.</p></details>
     <details><summary>Phím PrtSc của Snipping Tool thì sao?</summary><p>Windows 11 dành riêng phím <kbd>PrtSc</kbd> cho Snipping Tool, nên SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác trong Cài đặt thì hook không được cài.</p></details>
     <details><summary>Có phải ứng dụng nào cũng chọn được từng phần không?</summary><p>Hầu hết đều được. SnapLite hỏi Windows vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng.</p></details>
@@ -341,6 +345,11 @@ cd snap-lite
     <h2>Thử ngay trong lần chụp màn hình tới</h2>
     <p>Tải tệp exe, mở lên và nhấn Print Screen. Không có gì được cài vào máy.</p>
     <div class="toolbar"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải SnapLite.exe</a><a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Ghi chú phát hành</a></div>
+    <ol class="steps" id="start">
+      <li>Đặt <b>SnapLite.exe</b> vào một thư mục cố định rồi mở lên.</li>
+      <li>Nếu Windows hiện "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.</li>
+      <li>Một cửa sổ hiện ra báo SnapLite đang chạy. Nhấn <b>Print Screen</b> để chụp.</li>
+    </ol>
   </div>
 </div>
 </main>

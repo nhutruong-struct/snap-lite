@@ -45,7 +45,7 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 - **Vẽ lên ảnh.** Bút vẽ, đường thẳng, mũi tên, khung chữ nhật, khung tròn, tô sáng, chữ, đánh số bước và làm mờ, có hoàn tác và làm lại.
 - **Copy, lưu hoặc ghim.** Copy vào clipboard, lưu thành PNG hoặc JPG, hoặc ghim ảnh lên màn hình trong lúc làm việc.
 - **Quay màn hình.** Thành MP4 ở 30 hoặc 60 fps, kèm âm thanh máy tính và micro, hoặc thành ảnh động GIF. Có đếm ngược, tạm dừng, vòng tròn hoặc tiếng cho mỗi cú bấm chuột.
-- **Nhỏ.** Tệp exe 2,3 MB, dùng khoảng 3,5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ.
+- **Nhỏ.** Tệp exe 2,3 MB, dùng 3,5 đến 5,5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ.
 - **Riêng tư.** Không tải lên, không tài khoản, không truy cập mạng.
 - **Mang theo được.** Để `settings.ini` cạnh tệp exe rồi mang cả hai đi.
 - **Ba ngôn ngữ, sáng và tối.** Tiếng Việt (mặc định), tiếng Anh và tiếng Nhật. Cửa sổ cài đặt và menu đi theo giao diện của Windows, hoặc giao diện bạn chọn.
@@ -53,15 +53,16 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 ## Cài đặt
 
 1. Tải `SnapLite.exe` từ [bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest).
-2. Mở tệp. Ứng dụng nằm ở khay hệ thống, cạnh đồng hồ.
-3. Nhấn `PrtSc` để bắt đầu chụp.
-
-**Cập nhật:** bấm chuột phải vào biểu tượng ở khay hệ thống, chọn **Thoát**, rồi mới mở tệp mới. Khi bản cũ còn chạy, mở tệp mới chỉ hiện cài đặt của bản cũ. Các cài đặt của bạn được giữ nguyên.
+2. Đặt tệp vào một thư mục cố định rồi mở lên. Không phải cài gì vào máy: tệp này là toàn bộ ứng dụng.
+3. Một cửa sổ hiện ra báo SnapLite đang chạy. Bạn đổi được sang English hoặc 日本語 ngay ở đó.
+4. Nhấn `PrtSc` để bắt đầu chụp.
 
 > [!NOTE]
-> Tệp exe chưa có chữ ký số nên Windows SmartScreen có thể cảnh báo ở lần mở đầu tiên. Ghi chú phát hành có mã SHA256 của tệp để bạn đối chiếu.
+> Tệp exe chưa có chữ ký số nên ở lần mở đầu tiên, Windows SmartScreen có thể chặn lại với dòng "Windows protected your PC". Bấm **More info** rồi **Run anyway**. Ghi chú phát hành có mã SHA256 của tệp để bạn đối chiếu trước.
 
-**Đổi ngôn ngữ:** bấm chuột phải vào biểu tượng ở khay hệ thống, chọn **Cài đặt…**, mở trang **Chung**, chọn English hoặc 日本語 ở mục **Ngôn ngữ** rồi bấm **Lưu**.
+**SnapLite nằm ở đâu?** Ứng dụng chờ sẵn dưới dạng biểu tượng cạnh đồng hồ. Windows 11 cất biểu tượng mới sau dấu `^`; kéo nó ra ngoài nếu bạn muốn luôn nhìn thấy. Mở lại tệp lần nữa thì cửa sổ luôn hiện ra. Khi mở cùng Windows, SnapLite không hiện cửa sổ nào.
+
+**Cập nhật:** mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ (cần làm vậy khi bạn để `settings.ini` cạnh tệp exe), hãy bấm chuột phải vào biểu tượng và chọn **Thoát** trước: Windows không cho ghi đè tệp đang chạy.
 
 ## Cách dùng
 
@@ -184,9 +185,11 @@ Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`. Nếu có `settings.i
 
 | | Đo được | Phiên bản và điều kiện |
 |---|---|---|
-| Dung lượng tệp exe | 2,3 MB | 1.4.0 |
-| Bộ nhớ riêng khi chờ | 3,5 MB | 1.4.0, trước lần chụp đầu tiên |
-| CPU khi chờ | 0 ms trong 3 giây | 1.4.0 |
+| Dung lượng tệp exe | 2,3 MB | 1.5.0 |
+| Bộ nhớ riêng khi chờ | 3,5 MB | 1.5.0, mở cùng Windows |
+| | 4,5–4,7 MB | 1.5.0, sau khi đóng cửa sổ hiện ra lúc mở |
+| | 5,3–5,5 MB | 1.5.0, sau một lần chụp |
+| CPU khi chờ | 0 ms trong 3 giây | 1.5.0 |
 | Từ lúc nhấn phím tới lúc hiện màn hình chọn | 143–196 ms | bản 1.0.0, 5120×2626 qua Remote Desktop |
 
 Các số đo khác và lý do của từng quyết định nằm trong [ghi chú thiết kế](PLAN.md) (tiếng Anh).

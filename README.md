@@ -45,7 +45,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 - **Draw on the picture.** Pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps and pixelate, with undo and redo.
 - **Copy, save or pin.** Copy to the clipboard, save as PNG or JPG, or pin the picture to the screen while you work.
 - **Record the screen.** To MP4 at 30 or 60 fps with the sound of the computer and the microphone, or to an animated GIF. With a countdown, pauses, and a ring or a sound for every click.
-- **Small.** A 2.3 MB exe that uses about 3.5 MB of private memory and no CPU while it waits.
+- **Small.** A 2.3 MB exe that uses 3.5 to 5.5 MB of private memory and no CPU while it waits.
 - **Private.** No upload, no account, no network access.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
 - **Three languages, light and dark.** Vietnamese (default), English and Japanese. The settings and the menu follow the theme of Windows, or the one you choose.
@@ -53,15 +53,16 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 ## Install
 
 1. Download `SnapLite.exe` from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest).
-2. Run it. It stays in the notification area next to the clock.
-3. Press `PrtSc` to start a capture.
-
-**Updating:** right-click the tray icon and choose **Thoát** (Exit) first, then open the new file. While the old version is running, opening the new one only shows the settings of the old one. Your settings are kept.
+2. Put it in a folder where it can stay, then open it. There is nothing to install: the file is the whole app.
+3. A window tells you that SnapLite is running. Pick your language there: it starts in Vietnamese and also speaks English and 日本語.
+4. Press `PrtSc` to start a capture.
 
 > [!NOTE]
-> The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it. The release notes list its SHA256.
+> The exe is not code-signed, so Windows SmartScreen may stop it the first time with "Windows protected your PC". Click **More info**, then **Run anyway**. The release notes list the SHA256 of the file, so you can check it first.
 
-**Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), open the page **Chung** (General), pick English or 日本語 under **Ngôn ngữ** (Language) and press **Lưu** (Save).
+**Where is it?** SnapLite waits as an icon next to the clock. Windows 11 puts new icons behind the `^` arrow; drag it out of there to keep it in sight. Opening the file again always shows the window. When SnapLite starts with Windows, it shows no window.
+
+**Updating:** open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To put the new file in the place of the old one, which you need to do if you keep a `settings.ini` next to the exe, first right-click the icon and choose **Exit** (**Thoát**): Windows does not replace a file that is running.
 
 ## Usage
 
@@ -184,9 +185,11 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 
 | | Measured | Version and conditions |
 |---|---|---|
-| Size of the exe | 2.3 MB | 1.4.0 |
-| Private memory when idle | 3.5 MB | 1.4.0, before the first capture |
-| CPU when idle | 0 ms over 3 seconds | 1.4.0 |
+| Size of the exe | 2.3 MB | 1.5.0 |
+| Private memory when idle | 3.5 MB | 1.5.0, started with Windows |
+| | 4.5–4.7 MB | 1.5.0, after closing the window that opens with it |
+| | 5.3–5.5 MB | 1.5.0, after a capture |
+| CPU when idle | 0 ms over 3 seconds | 1.5.0 |
 | Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
 
 More measurements, and the decisions behind them, are in the [design notes](PLAN.md).

@@ -10,6 +10,8 @@ internal enum SettingsPage { Pictures, Recording, Shortcuts, General, About }
 /// <summary>
 /// The settings: a list of pages on the left, one page at a time on the right. Everything that can be operated is a
 /// standard Windows control, so the keyboard and screen readers work as everywhere; only their looks are drawn here.
+/// The start window, which tells that SnapLite runs and where to find it, is one more page, shown alone in a window of
+/// its own. At most one of the two is open.
 /// </summary>
 internal static unsafe class SettingsWindow
 {
@@ -18,51 +20,104 @@ internal static unsafe class SettingsWindow
     private const int Ok = 1, Cancel = 2, Always = -1;
     private enum Id { Region = 100, Screen, Folder, Browse, Png, Jpg, Quality, Ask, Cursor, Notify, AutoStart, Vietnamese, English, Japanese, Taskbar, Record, Pause,
         VideoFolder, BrowseVideos, Fps30, Fps60, SystemSound, Microphone, Pointer, ClickSound, ShowVideo, Mp4, Gif, ClickMark, Magnifier, Website, Releases,
+        ShowStart, ShowFile, Customize, ChangeShortcut,
         Countdown = 200, // and one for each of RecordingSetup.Countdowns
         Theme = 210,     // and one for each ThemeChoice
         Nav = 220 }      // and one for each SettingsPage
 
     // Layout in 96-dpi pixels. A page is one or two cards; every row of a card has its text on the left and what
     // can be changed on the right, so all pages line up.
-    private const int NavWidth = 184, Margin = 20, CardWidth = 508, Pad = 16, Left = NavWidth + Margin, Inner = Left + Pad, InnerRight = Left + CardWidth - Pad;
+    private const int NavWidth = 184, Margin = 20, CardWidth = 508, Pad = 16;
+    private static int Left => IsStart ? Margin : NavWidth + Margin;
+    private static int Inner => Left + Pad;
+    private static int InnerRight => Left + CardWidth - Pad;
+    private static int FieldLeft => Inner + 104;
+    private static int Width => Left + CardWidth + Margin;
+    private static int Height => s_buttonsTop + 32 + 16;
     private const int Row = 36, Line = 28, Caption = 22, Top = 12, CardGap = 10, TextInset = 9;
-    private const int Width = Left + CardWidth + Margin, ButtonsTop = Top + 2 * (Caption + 5 * Row) + CardGap + 14, Height = ButtonsTop + 32 + 16;
-    private const int BrowseWidth = 84, FieldLeft = Inner + 104, ButtonWidth = 96;
+    private const int BrowseWidth = 84, ButtonWidth = 96;
+    private const int TallRow = 52, StartIconTop = 16, StartIconSize = 44;
 
-    private enum Kind { Header, Label, Hint, Title, Paragraph, Field, Button, Primary, Switch, Segment, Nav }
+    private enum Kind { Header, Label, Hint, Title, Paragraph, Field, Key, Button, Primary, Switch, Segment, Nav }
 
     /// <param name="Page">The page it is on, or <see cref="Always"/>.</param>
     /// <param name="First">Whether it is the first of the choices beside each other.</param>
     private sealed record Control(nint Hwnd, RectI Rect, Kind Kind, int Page, Glyph Icon = default, bool First = false, bool Last = false, bool OwnFont = false);
-    private readonly record struct Card(RectI Rect, int Page);
+    private readonly record struct Card(RectI Rect, int Page, int Row);
 
     private static readonly List<Control> s_controls = [];
     private static readonly List<Card> s_cards = [];
+    private static readonly List<(Glyph Glyph, RectI Rect)> s_icons = []; // only in the start window
     private static readonly Dictionary<nint, Hotkey> s_hotkeys = [];
     private static nint s_hwnd, s_font, s_boldFont, s_smallFont, s_titleFont, s_textFont, s_editProc;
     private static nint s_pageBrush, s_cardBrush, s_fieldBrush;
     private static uint s_dpi = 96;
-    private static int s_page;
+    private static int s_page, s_buttonsTop;
+    /// <summary>The shortcuts that another app has taken, or an empty text.</summary>
+    private static string s_taken = "";
     private static bool s_registered;
     private static Settings s_settings = new();
     private static RecordingSetup s_shownSetup;
     private static Action? s_onClosed;
 
-    public static bool IsOpen => s_hwnd != 0;
+    private const int StartPage = (int)SettingsPage.About + 1;
+    private const uint RebuildMessage = Win32.WM_APP + 1;
+    private static bool IsStart => s_page == StartPage;
 
-    public static bool HandleDialogMessage(in Msg msg) => s_hwnd != 0 && Win32.IsDialogMessageW(s_hwnd, msg) != 0;
+    /// <summary>Whether the settings are open. The start window does not count: it changes no shortcuts.</summary>
+    public static bool IsOpen => s_hwnd != 0 && !IsStart;
+
+    public static bool HandleDialogMessage(in Msg msg)
+    {
+        if (s_hwnd == 0) return false;
+        // Enter that is still held down, from opening the exe or from a button here, is no answer to the window that just appeared.
+        if (msg.Message == Win32.WM_KEYDOWN && msg.WParam == Win32.VK_RETURN && (msg.LParam & 0x40000000) != 0 && (msg.Hwnd == s_hwnd || Win32.IsChild(s_hwnd, msg.Hwnd) != 0)) return true;
+        return Win32.IsDialogMessageW(s_hwnd, msg) != 0;
+    }
 
     public static void Open(Settings settings, Action onClosed, SettingsPage page = SettingsPage.Pictures)
     {
-        if (s_hwnd != 0)
+        if (IsOpen)
         {
             Win32.BringToFront(s_hwnd);
             if (page != SettingsPage.Pictures) ShowPage((int)page);
             return;
         }
-        s_settings = settings;
-        s_onClosed = onClosed;
-        s_page = (int)page;
+        CloseStart();
+        (s_settings, s_onClosed, s_page) = (settings, onClosed, (int)page);
+        Create(Strings.SettingsTitle);
+        Win32.SetFocus(Item(Id.Nav + s_page));
+    }
+
+    /// <summary>Tells that SnapLite runs, what to press and where to find it. Settings that are open come to the front instead.</summary>
+    /// <param name="taken">The shortcuts that another app has taken, or an empty text.</param>
+    public static void OpenStart(Settings settings, string taken, Action onClosed)
+    {
+        s_taken = taken;
+        if (s_hwnd != 0)
+        {
+            if (IsStart) Rebuild();
+            Win32.BringToFront(s_hwnd);
+            if (IsStart) Win32.SetFocus(Win32.GetDlgItem(s_hwnd, Ok));
+            return;
+        }
+        (s_settings, s_onClosed, s_page) = (settings, onClosed, StartPage);
+        Create("SnapLite");
+        Win32.SetFocus(Win32.GetDlgItem(s_hwnd, Ok));
+    }
+
+    /// <param name="atOnce">Without fading out, so that it is not in a picture taken right after.</param>
+    public static void CloseStart(bool atOnce = false)
+    {
+        if (s_hwnd == 0 || !IsStart) return;
+        const uint noTransitions = 3; // DWMWA_TRANSITIONS_FORCEDISABLED
+        int on = 1;
+        if (atOnce) Win32.DwmSetWindowAttribute(s_hwnd, noTransitions, &on, sizeof(int));
+        Win32.DestroyWindow(s_hwnd);
+    }
+
+    private static void Create(string title)
+    {
         if (!s_registered)
         {
             Win32.InitCommonControlsEx(8 | 0xFFL << 32);
@@ -74,12 +129,11 @@ internal static unsafe class SettingsWindow
         Win32.GetCursorPos(out var mouse);
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
         Win32.GetMonitorInfoW(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2), ref info);
-        s_hwnd = Win32.CreateWindowExW(0, ClassName, Strings.SettingsTitle, Style, info.Work.L, info.Work.T, 100, 100, 0, 0, Win32.GetModuleHandleW(0), 0);
+        s_hwnd = Win32.CreateWindowExW(0, ClassName, title, Style, info.Work.L, info.Work.T, 100, 100, 0, 0, Win32.GetModuleHandleW(0), 0);
         ApplyTheme();
         CreateControls();
         uint dpi = Win32.GetDpiForWindow(s_hwnd);
-        var frame = new RectI(0, 0, Scale(Width, dpi), Scale(Height, dpi));
-        Win32.AdjustWindowRectExForDpi(ref frame, Style, 0, 0, dpi);
+        var frame = Frame(dpi);
         int x = (info.Work.L + info.Work.R - frame.Width) / 2, y = Math.Max(info.Work.T, (info.Work.T + info.Work.B - frame.Height) / 2);
         Win32.SetWindowPos(s_hwnd, 0, x, y, frame.Width, frame.Height, 0x4);
         ApplyDpi(dpi);
@@ -87,7 +141,28 @@ internal static unsafe class SettingsWindow
         Win32.SendMessageW(s_hwnd, 0x127, 1 | 1 << 16, 0); // no focus frame until the keyboard is used
         Win32.ShowWindow(s_hwnd, 5);
         Win32.BringToFront(s_hwnd);
-        Win32.SetFocus(Item(Id.Nav + s_page));
+    }
+
+    /// <summary>The size of the window with its title bar.</summary>
+    private static RectI Frame(uint dpi)
+    {
+        var frame = new RectI(0, 0, Scale(Width, dpi), Scale(Height, dpi));
+        Win32.AdjustWindowRectExForDpi(ref frame, Style, 0, 0, dpi);
+        return frame;
+    }
+
+    /// <summary>Makes the start window anew: in another language, or with other shortcuts.</summary>
+    private static void Rebuild()
+    {
+        int focus = Win32.GetDlgCtrlID(Win32.GetFocus());
+        foreach (var c in s_controls) Win32.DestroyWindow(c.Hwnd);
+        CreateControls();
+        var frame = Frame(s_dpi);
+        Win32.SetWindowPos(s_hwnd, 0, 0, 0, frame.Width, frame.Height, 0x2 | 0x4 | 0x10);
+        ApplyDpi(s_dpi);
+        ShowPage(s_page);
+        nint again = focus != 0 ? Win32.GetDlgItem(s_hwnd, focus) : 0; // texts have the number 0
+        Win32.SetFocus(again != 0 ? again : Win32.GetDlgItem(s_hwnd, Ok));
     }
 
     // ---- layout
@@ -101,6 +176,7 @@ internal static unsafe class SettingsWindow
         int page = Always, top = 0;
         s_controls.Clear();
         s_cards.Clear();
+        s_icons.Clear();
         s_hotkeys.Clear();
 
         nint Add(Kind kind, string cls, string text, uint style, RectI rect, int id = 0, Glyph icon = default, bool first = false, bool last = false, bool ownFont = false)
@@ -111,14 +187,18 @@ internal static unsafe class SettingsWindow
         }
 
         // The place for a control in a row of the current card.
-        RectI At(int row, int left, int right, int height = Line) => new(left, top + row * Row + (Row - height) / 2, right, top + row * Row + (Row + height) / 2);
+        RectI At(int row, int left, int right, int height = Line)
+        {
+            int rowHeight = s_cards[^1].Row, middle = top + row * rowHeight + rowHeight / 2;
+            return new(left, middle - height / 2, right, middle + height / 2);
+        }
         void Page(SettingsPage p) => (page, top) = ((int)p, Top);
-        void NewCard(string? title, int rows)
+        void NewCard(string? title, int rows, int rowHeight = Row)
         {
             if (s_cards.Count > 0 && s_cards[^1].Page == page) top = s_cards[^1].Rect.B + CardGap;
             if (title != null) Add(Kind.Header, "STATIC", title, centred, new RectI(Left + 2, top, Left + CardWidth, top + Caption));
             if (title != null) top += Caption;
-            s_cards.Add(new Card(RectI.FromSize(Left, top, CardWidth, rows * Row), page));
+            s_cards.Add(new Card(RectI.FromSize(Left, top, CardWidth, rows * rowHeight), page, rowHeight));
         }
         // It ends before what it belongs to: Windows would paint it over that.
         void Label(int row, string text, int right) => Add(Kind.Label, "STATIC", text, centred, At(row, Inner, right - 8));
@@ -144,11 +224,17 @@ internal static unsafe class SettingsWindow
         }
         void HotkeyField(int row, Id id, string label, Hotkey value)
         {
-            const int left = InnerRight - 196;
+            int left = InnerRight - 196;
             Label(row, label, left);
             nint box = Field(row, id, value.ToString(), readOnly | autoScroll | group, left, InnerRight);
             s_hotkeys[box] = value;
             s_editProc = Win32.SetWindowLongPtrW(box, -4, (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&HotkeyProc);
+        }
+
+        if (IsStart)
+        {
+            CreateStart();
+            return;
         }
 
         (string Text, Glyph Icon)[] pages = [(Strings.SavingImages, Glyph.Image), (Strings.Recording, Glyph.Video), (Strings.Shortcuts, Glyph.Keyboard), (Strings.General, Glyph.Sliders), (Strings.About, Glyph.Info)];
@@ -196,10 +282,7 @@ internal static unsafe class SettingsWindow
 
         Page(SettingsPage.General);
         NewCard(Strings.General, 3);
-        Choices(0, Strings.LanguageLabel, 92,
-            (Id.Vietnamese, Strings.NameOf(Language.Vietnamese), s_settings.Language == Language.Vietnamese),
-            (Id.English, Strings.NameOf(Language.English), s_settings.Language == Language.English),
-            (Id.Japanese, Strings.NameOf(Language.Japanese), s_settings.Language == Language.Japanese));
+        Choices(0, Strings.LanguageLabel, 92, Array.ConvertAll(Languages, l => (l.Id, Strings.NameOf(l.Language), s_settings.Language == l.Language)));
         Choices(1, Strings.Theme, 116,
             (Id.Theme, Strings.ThemeSystem, s_settings.Theme == ThemeChoice.System),
             (Id.Theme + 1, Strings.ThemeLight, s_settings.Theme == ThemeChoice.Light),
@@ -207,7 +290,7 @@ internal static unsafe class SettingsWindow
         Switch(2, Id.AutoStart, Strings.StartWithWindows, AutoStart.Enabled);
 
         Page(SettingsPage.About);
-        const int beside = Left + 84;
+        int beside = Left + 84;
         Add(Kind.Title, "STATIC", $"SnapLite {typeof(SettingsWindow).Assembly.GetName().Version!.ToString(3)}", centred, RectI.FromSize(beside, IconTop, 300, 34));
         Add(Kind.Hint, "STATIC", Strings.AboutText, 0, RectI.FromSize(beside, IconTop + 36, 300, 20));
         Add(Kind.Paragraph, "STATIC", Strings.Privacy, 0, RectI.FromSize(Left, IconTop + 84, CardWidth, 48));
@@ -215,10 +298,64 @@ internal static unsafe class SettingsWindow
         Add(Kind.Button, "BUTTON", Strings.LatestVersion, tab, RectI.FromSize(Left + 136, IconTop + 142, 128, 32), (int)Id.Releases);
 
         page = Always;
-        const int right = Left + CardWidth;
-        Add(Kind.Primary, "BUTTON", Strings.SaveShort, 0x1 | tab | group, RectI.FromSize(right - 2 * ButtonWidth - 8, ButtonsTop, ButtonWidth, 32), Ok);
-        Add(Kind.Button, "BUTTON", Strings.Cancel, tab, RectI.FromSize(right - ButtonWidth, ButtonsTop, ButtonWidth, 32), Cancel);
+        s_buttonsTop = Top + 2 * (Caption + 5 * Row) + CardGap + 14;
+        int right = Left + CardWidth;
+        Add(Kind.Primary, "BUTTON", Strings.SaveShort, 0x1 | tab | group, RectI.FromSize(right - 2 * ButtonWidth - 8, s_buttonsTop, ButtonWidth, 32), Ok);
+        Add(Kind.Button, "BUTTON", Strings.Cancel, tab, RectI.FromSize(right - ButtonWidth, s_buttonsTop, ButtonWidth, 32), Cancel);
+
+        void CreateStart()
+        {
+            const uint noPrefix = 0x80, endEllipsis = 0x4000, pathEllipsis = 0x8000;
+            const int buttonWidth = 112, beside = 34; // the text beside an icon
+            void Icon(int row, Glyph glyph) => s_icons.Add((glyph, At(row, Inner - 4, Inner + 20, 24)));
+            void Shortcut(int row, Glyph glyph, string text, Hotkey key)
+            {
+                string keys = key.IsSet ? key.ToString() : Strings.NoShortcut;
+                int left = InnerRight - TextPainter.MeasureWidth(keys, 14) - 22;
+                Icon(row, glyph);
+                Add(Kind.Label, "STATIC", text, centred, At(row, Inner + beside, left - 8));
+                Add(Kind.Key, "STATIC", keys, centred | 0x1, At(row, left, InnerRight, 26));
+            }
+            void TwoLines(int row, Glyph glyph, string text, string hint, int right, uint hintStyle = 0)
+            {
+                var r = At(row, Inner + beside, right, 40);
+                Icon(row, glyph);
+                Add(Kind.Label, "STATIC", text, centred, r with { B = r.T + 21 });
+                Add(Kind.Hint, "STATIC", hint, noPrefix | hintStyle, r with { T = r.T + 22 });
+            }
+
+            page = StartPage;
+            int title = Left + StartIconSize + 16;
+            Add(Kind.Title, "STATIC", Strings.StartTitle, centred, new RectI(title, StartIconTop - 4, Left + CardWidth, StartIconTop + 26));
+            Add(Kind.Hint, "STATIC", Strings.StartKeepsRunning, 0, RectI.FromSize(title, StartIconTop + 27, CardWidth - StartIconSize - 16, 20));
+
+            top = StartIconTop + StartIconSize + 16;
+            NewCard(null, s_taken == "" ? 2 : 3);
+            Shortcut(0, Glyph.Region, Strings.CaptureRegion, s_settings.RegionHotkey);
+            Shortcut(1, Glyph.Video, Strings.RecordScreen, s_settings.RecordHotkey);
+            if (s_taken != "")
+            {
+                Icon(2, Glyph.Info);
+                Add(Kind.Label, "STATIC", Strings.TakenByOther(s_taken), centred | endEllipsis, At(2, Inner + beside, InnerRight - buttonWidth - 8));
+                Add(Kind.Button, "BUTTON", Strings.ChangeShortcut, tab | group, At(2, InnerRight - buttonWidth, InnerRight), (int)Id.ChangeShortcut);
+            }
+            NewCard(null, 2, TallRow);
+            TwoLines(0, Glyph.Pin, Strings.WhereIcon, Strings.WhereIconHint, InnerRight);
+            TwoLines(1, Glyph.Folder, Strings.NothingInstalled, Strings.ThisFile(Environment.ProcessPath ?? ""), InnerRight - buttonWidth - 8, pathEllipsis);
+            Add(Kind.Button, "BUTTON", Strings.ShowFile, tab | group, At(1, InnerRight - buttonWidth, InnerRight), (int)Id.ShowFile);
+            NewCard(null, 3);
+            Choices(0, Strings.LanguageLabel, 92, Array.ConvertAll(Languages, l => (l.Id, Strings.NameOf(l.Language), s_settings.Language == l.Language)));
+            Switch(1, Id.AutoStart, Strings.StartWithWindows, AutoStart.Enabled);
+            Switch(2, Id.ShowStart, Strings.ShowThisWindow, s_settings.ShowStartWindow);
+
+            s_buttonsTop = s_cards[^1].Rect.B + 14;
+            int right = Left + CardWidth;
+            Add(Kind.Button, "BUTTON", Strings.Customize, tab | group, RectI.FromSize(right - 2 * buttonWidth - 8, s_buttonsTop, buttonWidth, 32), (int)Id.Customize);
+            Add(Kind.Primary, "BUTTON", Strings.TryCapture, 0x1 | tab, RectI.FromSize(right - buttonWidth, s_buttonsTop, buttonWidth, 32), Ok);
+        }
     }
+
+    private static readonly (Id Id, Language Language)[] Languages = [(Id.Vietnamese, Language.Vietnamese), (Id.English, Language.English), (Id.Japanese, Language.Japanese)];
 
     private const int IconTop = 28, IconSize = 64;
 
@@ -236,7 +373,7 @@ internal static unsafe class SettingsWindow
         nint[] old = [s_font, s_boldFont, s_smallFont, s_titleFont, s_textFont];
         nint Font(int size, int weight, string face) => Win32.CreateFontW(-Scale(size, dpi), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face);
         (s_font, s_boldFont, s_smallFont) = (Font(14, 400, Strings.LabelFace), Font(14, 600, Strings.LabelFace), Font(12, 400, Strings.LabelFace));
-        (s_titleFont, s_textFont) = (Font(22, 600, Strings.TextFace), Font(14, 400, Strings.TextFace));
+        (s_titleFont, s_textFont) = (Font(22, 600, Strings.LabelFace), Font(14, 400, Strings.TextFace));
         int line = TextPainter.LineHeight(Scale(14, dpi), typed: true);
 
         foreach (var c in s_controls)
@@ -251,6 +388,7 @@ internal static unsafe class SettingsWindow
                 int inset = Scale(TextInset, dpi);
                 r = RectI.FromSize(r.L + inset, r.T + (r.Height - line) / 2, r.Width - 2 * inset, line);
             }
+            else if (c.Kind == Kind.Key) r = r.Inflate(-Scale(3, dpi)); // in a frame too
             Win32.MoveWindow(c.Hwnd, r.L, r.T, r.Width, r.Height, 1);
         }
         foreach (nint font in old) if (font != 0) Win32.DeleteObject(font);
@@ -276,7 +414,7 @@ internal static unsafe class SettingsWindow
         var p = Appearance.Colors;
         foreach (nint brush in (ReadOnlySpan<nint>)[s_pageBrush, s_cardBrush, s_fieldBrush]) if (brush != 0) Win32.DeleteObject(brush);
         (s_pageBrush, s_cardBrush, s_fieldBrush) = (Win32.CreateSolidBrush(ColorRef(p.Page)), Win32.CreateSolidBrush(ColorRef(p.Card)), Win32.CreateSolidBrush(ColorRef(p.Field)));
-        Appearance.ApplyToTitleBar(s_hwnd, ColorRef(p.Side));
+        Appearance.ApplyToTitleBar(s_hwnd, ColorRef(IsStart ? p.Page : p.Side));
         Appearance.ApplyToMenus();
         foreach (var c in s_controls) Win32.InvalidateRect(c.Hwnd, new RectI(0, 0, 1 << 14, 1 << 14), 1);
         Repaint(new RectI(0, 0, Width, Height));
@@ -294,7 +432,7 @@ internal static unsafe class SettingsWindow
         {
             var s = buffer.AsSurface();
             s.Fill(client, p.Page);
-            s.Fill(client with { R = Scale(NavWidth, s_dpi) }, p.Side);
+            if (!IsStart) s.Fill(client with { R = Scale(NavWidth, s_dpi) }, p.Side);
             int thin = Math.Max(1, Scale(1, s_dpi));
             using (var g = new Graphics2D(s, edgeAligned: true))
             {
@@ -302,27 +440,34 @@ internal static unsafe class SettingsWindow
                 nint focus = Win32.GetFocus();
                 foreach (var c in s_controls)
                 {
-                    if (c.Kind != Kind.Field || c.Page != s_page) continue;
+                    if (c.Kind is not (Kind.Field or Kind.Key) || c.Page != s_page) continue;
                     var r = Scale(c.Rect, s_dpi);
                     int border = c.Hwnd == focus ? 2 * thin : thin, radius = Scale(6, s_dpi);
                     g.RoundRect(r, radius, c.Hwnd == focus ? p.Accent : p.FieldBorder);
                     g.RoundRect(r.Inflate(-border), Math.Max(1, radius - border), p.Field);
                 }
+                foreach (var (glyph, rect) in s_icons) Icons.Draw(g, glyph, Scale(rect, s_dpi), p.TextDim, Scale(18, s_dpi) / 20f);
             }
             foreach (var card in s_cards)
-                for (int y = card.Rect.T + Row; card.Page == s_page && y < card.Rect.B; y += Row)
+                for (int y = card.Rect.T + card.Row; card.Page == s_page && y < card.Rect.B; y += card.Row)
                     s.Fill(RectI.FromSize(Scale(Inner, s_dpi), Scale(y, s_dpi), Scale(InnerRight, s_dpi) - Scale(Inner, s_dpi), thin), p.Border);
-            if (s_page == (int)SettingsPage.About)
+            if (IsStart || s_page == (int)SettingsPage.About)
             {
-                int size = Scale(IconSize, s_dpi);
+                int size = Scale(IsStart ? StartIconSize : IconSize, s_dpi);
                 nint icon = Win32.LoadAppIcon(size);
-                Win32.DrawIconEx(buffer.Hdc, Scale(Left, s_dpi), Scale(IconTop, s_dpi), icon, size, size, 0, 0, 3);
+                Win32.DrawIconEx(buffer.Hdc, Scale(Left, s_dpi), Scale(IsStart ? StartIconTop : IconTop, s_dpi), icon, size, size, 0, 0, 3);
                 Win32.DestroyIcon(icon);
             }
             Win32.GdiFlush();
             Win32.BitBlt(dc, 0, 0, client.Width, client.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
         }
         Win32.EndPaint(hwnd, ps);
+    }
+
+    private static bool IsOnCard(Control c)
+    {
+        foreach (var card in s_cards) if (card.Page == c.Page && card.Rect.Contains(c.Rect)) return true;
+        return false;
     }
 
     /// <summary>Colours for the texts and boxes, which Windows draws.</summary>
@@ -333,9 +478,8 @@ internal static unsafe class SettingsWindow
         Win32.SetTextColor(dc, ColorRef(c?.Kind is Kind.Hint or Kind.Header ? p.TextDim : p.Text));
         var (color, brush) = c?.Kind switch
         {
-            Kind.Field => (p.Field, s_fieldBrush),
-            Kind.Label => (p.Card, s_cardBrush),
-            _ => (p.Page, s_pageBrush),
+            Kind.Field or Kind.Key => (p.Field, s_fieldBrush),
+            _ => c != null && IsOnCard(c) ? (p.Card, s_cardBrush) : (p.Page, s_pageBrush),
         };
         Win32.SetBkColor(dc, ColorRef(color));
         return brush;
@@ -356,7 +500,7 @@ internal static unsafe class SettingsWindow
 
         using var buffer = new Bitmap32(r.Width, r.Height);
         var s = buffer.AsSurface();
-        s.Fill(r, c.Kind == Kind.Nav ? p.Side : Array.Exists([.. s_cards], card => card.Page == c.Page && card.Rect.Contains(c.Rect)) ? p.Card : p.Page);
+        s.Fill(r, c.Kind == Kind.Nav ? p.Side : IsOnCard(c) ? p.Card : p.Page);
         uint ink = enabled ? p.Text : p.SwitchOff;
         var text = r;
         bool centred = true;
@@ -476,6 +620,7 @@ internal static unsafe class SettingsWindow
                     Win32.SetWindowPos(hwnd, 0, r.L, r.T, r.Width, r.Height, 0x4 | 0x10);
                     ApplyDpi((uint)(wp & 0xFFFF));
                     return 0;
+                case RebuildMessage: Rebuild(); return 0;
                 case Win32.WM_CLOSE: Win32.DestroyWindow(hwnd); return 0;
                 case Win32.WM_DESTROY:
                     s_hwnd = 0;
@@ -492,8 +637,39 @@ internal static unsafe class SettingsWindow
         return Win32.DefWindowProcW(hwnd, msg, wp, lp);
     }
 
+    /// <summary>What is chosen in the start window counts at once: there is nothing to save or cancel.</summary>
+    private static void OnStartCommand(int id)
+    {
+        switch (id)
+        {
+            case Ok: MainWindow.TryCapture(); break;
+            case Cancel: Win32.DestroyWindow(s_hwnd); break;
+            case (int)Id.Customize: MainWindow.OpenSettings(); break;
+            case (int)Id.ChangeShortcut: MainWindow.OpenSettings(SettingsPage.Shortcuts); break;
+            case (int)Id.ShowFile when Environment.ProcessPath is { } exe: Explorer.ShowFile(exe); break;
+            case (int)Id.AutoStart: AutoStart.Enabled = IsChecked(Id.AutoStart); break;
+            case (int)Id.ShowStart:
+                s_settings.ShowStartWindow = IsChecked(Id.ShowStart);
+                s_settings.TrySave();
+                break;
+            case (int)Id.Vietnamese or (int)Id.English or (int)Id.Japanese:
+                var language = Array.Find(Languages, l => l.Id == (Id)id).Language;
+                if (language == s_settings.Language) break;
+                Strings.Language = s_settings.Language = language;
+                s_settings.TrySave();
+                MainWindow.OnSettingsSaved();
+                Win32.PostMessageW(s_hwnd, RebuildMessage, 0, 0); // not now: this comes from a button that it replaces
+                break;
+        }
+    }
+
     private static void OnCommand(int id)
     {
+        if (IsStart)
+        {
+            OnStartCommand(id);
+            return;
+        }
         switch (id)
         {
             case Ok: if (Apply()) Win32.DestroyWindow(s_hwnd); break;
