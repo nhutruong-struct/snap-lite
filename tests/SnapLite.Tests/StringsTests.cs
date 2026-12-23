@@ -101,6 +101,16 @@ public sealed class StringsTests : IDisposable
         Fits(nameof(Strings.AboutText), 296, size: 12);
         foreach (string name in new[] { nameof(Strings.Browse), nameof(Strings.SaveShort), nameof(Strings.Cancel) }) Fits(name, 72);
         foreach (string name in new[] { nameof(Strings.Website), nameof(Strings.LatestVersion) }) Fits(name, 116);
+        // The start window: beside the logo, beside an icon and a button, beside a switch, on a button.
+        Fits(nameof(Strings.StartTitle), 440, size: 22);
+        Fits(nameof(Strings.StartKeepsRunning), 440, size: 12);
+        Fits(nameof(Strings.NothingInstalled), 318);
+        Fits(nameof(Strings.WhereIcon), 438);
+        Fits(nameof(Strings.WhereIconHint), 438, size: 12);
+        Fits(nameof(Strings.ShowThisWindow), 420);
+        foreach (string name in new[] { nameof(Strings.ShowFile), nameof(Strings.ChangeShortcut), nameof(Strings.Customize), nameof(Strings.TryCapture) }) Fits(name, 96);
+        Assert.InRange(TextPainter.MeasureWidth(Strings.TakenByOther("Shift+PrtSc, Ctrl+PrtSc"), 14), 1, 318); // both defaults that others like to take
+        Assert.True(Strings.ReadyText("Ctrl+Shift+Alt+PrtSc").Length < 256 && Strings.ReadyText("").Length < 256);
         var small = new RectI(0, 0, 1024, 768);
         foreach (bool record in new[] { false, true })
             Assert.True(small.Contains(new Overlay.StartBar(small, 1, record, last: true).Panel.Inflate(8)), $"start bar, record {record}: {new Overlay.StartBar(small, 1, record, last: true).Panel}");

@@ -105,6 +105,8 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial nint CallWindowProcW(nint proc, nint hwnd, uint msg, nint wp, nint lp);
     [LibraryImport("user32")] public static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
     [LibraryImport("user32")] public static partial int DestroyWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial nint GetDlgItem(nint hwnd, int id);
+    [LibraryImport("user32")] public static partial int IsChild(nint parent, nint hwnd);
     [LibraryImport("user32")] public static partial int ShowWindow(nint hwnd, int cmd);
     [LibraryImport("user32")] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [LibraryImport("user32")] public static partial int MoveWindow(nint hwnd, int x, int y, int w, int h, int repaint);

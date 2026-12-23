@@ -9,6 +9,36 @@ namespace SnapLite.Tests;
 public class SettingsTests
 {
     [Fact]
+    public void The_start_window_shows_unless_it_was_turned_off()
+    {
+        Assert.True(new Settings().ShowStartWindow);
+        Assert.True(Settings.Parse(["Language=English"]).ShowStartWindow); // written before 1.5.0
+        Assert.True(Settings.Parse(["ShowStartWindow=perhaps"]).ShowStartWindow);
+        Assert.False(Settings.Parse(new Settings { ShowStartWindow = false }.ToLines()).ShowStartWindow);
+    }
+
+    /// <summary>Only a newer exe offers to replace the copy that runs, whose window title carries its version.</summary>
+    [Theory]
+    [InlineData("SnapLite", true)] // before 1.5.0
+    [InlineData("SnapLite 1.5.0", true)]
+    [InlineData("SnapLite 1.9.9", true)]
+    [InlineData("SnapLite 1.10.0", false)]
+    [InlineData("SnapLite 1.10.1", false)]
+    [InlineData("SnapLite 2.0.0", false)]
+    [InlineData("", true)]
+    [InlineData("SnapLite something", true)]
+    public void A_newer_exe_is_recognized(string titleOfRunningCopy, bool newer) =>
+        Assert.Equal(newer, SingleInstance.IsNewer(new Version(1, 10, 0, 0), titleOfRunningCopy));
+
+    [Fact]
+    public void The_window_title_carries_the_version()
+    {
+        Assert.False(SingleInstance.IsNewer(typeof(Settings).Assembly.GetName().Version!, SingleInstance.Title));
+        Assert.NotEqual(new Version(0, 0, 0), SingleInstance.VersionIn(SingleInstance.Title));
+        Assert.NotEqual(SingleInstance.Closing, SingleInstance.Title);
+    }
+
+    [Fact]
     public void Settings_survive_a_round_trip()
     {
         var s = new Settings

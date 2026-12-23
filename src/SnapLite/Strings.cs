@@ -150,6 +150,45 @@ internal static class Strings
     public static string FolderUnusable(string reason) => T($"This folder cannot be used:\n{reason}", $"Không dùng được thư mục này:\n{reason}", $"このフォルダーは使用できません:\n{reason}");
     public static string QualityOutOfRange => T("JPG quality must be between 10 and 100.", "Chất lượng JPG phải từ 10 đến 100.", "JPG の画質は 10 から 100 の間で指定してください。");
 
+    // ---- start window, shown when the exe is opened
+    public static string StartTitle => T("SnapLite is running", "SnapLite đang chạy", "SnapLite は起動しています");
+    public static string StartKeepsRunning => T("You can close this window: SnapLite keeps running.", "Đóng cửa sổ này, SnapLite vẫn chạy.", "このウィンドウを閉じても SnapLite は動き続けます。");
+    public static string NoShortcut => T("not set", "chưa đặt", "未設定");
+    /// <summary>The keys come last: with several of them the end is cut off.</summary>
+    public static string TakenByOther(string shortcuts) => T($"Another app uses {shortcuts}", $"Ứng dụng khác đang giữ {shortcuts}", $"他のアプリが使用中: {shortcuts}");
+    public static string ChangeShortcut => T("Change…", "Đổi phím…", "変更…");
+    public static string WhereIcon => T("Its icon is next to the clock", "Biểu tượng nằm cạnh đồng hồ", "アイコンは時計の横にあります");
+    public static string WhereIconHint => T("Not there? Click the ^ arrow near the clock.", "Không thấy thì bấm dấu ^ gần đồng hồ.", "見つからないときは、時計の近くの ^ をクリックします。");
+    public static string NothingInstalled => T("Nothing to install: opening the file is enough", "Không phải cài vào máy, mở tệp là chạy", "インストール不要。ファイルを開くだけです");
+    public static string ThisFile(string path) => T($"This file: {path}", $"Tệp đang dùng: {path}", $"使用中のファイル: {path}");
+    public static string ShowFile => T("Show file", "Mở thư mục", "場所を開く");
+    public static string ShowThisWindow => T("Show this window when I start SnapLite myself", "Hiện cửa sổ này khi tôi tự khởi động SnapLite", "手動で起動したときにこのウィンドウを表示する");
+    /// <summary>Not "Cài đặt…" as in the menu: that also means to install, which this window says is not needed.</summary>
+    public static string Customize => T("Settings…", "Tùy chỉnh…", "設定…");
+    public static string TryCapture => T("Try a capture", "Chụp thử", "撮ってみる");
+
+    // ---- the exe was opened while SnapLite runs
+    public static string ReplaceOlder(string version) => T(
+        $"You opened SnapLite {version}, but an older version is still running.\n\nClose the old one and use {version}?",
+        $"Bạn vừa mở SnapLite {version}, nhưng một bản cũ hơn vẫn đang chạy.\n\nTắt bản cũ và dùng bản {version}?",
+        $"SnapLite {version} を開きましたが、古いバージョンがまだ動いています。\n\n古いほうを終了して {version} を使いますか?");
+    public static string ReplaceStopsRecording => T(
+        "It is recording: the video will be stopped and saved.",
+        "Bản cũ đang quay video: video sẽ được dừng và lưu lại.",
+        "録画中です。録画は停止され、動画は保存されます。");
+    public static string OlderStillRuns => T(
+        "The old version could not be closed. Right-click its icon next to the clock (perhaps behind the ^ arrow), choose Exit, then open this file again.",
+        "Không tắt được bản cũ. Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ (có thể nằm sau dấu ^), chọn Thoát, rồi mở lại tệp này.",
+        "古いバージョンを終了できませんでした。時計の横 (^ の中にあることもあります) のアイコンを右クリックして [終了] を選び、このファイルをもう一度開いてください。");
+    public static string RunningOutOfReach => T(
+        "SnapLite is already running, but its window could not be opened. Its icon is next to the clock, perhaps behind the ^ arrow.",
+        "SnapLite đang chạy nhưng không mở được cửa sổ. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
+        "SnapLite はすでに起動していますが、ウィンドウを開けませんでした。アイコンは時計の横か、^ の中にあります。");
+    public static string StillClosing => T(
+        "Another SnapLite is still closing. Please open this file again in a moment.",
+        "Một bản SnapLite khác đang tắt dở. Bạn chờ giây lát rồi mở lại tệp này.",
+        "別の SnapLite が終了処理中です。少し待ってから、このファイルをもう一度開いてください。");
+
     // ---- save dialog
     public static string PngFiles => T("PNG image", "Ảnh PNG", "PNG 画像");
     public static string JpgFiles => T("JPG image", "Ảnh JPG", "JPG 画像");
@@ -159,10 +198,13 @@ internal static class Strings
         ? T("click to capture", "bấm để chụp", "クリックしてキャプチャ")
         : T($"press {shortcut} to capture", $"bấm {shortcut} để chụp", $"{shortcut} でキャプチャ");
     public static string ReadyTitle => T("SnapLite is ready", "SnapLite đã sẵn sàng", "SnapLite の準備ができました");
-    public static string ReadyText(string shortcut) => T(
-        $"Press {shortcut} or click this icon to capture.",
-        $"Bấm {shortcut} hoặc bấm vào biểu tượng này để chụp.",
-        $"{shortcut} を押すか、このアイコンをクリックするとキャプチャできます。");
+    public static string ReadyText(string shortcut) => shortcut == ""
+        ? T("Click its icon next to the clock (perhaps behind the ^ arrow) to capture.",
+            "Bấm vào biểu tượng cạnh đồng hồ (có thể sau dấu ^) để chụp.",
+            "時計の横 (または ^ の中) のアイコンをクリックするとキャプチャできます。")
+        : T($"Press {shortcut} to capture. The icon is next to the clock, perhaps behind the ^ arrow.",
+            $"Bấm {shortcut} để chụp. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
+            $"{shortcut} でキャプチャできます。アイコンは時計の横か、^ の中にあります。");
     public static string TrayTipPaused => T("recording paused, click to stop", "đang tạm dừng quay, bấm để dừng hẳn", "録画を一時停止中、クリックで停止");
     public static string TrayTipRecording => T("recording, click to stop", "đang quay, bấm để dừng", "録画中、クリックで停止");
     public static string SavedTitle => T("Image saved", "Đã lưu ảnh", "画像を保存しました");

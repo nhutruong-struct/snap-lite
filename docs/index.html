@@ -83,6 +83,7 @@
   .toolbar svg { display: block; width: 22px; height: 22px; }
   .under { position: relative; z-index: 2; margin-top: 16px; color: #dbe7ea; font-size: 1rem; }
   .under .draw { display: none; }
+  .under a { color: inherit; white-space: nowrap; }
   @media (hover: hover) and (pointer: fine) {
     .live .stage, .live.hero { cursor: crosshair; user-select: none; }
     .live .toolbar button { display: block; } .live .toolbar hr { display: block; }
@@ -159,6 +160,8 @@
   .last h2 + p { color: #fff; }
   @media (max-width: 760px) { .last circle { display: none; } } /* the sun would lie behind the text */
   .last .toolbar { margin-top: 28px; }
+  .steps { max-width: 40em; margin: 30px 0 0; padding: 0 0 0 1.4em; }
+  .steps li { margin-top: 8px; padding-left: 4px; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
   footer a { color: #fff; padding: 6px 0; } footer span { margin-right: auto; padding: 6px 0; }
@@ -201,7 +204,7 @@
       <button type="button" data-undo disabled aria-label="Undo" title="Undo"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5H12A4 4 0 0 1 12 15.5H7.5M7.3 4.2L4 7.5L7.3 10.8"/></svg></button><hr>
       <a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Download</a><a href="https://github.com/nhutruong-struct/snap-lite">View the source</a>
     </div>
-    <p class="under"><span class="plain">For 64-bit Windows, no installation needed.</span><span class="draw">Try it right here: drag anywhere on this picture, then pick a tool and draw.</span></p>
+    <p class="under"><span class="plain">For 64-bit Windows, no installation needed.</span><span class="draw">Try it right here: drag anywhere on this picture, then pick a tool and draw.</span> <a href="#start">How to open it the first time</a></p>
   </div>
 </div>
 
@@ -290,7 +293,7 @@
   <h2>You will not notice it is running</h2>
   <dl class="figures">
     <div><dt>Size of the exe</dt><dd>2.3 MB</dd><dd>Needs no .NET installation.</dd></div>
-    <div><dt>Memory while it waits</dt><dd>3.5 MB</dd><dd>Private memory, before the first capture.</dd></div>
+    <div><dt>Memory while it waits</dt><dd>3.5 MB</dd><dd>Private memory when it started with Windows; up to 5.5 MB after a capture.</dd></div>
     <div><dt>CPU while it waits</dt><dd>0%</dd><dd>0 ms over 3 seconds.</dd></div>
     <div><dt>From the key to the overlay</dt><dd>0.2 s</dd><dd>143 to 196 ms on a 5120×2626 screen, version 1.0.0.</dd></div>
   </dl>
@@ -309,9 +312,10 @@
 <section id="questions" style="padding-top:0"><div class="wrap">
   <h2>Questions</h2>
   <div class="ask">
-    <details open><summary>Windows warns me when I open it. Is that normal?</summary><p>Yes. The exe is not code-signed, so SmartScreen can show a message the first time. The <a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">release page</a> lists the SHA256 of the file so that you can check it, and all of the source is on GitHub.</p></details>
-    <details><summary>How do I update it?</summary><p>Right-click the tray icon and choose <i lang="vi">Thoát</i> (Exit) first, then open the new file. While the old version is running, opening the new one only shows the settings of the old one. Your settings are kept.</p></details>
-    <details><summary>How do I switch it to English?</summary><p>It starts in Vietnamese. Right-click the tray icon, choose <i lang="vi">Cài đặt…</i>, open the page <i lang="vi">Chung</i>, pick English or 日本語 under <i lang="vi">Ngôn ngữ</i>, then press <i lang="vi">Lưu</i> (Save).</p></details>
+    <details open><summary>Windows warns me when I open it. Is that normal?</summary><p>Yes. The exe is not code-signed, so SmartScreen can stop it the first time with "Windows protected your PC". Click <i>More info</i>, then <i>Run anyway</i>. The <a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">release page</a> lists the SHA256 of the file so that you can check it, and all of the source is on GitHub.</p></details>
+    <details><summary>Where is it after I open it?</summary><p>A window tells you that it is running. Close that window and SnapLite waits as an icon next to the clock, on Windows 11 usually behind the <kbd>^</kbd> arrow. Drag the icon out of there to keep it in sight, or open the file again: the window always comes back.</p></details>
+    <details><summary>How do I update it?</summary><p>Open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To copy it over the old file, first right-click the icon and choose <i lang="vi">Thoát</i> (Exit): Windows does not replace a file that is running.</p></details>
+    <details><summary>How do I switch it to English?</summary><p>It starts in Vietnamese. Pick English or 日本語 in the window that opens with it, next to <i lang="vi">Ngôn ngữ</i>.</p></details>
     <details><summary>Does anything leave my computer?</summary><p>No. There is no upload and no account, and the app never uses the network. Two buttons on the About page open this website and the latest release in your browser.</p></details>
     <details><summary>What happens to the Snipping Tool key?</summary><p>Windows 11 keeps plain <kbd>PrtSc</kbd> for Snipping Tool, so SnapLite catches that one key with a keyboard hook and passes every other key on. Choose another shortcut in the settings and no hook is installed.</p></details>
     <details><summary>Do parts light up in every app?</summary><p>In most of them. Windows tells SnapLite where the parts are, the same way it tells screen readers. A browser can take a second or two the first time. Games and a few other apps say nothing; there you get the whole window, or drag the area yourself.</p></details>
@@ -341,6 +345,11 @@ cd snap-lite
     <h2>Try it on your next screenshot</h2>
     <p>Download the exe, open it and press Print Screen. Nothing gets installed.</p>
     <div class="toolbar"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Download SnapLite.exe</a><a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Release notes</a></div>
+    <ol class="steps" id="start">
+      <li>Put <b>SnapLite.exe</b> in a folder where it can stay, then open it.</li>
+      <li>If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>: the file is not code-signed.</li>
+      <li>A window tells you that SnapLite is running. Pick your language there and press <b>Print Screen</b>.</li>
+    </ol>
   </div>
 </div>
 </main>

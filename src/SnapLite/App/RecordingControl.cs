@@ -87,7 +87,8 @@ internal static unsafe class RecordingControl
             case Recorder.StartedMessage when s_link.IsRunning:
                 s_flow.Started();
                 Changed?.Invoke();
-                RememberSetup();
+                // The next recorder prepares from this file. Not before this one has started: until then it may be reading it.
+                s_settings.TrySave();
                 return true;
             case Recorder.PausedMessage when s_link.IsRunning:
                 s_flow.PauseChanged(wp != 0);
@@ -126,16 +127,6 @@ internal static unsafe class RecordingControl
         if (RecordingReport.For(end, issues, path, File.Exists(path)) is not { } r) return;
         Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
         if (r.File != null && s_settings.ShowVideoInFolder) Explorer.ShowFile(r.File);
-    }
-
-    /// <summary>
-    /// Writes what was chosen for this recording to the settings file, from which the next recorder prepares. Not
-    /// before this one has started: until then it may be reading the file.
-    /// </summary>
-    private static void RememberSetup()
-    {
-        try { s_settings.Save(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ErrorLog.Write(ex); }
     }
 
     /// <summary>

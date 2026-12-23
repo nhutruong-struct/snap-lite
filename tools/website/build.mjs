@@ -77,7 +77,7 @@ function page(lang) {
   ];
   const figures = [
     [t('2.3 MB', '2,3 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('Needs no .NET installation.', 'Không cần cài .NET.')],
-    [t('3.5 MB', '3,5 MB'), t('Memory while it waits', 'Bộ nhớ khi chờ'), t('Private memory, before the first capture.', 'Bộ nhớ riêng, trước lần chụp đầu tiên.')],
+    [t('3.5 MB', '3,5 MB'), t('Memory while it waits', 'Bộ nhớ khi chờ'), t('Private memory when it started with Windows; up to 5.5 MB after a capture.', 'Bộ nhớ riêng khi mở cùng Windows; tới 5,5 MB sau khi chụp.')],
     ['0%', t('CPU while it waits', 'CPU khi chờ'), t('0 ms over 3 seconds.', '0 ms trong 3 giây.')],
     [t('0.2 s', '0,2 giây'), t('From the key to the overlay', 'Từ lúc nhấn phím tới lúc chọn được'), t('143 to 196 ms on a 5120×2626 screen, version 1.0.0.', '143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.')],
   ];
@@ -102,14 +102,17 @@ function page(lang) {
   ];
   const questions = [
     [t('Windows warns me when I open it. Is that normal?', 'Windows cảnh báo khi mở tệp. Có bình thường không?'),
-      t(`Yes. The exe is not code-signed, so SmartScreen can show a message the first time. The <a href="${REPO}/releases/latest">release page</a> lists the SHA256 of the file so that you can check it, and all of the source is on GitHub.`,
-        `Có. Tệp exe chưa có chữ ký số nên SmartScreen có thể hiện cảnh báo ở lần đầu. <a href="${REPO}/releases/latest">Trang phát hành</a> ghi mã SHA256 của tệp để bạn đối chiếu, và toàn bộ mã nguồn nằm trên GitHub.`)],
+      t(`Yes. The exe is not code-signed, so SmartScreen can stop it the first time with "Windows protected your PC". Click <i>More info</i>, then <i>Run anyway</i>. The <a href="${REPO}/releases/latest">release page</a> lists the SHA256 of the file so that you can check it, and all of the source is on GitHub.`,
+        `Có. Tệp exe chưa có chữ ký số nên ở lần đầu SmartScreen có thể chặn lại với dòng "Windows protected your PC". Bấm <i>More info</i> rồi <i>Run anyway</i>. <a href="${REPO}/releases/latest">Trang phát hành</a> ghi mã SHA256 của tệp để bạn đối chiếu, và toàn bộ mã nguồn nằm trên GitHub.`)],
+    [t('Where is it after I open it?', 'Mở tệp rồi, SnapLite nằm ở đâu?'),
+      t('A window tells you that it is running. Close that window and SnapLite waits as an icon next to the clock, on Windows 11 usually behind the <kbd>^</kbd> arrow. Drag the icon out of there to keep it in sight, or open the file again: the window always comes back.',
+        'Một cửa sổ hiện ra báo SnapLite đang chạy. Khi bạn đóng cửa sổ đó, SnapLite chờ sẵn dưới dạng biểu tượng cạnh đồng hồ, trên Windows 11 thường nằm sau dấu <kbd>^</kbd>. Kéo biểu tượng ra ngoài nếu muốn luôn nhìn thấy, hoặc mở lại tệp: cửa sổ luôn hiện ra.')],
     [t('How do I update it?', 'Cập nhật bản mới thế nào?'),
-      t('Right-click the tray icon and choose <i lang="vi">Thoát</i> (Exit) first, then open the new file. While the old version is running, opening the new one only shows the settings of the old one. Your settings are kept.',
-        'Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ, chọn <i>Thoát</i>, rồi mới mở tệp mới. Khi bản cũ còn chạy, mở tệp mới chỉ hiện cài đặt của bản cũ. Các cài đặt của bạn được giữ nguyên.')],
+      t('Open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To copy it over the old file, first right-click the icon and choose <i lang="vi">Thoát</i> (Exit): Windows does not replace a file that is running.',
+        'Mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ, hãy bấm chuột phải vào biểu tượng và chọn <i>Thoát</i> trước: Windows không cho ghi đè tệp đang chạy.')],
     [t('How do I switch it to English?', 'Đổi ngôn ngữ ở đâu?'),
-      t('It starts in Vietnamese. Right-click the tray icon, choose <i lang="vi">Cài đặt…</i>, open the page <i lang="vi">Chung</i>, pick English or 日本語 under <i lang="vi">Ngôn ngữ</i>, then press <i lang="vi">Lưu</i> (Save).',
-        'Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, bấm chuột phải vào biểu tượng SnapLite ở khay hệ thống (cạnh đồng hồ), chọn <i>Cài đặt…</i>, mở trang <i>Chung</i>, chọn ở mục <i>Ngôn ngữ</i> rồi bấm <i>Lưu</i>.')],
+      t('It starts in Vietnamese. Pick English or 日本語 in the window that opens with it, next to <i lang="vi">Ngôn ngữ</i>.',
+        'Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, chọn ở mục <i>Ngôn ngữ</i> ngay trong cửa sổ hiện ra khi mở SnapLite.')],
     [t('Does anything leave my computer?', 'Có dữ liệu nào bị gửi đi không?'),
       t('No. There is no upload and no account, and the app never uses the network. Two buttons on the About page open this website and the latest release in your browser.',
         'Không. Không tải lên, không tài khoản, và ứng dụng không hề dùng mạng. Trang Giới thiệu có hai nút mở trang web này và bản mới nhất bằng trình duyệt của bạn.')],
@@ -212,6 +215,7 @@ function page(lang) {
   .toolbar svg { display: block; width: 22px; height: 22px; }
   .under { position: relative; z-index: 2; margin-top: 16px; color: #dbe7ea; font-size: 1rem; }
   .under .draw { display: none; }
+  .under a { color: inherit; white-space: nowrap; }
   @media (hover: hover) and (pointer: fine) {
     .live .stage, .live.hero { cursor: crosshair; user-select: none; }
     .live .toolbar button { display: block; } .live .toolbar hr { display: block; }
@@ -288,6 +292,8 @@ function page(lang) {
   .last h2 + p { color: #fff; }
   @media (max-width: 760px) { .last circle { display: none; } } /* the sun would lie behind the text */
   .last .toolbar { margin-top: 28px; }
+  .steps { max-width: 40em; margin: 30px 0 0; padding: 0 0 0 1.4em; }
+  .steps li { margin-top: 8px; padding-left: 4px; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
   footer a { color: #fff; padding: 6px 0; } footer span { margin-right: auto; padding: 6px 0; }
@@ -325,7 +331,7 @@ function page(lang) {
       <button type="button" data-undo disabled aria-label="${t('Undo', 'Hoàn tác')}" title="${t('Undo', 'Hoàn tác')}">${ICON.undo}</button><hr>
       <a class="main" href="${EXE}">${ICON.download}${t('Download', 'Tải về')}</a><a href="${REPO}">${t('View the source', 'Xem mã nguồn')}</a>
     </div>
-    <p class="under"><span class="plain">${t('For 64-bit Windows, no installation needed.', 'Cho Windows 64-bit, không cần cài đặt.')}</span><span class="draw">${t('Try it right here: drag anywhere on this picture, then pick a tool and draw.', 'Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.')}</span></p>
+    <p class="under"><span class="plain">${t('For 64-bit Windows, no installation needed.', 'Cho Windows 64-bit, không cần cài đặt.')}</span><span class="draw">${t('Try it right here: drag anywhere on this picture, then pick a tool and draw.', 'Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.')}</span> <a href="#start">${t('How to open it the first time', 'Cách mở lần đầu')}</a></p>
   </div>
 </div>
 
@@ -424,6 +430,11 @@ cd snap-lite
     <h2>${t('Try it on your next screenshot', 'Thử ngay trong lần chụp màn hình tới')}</h2>
     <p>${t('Download the exe, open it and press Print Screen. Nothing gets installed.', 'Tải tệp exe, mở lên và nhấn Print Screen. Không có gì được cài vào máy.')}</p>
     <div class="toolbar"><a class="main" href="${EXE}">${ICON.download}${t('Download SnapLite.exe', 'Tải SnapLite.exe')}</a><a href="${REPO}/releases/latest">${t('Release notes', 'Ghi chú phát hành')}</a></div>
+    <ol class="steps" id="start">
+      <li>${t('Put <b>SnapLite.exe</b> in a folder where it can stay, then open it.', 'Đặt <b>SnapLite.exe</b> vào một thư mục cố định rồi mở lên.')}</li>
+      <li>${t('If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>: the file is not code-signed.', 'Nếu Windows hiện "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.')}</li>
+      <li>${t('A window tells you that SnapLite is running. Pick your language there and press <b>Print Screen</b>.', 'Một cửa sổ hiện ra báo SnapLite đang chạy. Nhấn <b>Print Screen</b> để chụp.')}</li>
+    </ol>
   </div>
 </div>
 </main>

@@ -29,6 +29,9 @@ A lightweight screenshot tool for Windows 10/11, with features similar to Lights
 - **The settings window is made of real Windows controls** that are painted over (owner draw), and the menu is a real menu. So the Tab key, arrow keys and screen readers work as in every other window. Five pages with a list at the left keep every page short enough to need no scrolling.
 - **The magnifier is painted from the captured picture**, so the colour it names is the one that will be saved. It is part of the dirty-rectangle painting: moving the mouse repaints only where it was and where it is.
 - **A pinned picture is a window with its own copy of the pixels.** To Windows all of it is a title bar, so dragging it, also to another monitor, comes for free. When the last one closes, the memory goes back.
+- **Opening the exe always shows something.** A tray app that starts silently looks as if it had not started: Windows 11 puts new tray icons behind the `^` arrow, an app cannot take its own out of there, and notifications are swallowed by Do Not Disturb. So a start by hand opens a small window that says that SnapLite runs, which keys to press, where its icon is and that nothing has to be installed. It is one more page of the settings window, shown alone, so it costs 30 KB of exe and no code of its own for drawing. What is chosen in it counts at once. It can be turned off; opening the exe while it runs shows it all the same.
+- **Starting with Windows stays silent.** The entry in the registry carries `--autostart`; entries of older versions get it the first time a newer exe runs.
+- **A newer exe takes over from an older copy, after a question.** The hidden main window has the version in its title; without a number it is older than 1.5.0. The new process asks the old one to close as its own menu would, waits for the process to end (a recording is finished first), and only then reads the settings. The exe is never copied or moved: without a signature, an app that installs itself looks like malware to SmartScreen.
 - **Capture in 5 seconds** waits with a timer in the tray app and shows a small click-through countdown in the corner. It closes just before the capture, so it is not in the picture.
 
 ## Screen recording
@@ -87,8 +90,8 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 
 | Item | Target | Measured |
 |---|---|---|
-| Exe size | ≤ 2,400,000 bytes (was 2,200,000 before the new interface) | 2,304,000 bytes (1.3.0: 2,161,664; 1.2.0: 1,858,560) |
-| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.33–3.50 MB (1.3.0: 3.31–3.34 MB) |
+| Exe size | ≤ 2,400,000 bytes (was 2,200,000 before the new interface) | 1.5.0: 2,334,208 bytes (1.4.0: 2,304,000; 1.3.0: 2,161,664; 1.2.0: 1,858,560) |
+| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 1.5.0: 3.34–3.56 MB when started with Windows, 4.50–4.74 MB after the start window was closed (1.4.0: 3.33–3.50 MB, 4.50–4.56 MB after its settings were closed). After a capture both keep 5.3–5.5 MB |
 | Key press to visible overlay | ≤ 5 ms slower than 1.2.0 | Not measurable to 5 ms here: end to end, both versions took 144–839 ms in interleaved runs, varying with the load on the shared machine. The code on that path did not change; the first paint of the overlay at 5120×2626, measured alone, took 6.1–11.4 ms (minimum) against 7.5–10.3 ms for 1.2.0. |
 | Frames dropped, 1080p at 30 fps | ≤ 1% | 0 in five 30 s recordings with sound (905, 905, 904, 904, 901 frames), 0 of 452 (15 s); at 60 fps 0 of 606 |
 | CPU while recording | low | 4.4–6.0% of one core without sound, 8.7–8.9% with sound (0.4–0.7% of the 12-thread CPU) |
