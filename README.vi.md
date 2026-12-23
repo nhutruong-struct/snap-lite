@@ -56,6 +56,8 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 2. Mở tệp. Ứng dụng nằm ở khay hệ thống, cạnh đồng hồ.
 3. Nhấn `PrtSc` để bắt đầu chụp.
 
+**Cập nhật:** bấm chuột phải vào biểu tượng ở khay hệ thống, chọn **Thoát**, rồi mới mở tệp mới. Khi bản cũ còn chạy, mở tệp mới chỉ hiện cài đặt của bản cũ. Các cài đặt của bạn được giữ nguyên.
+
 > [!NOTE]
 > Tệp exe chưa có chữ ký số nên Windows SmartScreen có thể cảnh báo ở lần mở đầu tiên. Ghi chú phát hành có mã SHA256 của tệp để bạn đối chiếu.
 
@@ -182,9 +184,9 @@ Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`. Nếu có `settings.i
 
 | | Đo được | Phiên bản và điều kiện |
 |---|---|---|
-| Dung lượng tệp exe | 2,3 MB | sau bản 1.3.0 |
-| Bộ nhớ riêng khi chờ | 3,5 MB | sau bản 1.3.0, trước lần chụp đầu tiên |
-| CPU khi chờ | 0 ms trong 3 giây | sau bản 1.3.0 |
+| Dung lượng tệp exe | 2,3 MB | 1.4.0 |
+| Bộ nhớ riêng khi chờ | 3,5 MB | 1.4.0, trước lần chụp đầu tiên |
+| CPU khi chờ | 0 ms trong 3 giây | 1.4.0 |
 | Từ lúc nhấn phím tới lúc hiện màn hình chọn | 143–196 ms | bản 1.0.0, 5120×2626 qua Remote Desktop |
 
 Các số đo khác và lý do của từng quyết định nằm trong [ghi chú thiết kế](PLAN.md) (tiếng Anh).

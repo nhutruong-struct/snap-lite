@@ -56,6 +56,8 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 2. Run it. It stays in the notification area next to the clock.
 3. Press `PrtSc` to start a capture.
 
+**Updating:** right-click the tray icon and choose **Thoát** (Exit) first, then open the new file. While the old version is running, opening the new one only shows the settings of the old one. Your settings are kept.
+
 > [!NOTE]
 > The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it. The release notes list its SHA256.
 
@@ -182,9 +184,9 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 
 | | Measured | Version and conditions |
 |---|---|---|
-| Size of the exe | 2.3 MB | after 1.3.0 |
-| Private memory when idle | 3.5 MB | after 1.3.0, before the first capture |
-| CPU when idle | 0 ms over 3 seconds | after 1.3.0 |
+| Size of the exe | 2.3 MB | 1.4.0 |
+| Private memory when idle | 3.5 MB | 1.4.0, before the first capture |
+| CPU when idle | 0 ms over 3 seconds | 1.4.0 |
 | Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
 
 More measurements, and the decisions behind them, are in the [design notes](PLAN.md).

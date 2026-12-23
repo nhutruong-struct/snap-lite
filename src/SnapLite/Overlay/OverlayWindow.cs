@@ -30,7 +30,9 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private (AppWindow Window, PointI Point)? _firstRequest;
     private (nint Window, RectI[] Regions)? _found; // written by the thread of the finder
     private int _wheel;
-    private bool _dialogOpen, _firstPaintLogged, _releasing;
+    private bool _dialogOpen, _firstPaintLogged, _releasing, _ime;
+    /// <summary>How often to try again to get the keyboard.</summary>
+    private int _frontTries;
 
     public static bool IsOpen => s_current != null;
     /// <summary>Closes the overlay as if the user had cancelled.</summary>
@@ -75,18 +77,35 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
             _controller.Dispose(); // it holds the capture, as large as the screen
             throw new InvalidOperationException(Strings.WindowFailed(error));
         }
+        Win32.EnableIme(_hwnd, false);
     }
 
     private void Show()
     {
         // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
         if (Win32.GetCursorPos(out var mouse) != 0) _controller.MouseMove(new PointI(mouse.X - _screen.L, mouse.Y - _screen.T));
+        Win32.CloseOpenMenu(); // it is in the picture already
         Win32.ShowWindow(_hwnd, 5);
-        Win32.BringToFront(_hwnd);
-        Win32.SetFocus(_hwnd);
+        _frontTries = 2;
+        ComeToFront();
         SetCursor(CursorKind.Cross);
         Win32.UpdateWindow(_hwnd);
         Win32.SetTimer(_hwnd, CaretTimer, 530, 0);
+    }
+
+    private void ComeToFront()
+    {
+        Win32.BringToFront(_hwnd);
+        Win32.SetFocus(_hwnd);
+        if (Win32.GetForegroundWindow() == _hwnd) _frontTries = 0;
+    }
+
+    /// <summary>Letters are text only while something is typed; before and after, an input method would swallow the shortcuts.</summary>
+    private void FollowTyping()
+    {
+        if (s_current != this || _ime == _controller.IsTyping) return;
+        _ime = !_ime;
+        Win32.EnableIme(_hwnd, _ime);
     }
 
     [UnmanagedCallersOnly]
@@ -96,7 +115,9 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         {
             try
             {
-                if (self.Handle(msg, wp, lp) is { } result) return result;
+                var handled = self.Handle(msg, wp, lp);
+                self.FollowTyping();
+                if (handled is { } result) return result;
             }
             catch (Exception ex)
             {
@@ -137,7 +158,10 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
                 _wheel %= 120;
                 return 0;
             case Win32.WM_KEYDOWN:
-                return _controller.KeyDown((int)wp, Win32.IsDown(Win32.VK_CONTROL), Win32.IsDown(Win32.VK_SHIFT)) ? 0 : null;
+                // AltGr, which types letters on many keyboards, comes as Ctrl and Alt together.
+                bool ctrl = Win32.IsDown(Win32.VK_CONTROL) && !Win32.IsDown(Win32.VK_MENU), repeated = (lp & 0x40000000) != 0;
+                if (repeated && !OverlayController.Repeats((int)wp, ctrl)) return 0;
+                return _controller.KeyDown((int)wp, ctrl, Win32.IsDown(Win32.VK_SHIFT)) ? 0 : null;
             case Win32.WM_CHAR: _controller.Char((char)wp); return 0;
             case Win32.WM_IME_STARTCOMPOSITION: PlaceImeWindow(); return null;
             case RegionsMessage:
@@ -145,7 +169,14 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
                 lock (_controller) { found = _found; _found = null; }
                 if (found is { } f) _controller.RegionsFound(f.Window, f.Regions);
                 return 0;
-            case Win32.WM_TIMER: _controller.BlinkCaret(); return 0;
+            case Win32.WM_TIMER:
+                if (_frontTries > 0 && !_dialogOpen)
+                {
+                    _frontTries--;
+                    ComeToFront();
+                }
+                _controller.BlinkCaret();
+                return 0;
             // The capture no longer matches the screen.
             case Win32.WM_DISPLAYCHANGE: if (!_dialogOpen) Close(); return 0;
             case Win32.WM_CLOSE: Close(); return 0;

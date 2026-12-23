@@ -5,7 +5,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RootNamespace>SnapLite</RootNamespace>
     <AssemblyName>SnapLite</AssemblyName>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <Product>SnapLite</Product>
     <AssemblyTitle>SnapLite</AssemblyTitle>
     <Nullable>enable</Nullable>

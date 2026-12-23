@@ -50,6 +50,10 @@ internal unsafe struct OpenFileName
 [StructLayout(LayoutKind.Sequential)]
 internal struct CompositionForm { public uint Style; public PointI Pos; public RectI Area; }
 
+/// <summary>GUITHREADINFO.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GuiThreadInfo { public int Size; public uint Flags; public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret; public RectI CaretRect; }
+
 /// <summary>An INPUT structure left all zero: a mouse event that does nothing.</summary>
 [StructLayout(LayoutKind.Sequential, Size = 40)]
 internal struct EmptyInput { private readonly ulong _type; }
@@ -105,6 +109,8 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [LibraryImport("user32")] public static partial int MoveWindow(nint hwnd, int x, int y, int w, int h, int repaint);
     [LibraryImport("user32")] public static partial int SetForegroundWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial nint GetForegroundWindow();
+    [LibraryImport("user32")] public static partial int GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
     [LibraryImport("user32")] public static partial int GetMessageW(out Msg msg, nint hwnd, uint min, uint max);
     [LibraryImport("user32")] public static partial int TranslateMessage(in Msg msg);
     [LibraryImport("user32")] public static partial nint DispatchMessageW(in Msg msg);
@@ -112,6 +118,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial void PostQuitMessage(int code);
     [LibraryImport("user32")] public static partial int PostMessageW(nint hwnd, uint msg, nint wp, nint lp);
     [LibraryImport("user32")] public static partial nint SendMessageW(nint hwnd, uint msg, nint wp, nint lp);
+    [LibraryImport("user32")] public static partial nint SendMessageTimeoutW(nint hwnd, uint msg, nint wp, nint lp, uint flags, uint ms, out nint result);
     [LibraryImport("user32")] public static partial int InvalidateRect(nint hwnd, in RectI rect, int erase);
     [LibraryImport("user32")] public static partial int UpdateWindow(nint hwnd);
     [LibraryImport("user32")] public static partial int GetUpdateRgn(nint hwnd, nint rgn, int erase);
@@ -228,6 +235,8 @@ internal static unsafe partial class Win32
     [LibraryImport("imm32")] public static partial nint ImmGetContext(nint hwnd);
     [LibraryImport("imm32")] public static partial int ImmReleaseContext(nint hwnd, nint imc);
     [LibraryImport("imm32")] public static partial int ImmSetCompositionWindow(nint imc, in CompositionForm form);
+    [LibraryImport("imm32")] public static partial nint ImmAssociateContext(nint hwnd, nint imc);
+    [LibraryImport("imm32")] public static partial int ImmAssociateContextEx(nint hwnd, nint imc, uint flags);
     [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegGetValueW(nint key, string sub, string value, uint flags, nint type, char* data, ref int size);
     [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegSetKeyValueW(nint key, string sub, string value, uint type, string data, int size);
     [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegDeleteKeyValueW(nint key, string sub, string value);
@@ -287,6 +296,26 @@ internal static unsafe partial class Win32
     {
         SendNothing();
         SetForegroundWindow(hwnd);
+    }
+
+    /// <summary>
+    /// Closes a menu that is open in the app in front: while it is, Windows lets no other window come to the front, and
+    /// keys go to the menu.
+    /// </summary>
+    public static void CloseOpenMenu()
+    {
+        const uint inMenu = 4 | 8 | 16, cancelMode = 0x1F, abortIfHung = 2;
+        var info = new GuiThreadInfo { Size = sizeof(GuiThreadInfo) };
+        if (GetGUIThreadInfo(0, ref info) != 0 && (info.Flags & inMenu) != 0 && info.MenuOwner != 0)
+            SendMessageTimeoutW(info.MenuOwner, cancelMode, 0, 0, abortIfHung, 100, out _);
+    }
+
+    /// <summary>Turns the input method (IME) of a window on, or off where letters are shortcuts, not text.</summary>
+    public static void EnableIme(nint hwnd, bool on)
+    {
+        const uint byDefault = 0x10;
+        if (on) ImmAssociateContextEx(hwnd, 0, byDefault);
+        else ImmAssociateContext(hwnd, 0);
     }
 
     /// <summary>Lets a window of another process, such as Explorer, come to the front on behalf of this one.</summary>

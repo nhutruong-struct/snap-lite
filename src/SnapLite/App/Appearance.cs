@@ -26,6 +26,10 @@ internal static unsafe class Appearance
 
     public static Palette Colors => IsDark ? Palette.Dark : Palette.Light;
 
+    /// <summary>Older versions of Windows have no dark menus.</summary>
+    private static bool HasDarkMenus => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362);
+    public static uint MenuText => (IsDark && HasDarkMenus ? Palette.Dark : Palette.Light).Text;
+
     private static bool WindowsIsDark()
     {
         const uint dword = 0x10;
@@ -48,7 +52,7 @@ internal static unsafe class Appearance
     public static void ApplyToMenus()
     {
         const int setPreferredAppMode = 135, flushMenuThemes = 136, forceDark = 2, forceLight = 3;
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362)) return; // the number meant something else before
+        if (!HasDarkMenus) return; // the number meant something else before
         nint uxtheme = Win32.GetModuleHandleW("uxtheme.dll");
         var set = (delegate* unmanaged<int, int>)Win32.GetProcAddress(uxtheme, setPreferredAppMode);
         var flush = (delegate* unmanaged<void>)Win32.GetProcAddress(uxtheme, flushMenuThemes);

@@ -287,6 +287,51 @@ public unsafe class OverlayTests
         Assert.False(history.CanUndo);
     }
 
+    [Fact]
+    public void Numbers_go_on_after_the_first_ones_can_no_longer_be_undone()
+    {
+        using var image = new Bitmap32(200, 200);
+        var history = new EditHistory(image, maxBytes: 100_000);
+        for (int n = 1; n <= 3; n++) history.Apply(new StepShape(new PointI(40 * n, 40), n, 0xFFFF0000, 10));
+        var box = new BoxShape(new PointI(10, 10), 0xFF00FF00, 3);
+        box.MoveEnd(new PointI(190, 190), false);
+        history.Apply(box);
+        Assert.Equal(3, history.LastStep);
+        history.Undo();
+        Assert.False(history.CanUndo);
+        Assert.Equal(3, history.LastStep);
+    }
+
+    [Fact]
+    public void A_key_held_down_repeats_only_what_can_be_done_again()
+    {
+        foreach (int key in new[] { 'A', 'R', 'F', 'Z', Win32.VK_ESCAPE }) Assert.False(OverlayController.Repeats(key, ctrl: false));
+        foreach (int key in new[] { 'A', 'C', 'S', 'P', Win32.VK_ESCAPE }) Assert.False(OverlayController.Repeats(key, ctrl: true));
+        foreach (int key in new[] { 'Z', 'Y', 'V' }) Assert.True(OverlayController.Repeats(key, ctrl: true));
+        foreach (int key in new[] { Win32.VK_LEFT, Win32.VK_DOWN, Win32.VK_BACK, Win32.VK_DELETE }) Assert.True(OverlayController.Repeats(key, ctrl: false));
+    }
+
+    [Fact]
+    public void The_input_method_can_be_turned_off_and_on_again()
+    {
+        nint hwnd = Win32.CreateWindowExW(0, "STATIC", "", Win32.WS_POPUP, 0, 0, 10, 10, 0, 0, Win32.GetModuleHandleW(0), 0);
+        bool HasIme()
+        {
+            nint context = Win32.ImmGetContext(hwnd);
+            if (context != 0) Win32.ImmReleaseContext(hwnd, context);
+            return context != 0;
+        }
+        try
+        {
+            Assert.True(HasIme());
+            Win32.EnableIme(hwnd, false);
+            Assert.False(HasIme());
+            Win32.EnableIme(hwnd, true);
+            Assert.True(HasIme());
+        }
+        finally { Win32.DestroyWindow(hwnd); }
+    }
+
     /// <summary>
     /// The real window repaints only the areas the controller reports. If one were missed the user would see
     /// leftovers, so replay a session both ways and compare.

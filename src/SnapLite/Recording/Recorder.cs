@@ -36,7 +36,7 @@ internal static unsafe class Recorder
     private static bool s_stopping, s_ended;
     /// <summary>Until when a second press discards the video, in ms of the system's clock.</summary>
     private static long s_sureUntil;
-    private const int SureTime = 4000;
+    private const int SureTime = 4000, DoubleClickTime = 700;
     private static RecordingIssues s_issues;
     private static Bitmap32? s_buffer;
 
@@ -184,7 +184,7 @@ internal static unsafe class Recorder
     /// <summary>The first press only asks, so that a slip of the mouse does not cost a video.</summary>
     private static void Discard()
     {
-        if (s_stopping) return;
+        if (s_stopping || Environment.TickCount64 < s_sureUntil - SureTime + DoubleClickTime) return; // the second half of a double-click is no answer
         if (IsSure)
         {
             s_session.Discard();

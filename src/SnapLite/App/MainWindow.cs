@@ -83,12 +83,12 @@ internal static unsafe class MainWindow
             case Win32.WM_ENDSESSION when wp != 0: s_settings.Save(); return true;
             case Win32.WM_CLOSE: Win32.DestroyWindow(hwnd); return true;
             case Win32.WM_DESTROY:
+                Win32.PostQuitMessage(0); // first: whatever fails below, the process must not stay behind without a window
                 RecordingControl.Shutdown();
                 SuspendHotkeys();
                 PrintScreenHook.Stop();
                 RemoveTrayIcon();
                 s_settings.Save();
-                Win32.PostQuitMessage(0);
                 return true;
         }
         if (RecordingControl.Handle(msg, wp, lp)) return true;
@@ -306,7 +306,7 @@ internal static unsafe class MainWindow
         else if (msg == Win32.WM_RBUTTONUP) ShowMenu();
         else if (msg == balloonClicked)
         {
-            if (s_balloonOpensSettings) OpenSettings();
+            if (s_balloonOpensSettings) OpenSettings(SettingsPage.Shortcuts);
             else if (s_balloonFile is { } file && File.Exists(file)) Explorer.ShowFile(file);
         }
     }

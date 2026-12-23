@@ -25,7 +25,7 @@ internal sealed unsafe class PopupMenu : IDisposable
     {
         Win32.AppendMenuW(_menu, isChecked ? 0x8u : 0, id, text);
         if (glyph is not { } g) return;
-        nint icon = IconBitmap(g, (int)(18 * _scale), Appearance.Colors.Text);
+        nint icon = IconBitmap(g, (int)(18 * _scale), Appearance.MenuText);
         if (icon == 0) return;
         _icons.Add(icon);
         const uint bitmap = 0x80;
