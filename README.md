@@ -4,7 +4,9 @@
 
 # SnapLite
 
-**A lightweight screenshot tool for Windows**
+**Capture, mark up and record your screen on Windows, with one 2.3 MB exe**
+
+English · [Tiếng Việt](README.vi.md)
 
 [![Latest release](https://img.shields.io/github/v/release/nhutruong-struct/snap-lite?label=release&color=0f62a8)](https://github.com/nhutruong-struct/snap-lite/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-14b8a6)](LICENSE)
@@ -16,9 +18,9 @@
 [Report a problem](https://github.com/nhutruong-struct/snap-lite/issues) ·
 [Design notes](PLAN.md)
 
-<a href="https://nhutruong-struct.github.io/snap-lite/"><img src="docs/poster.jpg" width="820" alt="A selected part of an app with a red box, an arrow, a note and pixelated email addresses, and SnapLite's toolbar below it. Opens the website with the intro video."></a>
+<a href="https://nhutruong-struct.github.io/snap-lite/#film"><img src="docs/media/highlights-en.webp" width="860" alt="Parts of an app light up under the mouse, a chart is captured and gets a box, an arrow, a note, numbers and pixelated email addresses, then a picture is pinned and the screen is recorded."></a>
 
-<sub>Click the picture to watch the 45-second intro.</sub>
+**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)** (under two minutes, every feature)
 
 </div>
 
@@ -217,8 +219,8 @@ This runs the tests and writes the exe to `dist\`. Set the `SNAPLITE_TRACE` envi
 | `src/SnapLite/Recording` | Screen recording |
 | `src/SnapLite/Interop` | Win32 and COM declarations |
 | `tests/SnapLite.Tests` | Tests |
-| `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/) |
-| `tools` | Scripts that draw the icon and the intro video and compile the shaders |
+| `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/), written by `tools/website/build.mjs` |
+| `tools` | What draws the icon, renders the demo video, writes the website and compiles the shaders |
 
 ## Contributing
 
@@ -226,7 +228,8 @@ Bug reports, ideas and pull requests are welcome.
 
 - **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with your Windows version, the number of monitors and their scaling, and what you did. Reports from Windows 10 and from several monitors help most, as neither has been tested yet.
 - **Code:** for anything larger than a fix, open an issue first. Run `.\build.ps1 -Test` before you send a pull request. SnapLite is meant to stay small and to work offline, so changes that add a dependency or use the network need a good reason.
-- **Translations:** all texts are in [Strings.cs](src/SnapLite/Strings.cs), with the languages side by side. A missing translation is a compile error.
+- **Translations:** all texts are in [Strings.cs](src/SnapLite/Strings.cs), with the languages side by side. A missing translation is a compile error. The texts of the website are in [build.mjs](tools/website/build.mjs).
+- **Demo video:** `node tools/intro-video/render.mjs` lets SnapLite's own code draw its interface along a script, over a made-up desktop. Run it again when the interface changes, then `node tools/website/build.mjs`.
 
 ## License
 
