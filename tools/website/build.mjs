@@ -59,20 +59,20 @@ function page(lang) {
     ['text', t('Text', 'Chữ'), 'T'], ['step', t('Numbers', 'Đánh số'), 'N'], ['pixelate', t('Pixelate', 'Làm mờ'), 'B'],
   ];
   const ways = [
-    [t('A part of an app', 'Một phần của ứng dụng'), t('Point until it lights up, then click. Turn the wheel for a larger or smaller part.', 'Trỏ tới khi phần đó sáng lên rồi bấm. Lăn chuột để lấy phần lớn hơn hoặc nhỏ hơn.')],
+    [t('A part of an app', 'Một phần của ứng dụng'), t('Point until it lights up, then click. Turn the wheel for a larger or smaller part.', 'Trỏ chuột vào, đợi phần đó sáng lên rồi bấm. Lăn chuột để lấy phần lớn hơn hoặc nhỏ hơn.')],
     [t('Any area', 'Vùng bất kỳ'), t('Drag it. A magnifier shows the exact pixels.', 'Kéo chuột để chọn. Kính lúp cho thấy chính xác từng pixel.')],
     [t('A whole window', 'Cả cửa sổ'), t('Point at it.', 'Trỏ vào cửa sổ.'), 'A'],
     [t('The full screen', 'Toàn màn hình'), t('With the taskbar, or without it.', 'Có hoặc không có thanh tác vụ.'), 'F W'],
     [t('The same area again', 'Lại đúng vùng cũ'), t('The one you chose last time.', 'Vùng bạn đã chọn ở lần trước.'), 'R'],
     [t('A color', 'Mã màu'), t('Copies the code of the pixel under the mouse.', 'Copy mã màu của điểm ảnh dưới con trỏ.'), 'C'],
-    [t('An open menu', 'Menu đang mở'), t('<i>Capture in 5 seconds</i> in the tray menu gives you time to open it.', '<i>Chụp sau 5 giây</i> trong menu ở khay cho bạn thời gian mở menu.')],
+    [t('An open menu', 'Menu đang mở'), t('<i>Capture in 5 seconds</i> in the tray menu gives you time to open it.', 'Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ, chọn <i>Chụp sau 5 giây</i>, rồi mở menu cần chụp.')],
   ];
   const recording = [
     [t('MP4 or GIF', 'MP4 hoặc GIF'), t('MP4 at 30 or 60 frames per second, or a GIF that plays by itself in a chat or on a web page.', 'MP4 ở 30 hoặc 60 khung hình mỗi giây, hoặc ảnh động GIF tự chạy trong khung chat hay trang web.')],
     [t('Sound', 'Âm thanh'), t('The sound of the computer, your microphone, or both.', 'Tiếng của máy tính, micro của bạn, hoặc cả hai.')],
-    [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('A ring around every click, and a sound if you like.', 'Vòng tròn quanh mỗi cú bấm chuột, thêm cả tiếng bấm nếu muốn.')],
+    [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('Turn on a ring around every click, a sound, or both.', 'Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai.')],
     [t('Pause, or start over', 'Tạm dừng, hoặc quay lại từ đầu'), t('Pauses are left out of the video. Discard leaves no file behind.', 'Đoạn tạm dừng không có trong video. Bấm Bỏ thì không để lại tệp nào.')],
-    [t('Sharp text', 'Chữ sắc nét'), t('At least Full HD, and every frame at the same quality, also while you scroll.', 'Ít nhất Full HD, khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang.')],
+    [t('Sharp text', 'Chữ sắc nét'), t('Every frame has the same quality, also while you scroll. MP4 is at least Full HD where the computer has a hardware encoder.', 'Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.')],
     [t('Ready when you stop', 'Dừng là có ngay'), t('It is encoded while you record. The folder opens with the new file selected.', 'Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.')],
   ];
   const figures = [
@@ -105,23 +105,23 @@ function page(lang) {
       t(`Yes. The exe is not code-signed, so SmartScreen can show a message the first time. The <a href="${REPO}/releases/latest">release page</a> lists the SHA256 of the file so that you can check it, and all of the source is on GitHub.`,
         `Có. Tệp exe chưa có chữ ký số nên SmartScreen có thể hiện cảnh báo ở lần đầu. <a href="${REPO}/releases/latest">Trang phát hành</a> ghi mã SHA256 của tệp để bạn đối chiếu, và toàn bộ mã nguồn nằm trên GitHub.`)],
     [t('How do I switch it to English?', 'Đổi ngôn ngữ ở đâu?'),
-      t('It starts in Vietnamese. Right-click the tray icon, choose <i lang="vi">Cài đặt…</i>, open the page <i lang="vi">Chung</i> and pick English or 日本語 under <i lang="vi">Ngôn ngữ</i>.',
-        'Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, bấm chuột phải vào biểu tượng ở khay, chọn <i>Cài đặt…</i>, mở trang <i>Chung</i> rồi chọn ở mục <i>Ngôn ngữ</i>.')],
+      t('It starts in Vietnamese. Right-click the tray icon, choose <i lang="vi">Cài đặt…</i>, open the page <i lang="vi">Chung</i>, pick English or 日本語 under <i lang="vi">Ngôn ngữ</i>, then press <i lang="vi">Lưu</i> (Save).',
+        'Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, bấm chuột phải vào biểu tượng SnapLite ở khay hệ thống (cạnh đồng hồ), chọn <i>Cài đặt…</i>, mở trang <i>Chung</i>, chọn ở mục <i>Ngôn ngữ</i> rồi bấm <i>Lưu</i>.')],
     [t('Does anything leave my computer?', 'Có dữ liệu nào bị gửi đi không?'),
       t('No. There is no upload and no account, and the app never uses the network. Two buttons on the About page open this website and the latest release in your browser.',
         'Không. Không tải lên, không tài khoản, và ứng dụng không hề dùng mạng. Trang Giới thiệu có hai nút mở trang web này và bản mới nhất bằng trình duyệt của bạn.')],
     [t('What happens to the Snipping Tool key?', 'Phím PrtSc của Snipping Tool thì sao?'),
       t('Windows 11 keeps plain <kbd>PrtSc</kbd> for Snipping Tool, so SnapLite catches that one key with a keyboard hook and passes every other key on. Choose another shortcut in the settings and no hook is installed.',
         'Windows 11 dành riêng phím <kbd>PrtSc</kbd> cho Snipping Tool, nên SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác trong Cài đặt thì hook không được cài.')],
-    [t('Do parts light up in every app?', 'Ứng dụng nào cũng sáng lên từng phần được chứ?'),
+    [t('Do parts light up in every app?', 'Có phải ứng dụng nào cũng chọn được từng phần không?'),
       t('In most of them. Windows tells SnapLite where the parts are, the same way it tells screen readers. A browser can take a second or two the first time. Games and a few other apps say nothing; there you get the whole window, or drag the area yourself.',
-        'Hầu hết là được. SnapLite hỏi Windows vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng.')],
+        'Hầu hết đều được. SnapLite hỏi Windows vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng.')],
     [t('Where are my pictures and videos?', 'Ảnh và video nằm ở đâu?'),
-      t('Pictures go to <i>Pictures\\SnapLite</i> and videos to <i>Videos\\SnapLite</i>. Both folders can be changed in the settings, and the tray menu opens them.',
-        'Ảnh nằm trong <i>Pictures\\SnapLite</i>, video trong <i>Videos\\SnapLite</i>. Cả hai thư mục đều đổi được trong Cài đặt, và mở được từ menu ở khay.')],
+      t('Pictures go to <i>Pictures\\SnapLite</i> and videos to <i>Videos\\SnapLite</i>. Both folders can be changed in the settings, and the tray menu opens them. When you press Save, SnapLite asks where to put each picture; turn off <i>Ask where to save each image</i> to save straight to the folder.',
+        'Ảnh nằm trong <i>Pictures\\SnapLite</i>, video trong <i>Videos\\SnapLite</i>. Cả hai thư mục đều đổi được trong Cài đặt, và mở được từ menu ở khay hệ thống. Khi bạn bấm Lưu, SnapLite hỏi nơi lưu cho từng ảnh; muốn lưu thẳng vào thư mục thì tắt mục <i>Hỏi nơi lưu khi bấm Lưu</i>.')],
     [t('Which Windows does it need?', 'Cần Windows bản nào?'),
       t('It is made for 64-bit Windows and tested on Windows 11 with one monitor. Recording needs Windows 10 version 1903 or later. Windows 10, and several monitors with different scaling, have not been tested yet.',
-        'Ứng dụng dành cho Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có tỉ lệ khác nhau thì chưa được thử.')],
+        'Ứng dụng dành cho Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.')],
   ];
 
   return `<!DOCTYPE html>
@@ -170,7 +170,8 @@ function page(lang) {
   p { margin: 0; max-width: 62ch; }
   h2 + p { margin-top: 16px; font-size: 1.125rem; color: var(--soft); }
   a { color: var(--link); text-underline-offset: .18em; }
-  :focus-visible { outline: 3px solid var(--lit); outline-offset: 3px; border-radius: 6px; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px; }
+  :is(.top, .hero, .last, footer, .clip) :focus-visible { outline-color: var(--lit); }
   kbd { display: inline-block; font: 600 .84em/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--chip); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; padding: .1em .55em; white-space: nowrap; }
   i { font-style: italic; }
   section { padding: clamp(64px, 9vw, 120px) 0; }
@@ -182,6 +183,7 @@ function page(lang) {
   .top a { color: #fff; text-decoration: none; padding: 8px 0; white-space: nowrap; }
   .top a:hover { text-decoration: underline; }
   .top nav { display: contents; }
+  .brand img { flex: none; }
   .top .brand { display: flex; align-items: center; gap: 11px; font: 600 1.25rem/1 var(--head); margin-right: auto; }
   .tongues { display: flex; gap: 3px; background: rgb(0 0 0 / .38); border-radius: 9px; padding: 3px; }
   .top .tongues a { padding: 6px 12px; border-radius: 7px; font-size: .95rem; }
@@ -194,16 +196,16 @@ function page(lang) {
   .frame i { position: absolute; width: 11px; height: 11px; margin: -6.5px; background: #fff; border: 2px solid var(--lit); border-radius: 50%; }
   .size { position: absolute; left: -2px; bottom: calc(100% + 11px); background: var(--bar); border: 1px solid var(--bar-line); color: var(--bar-ink); border-radius: 6px; font-size: .84rem; line-height: 1.4; padding: 3px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .size:empty { display: none; }
-  .art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: visible; }
-  .toolbar { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; width: max-content; max-width: 100%; margin-top: 16px; padding: 6px; background: var(--bar); border: 1px solid var(--bar-line); border-radius: 13px; box-shadow: 0 4px 18px rgb(0 0 0 / .4); }
+  .art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+  .toolbar { position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; width: max-content; max-width: 100%; margin-top: 16px; padding: 6px; background: var(--bar); border: 1px solid var(--bar-line); border-radius: 13px; box-shadow: 0 4px 18px rgb(0 0 0 / .4); }
   .toolbar button { display: none; width: 44px; height: 44px; border: 0; border-radius: 9px; background: none; color: var(--bar-ink); padding: 11px; cursor: pointer; }
   .toolbar button:hover, .toolbar a:hover { background: var(--bar-hover); }
-  .toolbar button[aria-pressed=true] { background: var(--lit); color: #fff; }
+  .toolbar button[aria-pressed=true] { background: var(--lit); color: #04211d; }
   .toolbar button:disabled { color: #6b7480; background: none; cursor: default; }
   .toolbar hr { display: none; width: 1px; height: 24px; margin: 0 7px; border: 0; background: var(--bar-line); }
   .toolbar a { display: flex; align-items: center; gap: 9px; color: var(--bar-ink); text-decoration: none; font-weight: 600; padding: 9px 16px; border-radius: 9px; white-space: nowrap; }
   .toolbar .main { background: #0b7f73; color: #fff; }
-  .toolbar .main:hover { background: #0d9385; }
+  .toolbar .main:hover { background: #0a7469; }
   .toolbar svg { display: block; width: 22px; height: 22px; }
   .under { position: relative; z-index: 2; margin-top: 16px; color: #dbe7ea; font-size: 1rem; }
   .under .draw { display: none; }
@@ -280,7 +282,8 @@ function page(lang) {
 
   .last { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: #0d2d3a; padding: clamp(80px, 11vw, 150px) 0 clamp(120px, 15vw, 210px); }
   .last h2 { max-width: 15em; font-size: clamp(2.1rem, 4.7vw, 3.4rem); }
-  .last h2 + p { color: #dbe7ea; }
+  .last h2 + p { color: #fff; }
+  @media (max-width: 760px) { .last circle { display: none; } } /* the sun would lie behind the text */
   .last .toolbar { margin-top: 28px; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
@@ -293,6 +296,7 @@ function page(lang) {
   @media (max-width: 480px) { .toolbar { width: 100%; } .toolbar a { flex: 1 1 auto; justify-content: center; } .top .tongues a { padding: 6px 9px; } details p { padding-right: 0; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .frame { animation: none; } }
 </style>
+<noscript><style>.clip button { display: none; }</style></noscript>
 </head>
 <body>
 <header class="wrap top">
@@ -346,7 +350,7 @@ function page(lang) {
 <section class="field" id="draw"><div class="wrap duo flip">
   <div>
     <h2>${t('Nine tools, one key each', 'Chín công cụ, mỗi công cụ một phím')}</h2>
-    <p>${t('They sit in the bar at the selection. Turn the wheel for the line width, hold <kbd>Shift</kbd> for straight lines, squares and circles.', 'Tất cả nằm trên thanh ngay cạnh vùng chọn. Lăn chuột để đổi độ dày nét, giữ <kbd>Shift</kbd> để vẽ đường thẳng, hình vuông và hình tròn.')}</p>
+    <p>${t('They sit in the bar at the selection. Turn the wheel for the line width, hold <kbd>Shift</kbd> for 45° lines, squares and circles.', 'Tất cả nằm trên thanh ngay cạnh vùng chọn. Lăn chuột để đổi độ dày nét, giữ <kbd>Shift</kbd> để đường thẳng và mũi tên nằm ngang, dọc hoặc chéo 45°, và để có hình vuông, hình tròn.')}</p>
     <ul class="tools">
       ${tools.map(([id, label, key]) => `<li>${ICON[id]}${label}<kbd>${key}</kbd></li>`).join('\n      ')}
     </ul>
@@ -452,8 +456,10 @@ cd snap-lite
   /** Below the area, or above it where there is no room, as in the app. */
   function dock() {
     bar.style.transform = '';
-    const [l, t, r, b] = area, [bl, bt, br, bb] = inHero(bar), w = br - bl, h = bb - bt, room = hero.clientHeight - 130;
-    const x = between((l + r - w) / 2, 12, hero.clientWidth - w - 12), y = b + 16 + h < room ? b + 16 : t - h - 48 > 0 ? t - h - 48 : between(b - h - 16, 80, room - h);
+    const [l, t, r, b] = area, [bl, bt, br, bb] = inHero(bar), w = br - bl, h = bb - bt;
+    // Between the page header and the video, which lies over the end of the first screen.
+    const top = document.querySelector('.top').offsetHeight + 2, room = inHero(document.querySelector('.film'))[1] - 12;
+    const x = between((l + r - w) / 2, 12, hero.clientWidth - w - 12), y = b + 16 + h < room ? b + 16 : t - h - 48 >= top ? t - h - 48 : between(b - h - 16, top, room - h);
     bar.style.transform = 'translate(' + (x - bl) + 'px,' + (y - bt) + 'px)';
   }
   const shape = (name, set) => { const s = document.createElementNS('http://www.w3.org/2000/svg', name); for (const k in set) s.setAttribute(k, set[k]); return s; };
@@ -481,13 +487,15 @@ cd snap-lite
       return;
     }
     action = { from: p, shape: tool === 'box' ? shape('rect', RED) : shape('path', { ...RED, d: 'M' + p[0] + ' ' + p[1], ...(tool === 'marker' ? { stroke: '#ffd60a', 'stroke-width': 22, opacity: .45 } : {}) }) };
-    art.append(action.shape);
-    undo.disabled = false;
   });
   hero.addEventListener('pointermove', e => {
     if (!action) return;
     const p = at(e);
-    if (action.shape) draw(action.from, p);
+    if (action.shape) {
+      // A click alone draws nothing.
+      if (!action.shape.parentNode) { art.append(action.shape); undo.disabled = false; }
+      draw(action.from, p);
+    }
     else if (action.moved || Math.hypot(p[0] - action.from[0], p[1] - action.from[1]) > 5) { action.moved = true; bar.style.visibility = 'hidden'; select(...action.from, ...p); }
   });
   const end = () => { if (action?.moved) { bar.style.visibility = ''; dock(); } action = null; };

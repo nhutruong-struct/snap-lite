@@ -17,13 +17,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const FPS = 30, WIDTH = 1920, HEIGHT = 1080, WINDOWS = 4;
 const here = fileURLToPath(new URL('.', import.meta.url)), media = resolve(here, '../../docs/media'), work = resolve(here, '../../dist/intro-video');
 
-const option = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv.slice(i + 1) : null; };
-const languages = option('--lang')?.slice(0, 1) ?? ['en', 'vi'], stills = option('--stills'), cutsOnly = option('--cuts') !== null, reuse = cutsOnly || option('--reuse') !== null;
-if (languages.some(l => l !== 'en' && l !== 'vi')) throw new Error('--lang is en or vi');
+const { values: options, positionals: [stillsFolder, ...others] } = parseArgs({ allowPositionals: true,
+  options: { lang: { type: 'string' }, stills: { type: 'string' }, reuse: { type: 'boolean' }, cuts: { type: 'boolean' } } });
+if (options.lang !== undefined && options.lang !== 'en' && options.lang !== 'vi') throw new Error('--lang is en or vi');
+if ((options.stills === undefined) !== (stillsFolder === undefined) || others.length) throw new Error('--stills takes times and one folder');
+const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts, reuse = cutsOnly || !!options.reuse;
 
 // Moments of the scene, see moment() there, with seconds after them.
 const POSTER = ['capture/copy', .4];
@@ -48,7 +51,11 @@ if (!browserPath) throw new Error('No Chromium browser found. Set BROWSER to its
 /** Runs a program, with something written to it if given. */
 async function program(name, args, input) {
   const p = spawn(name, args.map(String), { stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }), closed = once(p, 'close');
-  if (input) await input(p.stdin);
+  if (input) {
+    // A program that ends early closes its input without an error, and waiting for it to take more would never end.
+    p.stdin.on('error', () => {});
+    await Promise.race([input(p.stdin), closed.then(([code]) => { throw new Error(`${name} ended early with code ${code}`); })]);
+  }
   const [code] = await closed;
   if (code) throw new Error(`${name} failed with code ${code}`);
 }
@@ -156,10 +163,10 @@ try {
 
     const scenes = await Promise.all(Array.from({ length: stills || cutsOnly ? 1 : WINDOWS }, () => openScene(port, control, `render&lang=${lang}`)));
     if (stills) {
-      const to = resolve(stills[1]);
+      const to = resolve(stillsFolder);
       mkdirSync(to, { recursive: true });
       console.log(lang, await scenes[0].evaluate('parts.map(p => p.from.toFixed(2)).join(" ") + ", ends " + DURATION.toFixed(2)'));
-      for (const t of stills[0].split(',')) writeFileSync(join(to, `${lang}-${t}.png`), await scenes[0].frame(Number(t)));
+      for (const t of stills) writeFileSync(join(to, `${lang}-${t}.png`), await scenes[0].frame(Number(t)));
     } else if (!cutsOnly) {
       const video = join(media, `demo-${lang}.mp4`), frames = Math.round(scenes[0].duration * FPS);
       await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', `${FPS}`, '-c:v', 'png', '-i', '-',

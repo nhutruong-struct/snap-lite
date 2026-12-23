@@ -59,7 +59,7 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 > [!NOTE]
 > Tệp exe chưa có chữ ký số nên Windows SmartScreen có thể cảnh báo ở lần mở đầu tiên. Ghi chú phát hành có mã SHA256 của tệp để bạn đối chiếu.
 
-**Đổi ngôn ngữ:** bấm chuột phải vào biểu tượng ở khay, chọn **Cài đặt…**, mở trang **Chung**, rồi chọn English hoặc 日本語 ở mục **Ngôn ngữ**.
+**Đổi ngôn ngữ:** bấm chuột phải vào biểu tượng ở khay hệ thống, chọn **Cài đặt…**, mở trang **Chung**, chọn English hoặc 日本語 ở mục **Ngôn ngữ** rồi bấm **Lưu**.
 
 ## Cách dùng
 
@@ -97,7 +97,7 @@ Bấm chuột phải để quay lại và chọn thứ khác. Những gì đã v
 | Đánh số bước: mỗi cú bấm đặt số kế tiếp | `N` |
 | Làm mờ | `B` |
 
-Nhấn lại phím của công cụ để cất nó đi. Lăn chuột để đổi độ dày nét. Giữ `Shift` khi vẽ để có đường nghiêng 45°, hình vuông và hình tròn.
+Nhấn lại phím của công cụ để cất nó đi. Lăn chuột để đổi độ dày nét. Giữ `Shift` khi vẽ để đường thẳng và mũi tên nằm ngang, dọc hoặc chéo 45°, và để có hình vuông, hình tròn.
 
 ### Ghim ảnh lên màn hình
 
@@ -157,7 +157,7 @@ Video được mã hóa ngay trong lúc quay nên dừng là có ngay.
 
 - **Tệp:** `SnapLite_<ngày>_<giờ>.mp4` (H.264, âm thanh AAC) hoặc `.gif` trong `Videos\SnapLite`. Trong Cài đặt, bạn chọn được thư mục khác và có mở thư mục khi quay xong hay không.
 - **GIF:** tự chạy trong khung chat, tài liệu và trang web. GIF không có tiếng, 15 khung hình mỗi giây, tối đa Full HD, và lặp lại từ đầu. Hợp với đoạn ngắn quay một ứng dụng; quay phim hay game thì tệp rất lớn.
-- **Độ nét:** khung hình nào cũng được mã hóa cùng một chất lượng, nên chữ vẫn nét khi cuộn trang hay chuyển cửa sổ. Vùng nhỏ hơn Full HD được phóng lên ít nhất Full HD bằng cách lặp lại pixel, nên không bị mờ. Màn hình đứng yên tốn rất ít dung lượng, phim hay game tốn nhiều hơn hẳn.
+- **Độ nét:** khung hình nào cũng được mã hóa cùng một chất lượng, nên chữ vẫn nét khi cuộn trang hay chuyển cửa sổ. Khi máy có bộ mã hóa phần cứng, vùng nhỏ hơn Full HD được phóng lên ít nhất Full HD trong video MP4, bằng cách lặp lại pixel nên không bị mờ. Màn hình đứng yên tốn rất ít dung lượng, phim hay game tốn nhiều hơn hẳn.
 - **Âm thanh:** nếu không có loa hoặc micro, video vẫn được quay mà không có phần đó, và thông báo cuối cùng cho bạn biết.
 - **Trong lúc quay:** màn hình không tắt và máy không ngủ.
 - **Nếu bị ngắt giữa chừng** vì lỗi hoặc mất điện, video vẫn phát được tới khoảng giây cuối cùng.
@@ -194,7 +194,7 @@ Các số đo khác và lý do của từng quyết định nằm trong [ghi ch�
 - Windows 11 dành phím `PrtSc` cho Snipping Tool. SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác, hook không được cài.
 - Vị trí từng phần của ứng dụng lấy từ Windows UI Automation, giao diện mà trình đọc màn hình dùng. Trình duyệt và các ứng dụng dựa trên trình duyệt có thể mất một hai giây mới sáng lên ở lần đầu. Một số ứng dụng, chẳng hạn game, không hỗ trợ; khi đó SnapLite chọn cả cửa sổ.
 - Cửa sổ được chụp đúng như đang hiện trên màn hình, nên thứ gì nằm đè lên nó cũng có trong ảnh.
-- Đã thử trên Windows 11 với một màn hình. Windows 10 và nhiều màn hình có tỉ lệ khác nhau thì chưa được thử.
+- Đã thử trên Windows 11 với một màn hình. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.
 
 Danh sách đầy đủ nằm ở [known limitations](PLAN.md#known-limitations).
 
@@ -226,10 +226,10 @@ Lệnh này chạy test và ghi tệp exe vào `dist\`. Đặt biến môi trư�
 
 Rất hoan nghênh báo lỗi, ý tưởng và pull request.
 
-- **Báo lỗi:** [mở một issue](https://github.com/nhutruong-struct/snap-lite/issues), ghi phiên bản Windows, số màn hình cùng tỉ lệ của chúng, và bạn đã làm gì. Thông tin từ Windows 10 và từ máy nhiều màn hình có ích nhất vì cả hai chưa được thử.
+- **Báo lỗi:** [mở một issue](https://github.com/nhutruong-struct/snap-lite/issues), ghi phiên bản Windows, số màn hình và mức thu phóng của từng màn hình (Scale trong cài đặt Windows, ví dụ 125%), và bạn đã làm gì. Thông tin từ Windows 10 và từ máy nhiều màn hình có ích nhất vì cả hai chưa được thử.
 - **Mã nguồn:** với thay đổi lớn hơn một bản sửa lỗi, hãy mở issue trước. Chạy `.\build.ps1 -Test` trước khi gửi pull request. SnapLite cần giữ được sự gọn nhẹ và chạy không cần mạng, nên thay đổi nào thêm thư viện hoặc dùng mạng cần có lý do chính đáng.
 - **Bản dịch:** mọi câu chữ nằm trong [Strings.cs](src/SnapLite/Strings.cs), các ngôn ngữ đặt cạnh nhau. Thiếu bản dịch là lỗi biên dịch. Câu chữ của trang web nằm trong [build.mjs](tools/website/build.mjs).
-- **Video giới thiệu:** `node tools/intro-video/render.mjs` cho chính mã của SnapLite vẽ giao diện theo một kịch bản, trên một desktop dựng sẵn. Chạy lại khi giao diện thay đổi, rồi chạy `node tools/website/build.mjs`.
+- **Video giới thiệu:** `node tools/intro-video/render.mjs` cho chính mã của SnapLite vẽ giao diện theo một kịch bản, trên một desktop dựng sẵn. Lệnh này cần Node 22 trở lên, ffmpeg trong PATH, và Edge hoặc Chrome. Chạy lại khi giao diện thay đổi, rồi chạy `node tools/website/build.mjs`.
 
 ## Giấy phép
 

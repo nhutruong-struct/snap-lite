@@ -118,19 +118,19 @@ var clips = new Dictionary<string, object>();
     c.Ctrl('Y'); c.Wait(.5);
     c.Look(1);
     c.Say("copy");
-    c.Wait(.8);
+    c.Wait(1.1);
     c.Ctrl('C');
     clips["capture"] = c.Describe();
 }
 
 // ---- the same area again, and saving
 {
-    var c = new OverlayClip(folder, "again", report, new(1500, 640), [window], last: chart);
+    var c = new OverlayClip(folder, "again", report, new(1500, 640), [window], last: document);
     c.Wait(.5);
     c.Key('R');
     c.Wait(.9);
     c.Say("save");
-    c.Wait(.5);
+    c.Wait(1.7);
     c.Ctrl('S');
     clips["again"] = c.Describe();
 }
@@ -165,12 +165,12 @@ RecorderClip.SaveCountdown(folder, "later", 5);
     c.Say("choices");
     c.Look(1.32, 1100, 640);
     c.Wait(.9);
-    c.Key('M'); c.Wait(.45);
-    c.Key('C'); c.Wait(.45);
-    c.Key('H'); c.Wait(.6);
+    c.Key('M'); c.Wait(1);
+    c.Key('C'); c.Wait(1.2);
+    c.Key('H'); c.Wait(1);
     c.Say("format");
     c.Wait(.4);
-    c.Key('R'); c.Wait(.5);
+    c.Key('R'); c.Wait(1.2);
     c.Key('G'); c.Wait(.9);
     c.Key('G'); c.Wait(.4);
     c.Look(1);

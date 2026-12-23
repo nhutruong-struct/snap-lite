@@ -500,7 +500,7 @@ internal static unsafe class SettingsWindow
             case (int)Id.Browse: Browse(Id.Folder); break;
             case (int)Id.BrowseVideos: Browse(Id.VideoFolder); break;
             case (int)Id.Mp4 or (int)Id.Gif: EnableForFormat(); break;
-            case (int)Id.Website: Explorer.OpenPage("https://nhutruong-struct.github.io/snap-lite/"); break;
+            case (int)Id.Website: Explorer.OpenPage("https://nhutruong-struct.github.io/snap-lite/" + (Strings.Language == Language.Vietnamese ? "vi/" : "")); break;
             case (int)Id.Releases: Explorer.OpenPage("https://github.com/nhutruong-struct/snap-lite/releases/latest"); break;
             case >= (int)Id.Nav and <= (int)Id.Nav + (int)SettingsPage.About when id - (int)Id.Nav != s_page: ShowPage(id - (int)Id.Nav); break;
         }

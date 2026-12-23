@@ -278,7 +278,7 @@ const CAPTIONS = {
   copy: ['$', say('Copy the picture', 'Copy ảnh')],
   paste: ['Ctrl+V', say('Paste it anywhere', 'Dán vào bất cứ đâu')],
   again: ['$', say('Take the same area as last time', 'Chụp lại đúng vùng lần trước')],
-  save: ['$', say('Save it as PNG or JPG', 'Lưu thành PNG hoặc JPG')],
+  save: ['$', say('Save it where you like, as PNG or JPG', 'Lưu vào nơi bạn chọn, thành PNG hoặc JPG')],
   pin: ['$', say('Pin it to the screen', 'Ghim ảnh lên màn hình')],
   ontop: ['', say('It stays on top while you work', 'Ảnh luôn nằm trên cùng trong lúc bạn làm việc')],
   smaller: [say('Wheel', 'Lăn chuột'), say('Larger or smaller', 'Phóng to, thu nhỏ')],
@@ -302,7 +302,7 @@ const CAPTIONS = {
 function captionsOf(clip, first, duration) {
   const says = [...(first ? [[0, first]] : []), ...clip.says.map(([f, id]) => [f / 30, id])], keys = clip.keys.map(([f, k]) => [f / 30, k]);
   return says.flatMap(([a, id], i) => {
-    const b = says[i + 1]?.[0] ?? duration, [cap, text] = CAPTIONS[id], pressed = keys.filter(([t]) => t >= a && t <= b);
+    const b = says[i + 1]?.[0] ?? duration, [cap, text] = CAPTIONS[id], pressed = keys.filter(([t]) => t >= a && (t < b || i === says.length - 1)); // a key at the very end belongs to the next caption
     if (cap !== '$') return [{ a, b, keys: cap, text, press: [] }];
     // Each key comes a moment before it is pressed; pressing it again changes nothing.
     const parts = [];
@@ -569,7 +569,7 @@ const PARTS = () => [
   }),
   part('end', 4.6, [], t => { monitor(0, 1, 960, 540, run(t, 0, .5)); name(t - .2, true); show($('app'), 0); $('taskbar').style.transform = 'translateY(72px)'; }),
 ];
-CAPTIONS.saved = ['', say('It is already in your folder', 'Ảnh đã nằm trong thư mục của bạn')];
+CAPTIONS.saved = ['', say('Click the message to open its folder', 'Bấm vào thông báo để mở thư mục')];
 CAPTIONS.instant = ['Shift+PrtSc', say('Or save the full screen in one press', 'Hoặc lưu cả màn hình chỉ bằng một lần nhấn')];
 CAPTIONS.close = ['', say('Double-click to close it', 'Bấm đúp để đóng')];
 CAPTIONS.record2 = ['', say('Choose what to record', 'Chọn vùng cần quay')];

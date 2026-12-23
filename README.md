@@ -59,7 +59,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 > [!NOTE]
 > The exe is not code-signed, so Windows SmartScreen may warn you the first time you open it. The release notes list its SHA256.
 
-**Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), open the page **Chung** (General), then pick English or 日本語 under **Ngôn ngữ** (Language).
+**Changing the language:** right-click the tray icon, choose **Cài đặt…** (Settings), open the page **Chung** (General), pick English or 日本語 under **Ngôn ngữ** (Language) and press **Lưu** (Save).
 
 ## Usage
 
@@ -157,7 +157,7 @@ The video is encoded while you record, so it is ready as soon as you stop.
 
 - **File:** `SnapLite_<date>_<time>.mp4` (H.264 with AAC sound) or `.gif` in `Videos\SnapLite`. You can choose another folder in the settings, and whether it opens at the end.
 - **GIF:** plays by itself in chats, documents and on web pages. It has no sound, 15 frames per second, at most Full HD, and starts again at the end. Use it for short clips of an app; a film or a game makes a very large file.
-- **Sharpness:** every picture is encoded at the same quality, so text stays sharp while you scroll or switch windows. Areas smaller than Full HD are enlarged to at least that by repeating pixels, which does not blur them. A still screen takes little space, a film or a game much more.
+- **Sharpness:** every picture is encoded at the same quality, so text stays sharp while you scroll or switch windows. Where the computer has a hardware encoder, areas smaller than Full HD are enlarged to at least that in an MP4, by repeating pixels, which does not blur them. A still screen takes little space, a film or a game much more.
 - **Sound:** if the speakers or the microphone are not available, the video is recorded without them and the notification at the end says so.
 - **While recording:** the screen does not turn off and the computer does not sleep.
 - **If it is cut short** by a crash or a power cut, the video still plays up to the last second or so.
@@ -229,7 +229,7 @@ Bug reports, ideas and pull requests are welcome.
 - **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with your Windows version, the number of monitors and their scaling, and what you did. Reports from Windows 10 and from several monitors help most, as neither has been tested yet.
 - **Code:** for anything larger than a fix, open an issue first. Run `.\build.ps1 -Test` before you send a pull request. SnapLite is meant to stay small and to work offline, so changes that add a dependency or use the network need a good reason.
 - **Translations:** all texts are in [Strings.cs](src/SnapLite/Strings.cs), with the languages side by side. A missing translation is a compile error. The texts of the website are in [build.mjs](tools/website/build.mjs).
-- **Demo video:** `node tools/intro-video/render.mjs` lets SnapLite's own code draw its interface along a script, over a made-up desktop. Run it again when the interface changes, then `node tools/website/build.mjs`.
+- **Demo video:** `node tools/intro-video/render.mjs` lets SnapLite's own code draw its interface along a script, over a made-up desktop. It needs Node 22 or later, ffmpeg on the PATH, and Edge or Chrome. Run it again when the interface changes, then `node tools/website/build.mjs`.
 
 ## License
 
