@@ -30,7 +30,8 @@ text = f"""namespace SnapLite.Recording;
 internal static class ScaleShaders
 {{
 {property("Vertex", compile("Vertex", "vs_4_0"))}
-{property("Pixel", compile("Pixel", "ps_4_0"))}}}
+{property("Pixel", compile("Pixel", "ps_4_0"))}
+{property("Pointer", compile("Pointer", "ps_4_0"))}}}
 """
 (folder / "ScaleShaders.cs").write_text(text, encoding="utf-8", newline="\n")
 print("wrote ScaleShaders.cs")

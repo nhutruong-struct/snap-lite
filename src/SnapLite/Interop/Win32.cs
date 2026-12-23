@@ -159,6 +159,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32")] public static partial nint WindowFromPoint(PointI p);
     [LibraryImport("user32")] public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [LibraryImport("user32")] public static partial uint GetDpiForWindow(nint hwnd);
+    [LibraryImport("user32")] public static partial uint GetDpiForSystem();
     [LibraryImport("user32")] public static partial int AdjustWindowRectExForDpi(ref RectI rect, uint style, int menu, uint exStyle, uint dpi);
     [LibraryImport("user32")] public static partial int GetDlgCtrlID(nint hwnd);
     [LibraryImport("user32")] public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> visit, nint lp);
@@ -174,6 +175,7 @@ internal static unsafe partial class Win32
     [LibraryImport("gdi32")] public static partial nint CreateCompatibleDC(nint dc);
     [LibraryImport("gdi32")] public static partial int DeleteDC(nint dc);
     [LibraryImport("gdi32")] public static partial int DeleteObject(nint obj);
+    [LibraryImport("gdi32")] public static partial int GetObjectW(nint obj, int size, void* data);
     [LibraryImport("gdi32")] public static partial nint SelectObject(nint dc, nint obj);
     [LibraryImport("gdi32")] public static partial int GdiFlush();
     [LibraryImport("gdi32")] public static partial int BitBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, uint rop);

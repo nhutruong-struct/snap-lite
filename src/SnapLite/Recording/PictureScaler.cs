@@ -37,7 +37,7 @@ internal sealed unsafe class PictureScaler : IDisposable
                 all = Direct3D.CreateView(device, _picture);
                 Direct3D.GenerateMips(context, all);
             }
-            Direct3D.DrawOver(context, view, plan.Width, plan.Height, level, sampler, vertex, pixel);
+            Direct3D.DrawOver(context, view, new RectI(0, 0, plan.Width, plan.Height), [level], sampler, vertex, pixel);
             _commands = Com.Get(context, 114, 0, "FinishCommandList");
         }
         catch

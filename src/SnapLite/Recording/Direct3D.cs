@@ -114,10 +114,13 @@ internal static unsafe partial class Direct3D
         }
     }
 
-    public static nint CreateTexture(nint device, in TextureDesc desc)
+    /// <param name="pixels">What is in it at first, rows of <paramref name="pitch"/> bytes; or null.</param>
+    public static nint CreateTexture(nint device, in TextureDesc desc, void* pixels = null, int pitch = 0)
     {
         nint texture;
-        fixed (TextureDesc* d = &desc) Com.Check(((delegate* unmanaged<nint, TextureDesc*, nint, nint*, int>)Com.Slot(device, 5))(device, d, 0, &texture), "CreateTexture2D");
+        nint* data = stackalloc nint[] { (nint)pixels, pitch }; // D3D11_SUBRESOURCE_DATA
+        fixed (TextureDesc* d = &desc)
+            Com.Check(((delegate* unmanaged<nint, TextureDesc*, nint*, nint*, int>)Com.Slot(device, 5))(device, d, pixels == null ? null : data, &texture), "CreateTexture2D");
         return texture;
     }
 
@@ -131,7 +134,13 @@ internal static unsafe partial class Direct3D
         return Com.Get(device, 7, texture, (nint)desc, "CreateShaderResourceView");
     }
 
-    public static nint CreateTargetView(nint device, nint texture) => Com.Get(device, 9, texture, 0, "CreateRenderTargetView");
+    /// <param name="slice">Which one, of an array of BGRA textures.</param>
+    public static nint CreateTargetView(nint device, nint texture, uint slice = 0)
+    {
+        const uint texture2DArray = 5;
+        uint* desc = stackalloc uint[] { Bgra, texture2DArray, 0, slice, 1 }; // D3D11_RENDER_TARGET_VIEW_DESC
+        return Com.Get(device, 9, texture, (nint)desc, "CreateRenderTargetView");
+    }
 
     /// <param name="slot">CreateVertexShader (12) or CreatePixelShader (15).</param>
     public static nint CreateShader(nint device, int slot, ReadOnlySpan<byte> code)
@@ -153,17 +162,18 @@ internal static unsafe partial class Direct3D
         return sampler;
     }
 
-    /// <summary>Draws a picture over the whole of a target.</summary>
-    public static void DrawOver(nint context, nint target, int width, int height, nint picture, nint sampler, nint vertexShader, nint pixelShader)
+    /// <summary>Draws over a part of a target, which may reach beyond its edges.</summary>
+    /// <param name="pictures">What the pixel shader reads, from the first register on.</param>
+    public static void DrawOver(nint context, nint target, RectI at, ReadOnlySpan<nint> pictures, nint sampler, nint vertexShader, nint pixelShader)
     {
         const int triangleList = 4;
-        float* viewport = stackalloc float[] { 0, 0, width, height, 0, 1 };
+        float* viewport = stackalloc float[] { at.L, at.T, at.Width, at.Height, 0, 1 };
         ((delegate* unmanaged<nint, uint, nint*, nint, void>)Com.Slot(context, 33))(context, 1, &target, 0); // OMSetRenderTargets
         ((delegate* unmanaged<nint, uint, float*, void>)Com.Slot(context, 44))(context, 1, viewport); // RSSetViewports
         ((delegate* unmanaged<nint, int, void>)Com.Slot(context, 24))(context, triangleList); // IASetPrimitiveTopology
         ((delegate* unmanaged<nint, nint, nint, uint, void>)Com.Slot(context, 11))(context, vertexShader, 0, 0); // VSSetShader
         ((delegate* unmanaged<nint, nint, nint, uint, void>)Com.Slot(context, 9))(context, pixelShader, 0, 0); // PSSetShader
-        ((delegate* unmanaged<nint, uint, uint, nint*, void>)Com.Slot(context, 8))(context, 0, 1, &picture); // PSSetShaderResources
+        fixed (nint* p = pictures) ((delegate* unmanaged<nint, uint, uint, nint*, void>)Com.Slot(context, 8))(context, 0, (uint)pictures.Length, p); // PSSetShaderResources
         ((delegate* unmanaged<nint, uint, uint, nint*, void>)Com.Slot(context, 10))(context, 0, 1, &sampler); // PSSetSamplers
         ((delegate* unmanaged<nint, uint, uint, void>)Com.Slot(context, 13))(context, 3, 0); // Draw
     }

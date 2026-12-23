@@ -213,6 +213,19 @@ public sealed unsafe class Mp4WriterTests : IDisposable
     /// <summary>One frame as rows of BGRX.</summary>
     private static byte[] Decode(string path, int frame, int bytes)
     {
+        byte[]? pixels = null;
+        Decode(path, (n, data) =>
+        {
+            if (n == frame) pixels = new ReadOnlySpan<byte>((void*)data, bytes).ToArray();
+            return n < frame;
+        });
+        Assert.NotNull(pixels);
+        return pixels;
+    }
+
+    /// <summary>Gives every frame, as rows of BGRX, to a function until it returns false. Returns how many there were.</summary>
+    internal static int Decode(string path, Func<int, nint, bool> next)
+    {
         const uint firstVideo = 0xFFFFFFFC;
         nint attributes = Mf.CreateAttributes(1), reader = 0, type = Mf.CreateMediaType(), sample = 0;
         try
@@ -222,7 +235,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeVideo);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatRgb32);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstVideo), 0, type), "SetCurrentMediaType");
-            for (int i = 0; i <= frame; i++)
+            for (int i = 0; ; i++)
             {
                 Com.Release(ref sample);
                 uint actual, flags;
@@ -230,15 +243,15 @@ public sealed unsafe class Mp4WriterTests : IDisposable
                 nint s;
                 Com.Check(((delegate* unmanaged<nint, uint, uint, uint*, uint*, long*, nint*, int>)Com.Slot(reader, 9))(reader, firstVideo, 0, &actual, &flags, &time, &s), "ReadSample");
                 sample = s;
-                Assert.NotEqual(0, sample);
+                if (sample == 0) return i;
+                nint buffer = Com.Get(sample, 41, "ConvertToContiguousBuffer");
+                byte* data;
+                Com.Check(Com.Call(buffer, 3, (nint)(&data), 0, 0), "Lock");
+                bool more = next(i, (nint)data);
+                Com.Call(buffer, 4);
+                Com.Release(buffer);
+                if (!more) return i + 1;
             }
-            nint buffer = Com.Get(sample, 41, "ConvertToContiguousBuffer");
-            byte* data;
-            Com.Check(Com.Call(buffer, 3, (nint)(&data), 0, 0), "Lock");
-            var pixels = new ReadOnlySpan<byte>(data, bytes).ToArray();
-            Com.Call(buffer, 4);
-            Com.Release(buffer);
-            return pixels;
         }
         finally
         {
@@ -456,7 +469,7 @@ public unsafe class PictureScalerTests
     private static uint[] Scale(VideoPlan plan, Func<int, int, uint> area)
     {
         var (device, context) = Direct3D.CreateDevice();
-        nint target = 0, staging = 0;
+        nint target = 0;
         try
         {
             target = Direct3D.CreateTexture(device, TextureDesc.Bgra(plan.Width, plan.Height));
@@ -466,23 +479,29 @@ public unsafe class PictureScalerTests
             fixed (uint* p = pixels)
                 ((delegate* unmanaged<nint, nint, uint, int*, void*, uint, uint, void>)Com.Slot(context, 48))(context, scaler.Picture, 0, null, p, (uint)plan.Source.Width * 4, 0);
             scaler.Run(context);
-            var desc = TextureDesc.Bgra(plan.Width, plan.Height);
-            (desc.Usage, desc.BindFlags, desc.CpuAccess) = (Direct3D.UsageStaging, 0, Direct3D.CpuRead);
-            staging = Direct3D.CreateTexture(device, desc);
-            Direct3D.Copy(context, staging, target);
-            byte* rows = Direct3D.Map(context, staging, out int pitch);
-            var result = new uint[plan.Width * plan.Height];
-            for (int i = 0; i < result.Length; i++) result[i] = ((uint*)(rows + (long)(i / plan.Width) * pitch))[i % plan.Width];
-            Direct3D.Unmap(context, staging);
-            return result;
+            return Read(device, context, target, plan.Width, plan.Height);
         }
         finally
         {
-            Com.Release(staging);
             Com.Release(target);
             Com.Release(context);
             Com.Release(device);
         }
+    }
+
+    /// <summary>The pixels of a texture.</summary>
+    internal static uint[] Read(nint device, nint context, nint texture, int width, int height)
+    {
+        var desc = TextureDesc.Bgra(width, height);
+        (desc.Usage, desc.BindFlags, desc.CpuAccess) = (Direct3D.UsageStaging, 0, Direct3D.CpuRead);
+        nint staging = Direct3D.CreateTexture(device, desc);
+        Direct3D.Copy(context, staging, texture);
+        byte* rows = Direct3D.Map(context, staging, out int pitch);
+        var result = new uint[width * height];
+        for (int i = 0; i < result.Length; i++) result[i] = ((uint*)(rows + (long)(i / width) * pitch))[i % width];
+        Direct3D.Unmap(context, staging);
+        Com.Release(staging);
+        return result;
     }
 
     [Fact]

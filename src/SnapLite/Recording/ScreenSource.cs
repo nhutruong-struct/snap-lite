@@ -29,9 +29,10 @@ internal sealed unsafe class ScreenSource : IDisposable
     private readonly nint _device, _context;
     private readonly VideoPlan _plan;
     private readonly bool _pointer;
+    private readonly FramePainter _painter;
     private readonly List<Monitor> _monitors = [];
     private readonly PictureScaler? _scaler;
-    private nint _winrtDevice, _current, _staging;
+    private nint _winrtDevice, _current, _frame, _staging;
 
     /// <summary>A monitor changed size or went away; the recording has to end.</summary>
     public bool Lost { get; private set; }
@@ -40,13 +41,15 @@ internal sealed unsafe class ScreenSource : IDisposable
 
     /// <param name="monitors">The monitors the plan's source overlaps, with their bounds in screen pixels.</param>
     /// <param name="pointer">Whether the mouse pointer is in the pictures.</param>
-    public ScreenSource(nint device, nint context, IReadOnlyList<(nint Handle, RectI Bounds)> monitors, VideoPlan plan, bool pointer)
+    /// <param name="path">Its way, to draw it at its place in every frame; without one, Windows draws it whenever the screen is refreshed.</param>
+    public ScreenSource(nint device, nint context, IReadOnlyList<(nint Handle, RectI Bounds)> monitors, VideoPlan plan, bool pointer, PointerPath? path = null)
     {
-        (_device, _context, _plan, _pointer) = (device, context, plan, pointer);
+        (_device, _context, _plan, _pointer) = (device, context, plan, pointer && path == null);
         try
         {
             _current = Direct3D.CreateTexture(device, TextureDesc.Bgra(plan.Width, plan.Height));
             if (plan.IsEnlarged || plan.IsReduced) _scaler = new PictureScaler(device, plan, _current);
+            _painter = new FramePainter(device, plan, _current, pointer ? path : null);
             // Parts of the area that no monitor shows (monitors of different sizes side by side) stay black.
             Direct3D.Clear(device, context, Whole);
 
@@ -162,19 +165,23 @@ internal sealed unsafe class ScreenSource : IDisposable
         finally { Com.Close(ref latest); }
     }
 
-    /// <summary>Copies the latest picture into one slice of a texture of the same size.</summary>
-    public void CopyTo(nint texture, uint subresource) => Direct3D.CopyRegion(_context, texture, subresource, _current, 0, null);
+    /// <summary>
+    /// Draws the latest picture into one slice of a texture of the same size, with the pointer where it was at a moment.
+    /// </summary>
+    public void PaintTo(nint texture, uint slice, long moment) => _painter.Paint(_context, texture, slice, moment);
 
-    /// <summary>Reads the latest picture back into memory, for encoders that cannot take textures.</summary>
-    public void ReadTo(byte* rows, int pitch)
+    /// <summary>The same into memory, for encoders that cannot take textures.</summary>
+    public void PaintTo(byte* rows, int pitch, long moment)
     {
         if (_staging == 0)
         {
             var desc = TextureDesc.Bgra(_plan.Width, _plan.Height);
+            _frame = Direct3D.CreateTexture(_device, desc);
             (desc.Usage, desc.BindFlags, desc.CpuAccess) = (Direct3D.UsageStaging, 0, Direct3D.CpuRead);
             _staging = Direct3D.CreateTexture(_device, desc);
         }
-        Direct3D.Copy(_context, _staging, _current);
+        PaintTo(_frame, 0, moment);
+        Direct3D.Copy(_context, _staging, _frame);
         byte* source = Direct3D.Map(_context, _staging, out int sourcePitch);
         try
         {
@@ -194,7 +201,9 @@ internal sealed unsafe class ScreenSource : IDisposable
         _monitors.Clear();
         Com.Release(ref _winrtDevice);
         Com.Release(ref _staging);
+        Com.Release(ref _frame);
         _scaler?.Dispose();
+        _painter?.Dispose();
         Com.Release(ref _current);
     }
 }

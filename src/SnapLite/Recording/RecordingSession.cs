@@ -188,8 +188,9 @@ internal sealed unsafe class RecordingSession
         {
             if (Stopped) return;
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
-            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer);
-            Trace.Mark("capture started");
+            using var pointer = _setup.Pointer && PointerWatch.CanRead(monitors) ? new PointerWatch() : null;
+            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer, pointer?.Path);
+            Trace.Mark($"capture started, pointer drawn by {(pointer != null ? "SnapLite" : _setup.Pointer ? "Windows" : "nobody")}");
             // Wait for the end of the countdown, taking pictures meanwhile so that the pool keeps the newest. Without
             // one, give the compositor a moment from when the area was sent, so that the overlay, which closed then,
             // is not in the first frame. The first picture may take longer; time starts with it.
@@ -279,7 +280,7 @@ internal sealed unsafe class RecordingSession
         nint timer = Win32.CreateWaitableTimerExW(0, 0, 2, 0x1F0003);
         if (timer == 0) timer = Win32.CreateWaitableTimerExW(0, 0, 0, 0x1F0003);
         nint* events = stackalloc nint[] { _stop, timer }, pauseEvents = stackalloc nint[] { _stop, _pauseChanged };
-        long written = 0;
+        long written = 0, latest = 0;
         try
         {
             while (true)
@@ -292,7 +293,8 @@ internal sealed unsafe class RecordingSession
                     if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
                     continue;
                 }
-                long slot = slots.Due(clock.TimeAt(RecordingClock.Now), out long wait);
+                long now = RecordingClock.Now, time = clock.TimeAt(now);
+                long slot = slots.Due(time, out long wait);
                 if (slot < 0)
                 {
                     long due = -wait;
@@ -305,15 +307,19 @@ internal sealed unsafe class RecordingSession
                 if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
                 nint frame = _writer.NewFrame();
                 if (frame == 0) { slots.Miss(); continue; }
+                long late = time - slots.TimeOf(slot);
+                latest = Math.Max(latest, late);
                 try
                 {
+                    // Where it was when the frame was due, not when this thread got to it.
+                    long moment = now - late;
                     if (_writer.OnGpu)
                     {
                         nint texture = _writer.TextureOf(frame, out uint subresource);
-                        source.CopyTo(texture, subresource);
+                        source.PaintTo(texture, subresource, moment);
                         Com.Release(texture);
                     }
-                    else _writer.Fill(frame, source.ReadTo);
+                    else _writer.Fill(frame, (rows, pitch) => source.PaintTo(rows, pitch, moment));
                     _writer.WriteFrame(frame, slot);
                 }
                 catch (ComException ex) when (written == 0 && _writer.OnGpu)
@@ -340,7 +346,7 @@ internal sealed unsafe class RecordingSession
         {
             Win32.CloseHandle(timer);
             _videoEnd = slots.TimeOf(slots.Next);
-            Trace.Mark($"{written} frames, {slots.Skipped} slots skipped of {slots.Next}");
+            Trace.Mark($"{written} frames, {slots.Skipped} slots skipped of {slots.Next}, up to {latest / 10_000} ms late");
         }
     }
 }
