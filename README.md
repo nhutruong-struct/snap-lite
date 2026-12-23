@@ -22,14 +22,14 @@
 
 </div>
 
-SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It has the everyday features of Lightshot in a single exe that needs no .NET installation and never sends anything over the network.
+SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4. It has the everyday features of Lightshot in a single exe that needs no .NET installation and never sends anything over the network.
 
 ## Contents
 
 - [Features](#features)
 - [Install](#install)
 - [Usage](#usage)
-- [Screen recording (next version)](#screen-recording-next-version)
+- [Screen recording](#screen-recording)
 - [Settings](#settings)
 - [Performance](#performance)
 - [Good to know](#good-to-know)
@@ -42,7 +42,8 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 - **Capture what you mean.** A region, part of an app, a whole window, or the full screen with or without the taskbar.
 - **Draw on the picture.** Pen, line, arrow, rectangle, highlighter, text and pixelate, with undo and redo.
 - **Copy or save.** Copy to the clipboard, or save as PNG or JPG.
-- **Small.** A 1.86 MB exe that uses about 3.4 MB of private memory and no CPU while it waits.
+- **Record the screen.** To MP4 at 30 or 60 fps, with the sound of the computer and the microphone, a countdown and pauses.
+- **Small.** A 2.16 MB exe that uses about 3.3 MB of private memory and no CPU while it waits.
 - **Private.** No upload, no account, no network access.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
 - **Three languages.** Vietnamese (default), English and Japanese.
@@ -96,6 +97,8 @@ Press a tool's key again to put it away. Scroll the mouse wheel to change the li
 |---|---|
 | Start a capture | `PrtSc`, or click the tray icon |
 | Save the full screen immediately | `Shift+PrtSc` |
+| Record the screen, or stop recording | `Ctrl+PrtSc` |
+| Pause a recording, or go on | `Ctrl+Shift+PrtSc` |
 | Copy | `Ctrl+C` or `Enter` |
 | Save | `Ctrl+S` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
@@ -106,10 +109,7 @@ Press a tool's key again to put it away. Scroll the mouse wheel to change the li
 | Move / resize the selection by 1 pixel | arrow keys / `Shift` + arrow keys |
 | Close | `Esc` |
 
-## Screen recording (next version)
-
-> [!IMPORTANT]
-> Recording is in the source code but not in the 1.2.0 download. To use it now, [build SnapLite from source](#build-from-source).
+## Screen recording
 
 1. Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu.
 2. Choose what to record [as for a picture](#choose-what-to-capture). A bar appears at the area with what goes into the video:
@@ -140,7 +140,7 @@ The video is encoded while you record, so it is ready as soon as you stop.
 
 ## Settings
 
-Right-click the tray icon to change the shortcuts, save folder, image format (PNG or JPG), language, whether full-screen images include the taskbar, and whether the app starts with Windows. The next version adds a folder for videos, whether it opens after a recording, and what recordings start with: frame rate, countdown, sound and mouse.
+Right-click the tray icon to change the shortcuts, language, and whether the app starts with Windows. Pictures have a folder, a format (PNG or JPG) and the choice of whether full-screen ones include the taskbar. Videos have a folder of their own, whether it opens after a recording, and what recordings start with: frame rate, countdown, sound and mouse.
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
 
@@ -148,9 +148,9 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 
 | | Measured | Version and conditions |
 |---|---|---|
-| Size of the exe | 1.86 MB | 1.2.0 |
-| Private memory when idle | 3.4 MB | 1.2.0 |
-| CPU when idle | 0 ms over 3 seconds | 1.0.0 |
+| Size of the exe | 2.16 MB | 1.3.0 |
+| Private memory when idle | 3.3 MB | 1.3.0, before the first capture |
+| CPU when idle | 0 ms over 3 seconds | 1.3.0 |
 | Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
 
 More measurements, and the decisions behind them, are in the [design notes](PLAN.md).

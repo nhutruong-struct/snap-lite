@@ -3,7 +3,7 @@
   The SnapLite intro video, drawn as a function of time: seek(t) puts the page in the state it has at t seconds.
   render.mjs steps through it and encodes the frames. Open this file in a browser to play it.
 
-  The overlay follows OverlayPainter.cs, ToolbarLayout.cs, StartBar.cs and RecorderBar.cs (colours, icons, sizes, texts)
+  The overlay follows OverlayPainter.cs, ToolbarLayout.cs, StartBar.cs, RecordBar.cs and RecorderBar.cs (colours, icons, sizes, texts)
   at 200% scaling. The app that is being captured is made up.
 -->
 <html lang="en">
@@ -14,7 +14,7 @@
   :root {
     --ground: #e6edef; --ink: #14191f; --soft: #4c5a64; --line: #c3ced3;
     --accent: #14b8a6; --deep: #0f62a8;
-    --bar: #1e2329; --bar-line: #3c444d; --hover: #343c46; --icon: #e8edf2; --hint: #aeb8c2;
+    --bar: #1e2329; --bar-line: #3c444d; --hover: #343c46; --icon: #e8edf2; --off: #6b7580; --hint: #aeb8c2;
     --red: #ff3b30;
   }
   * { box-sizing: border-box; margin: 0; }
@@ -68,9 +68,19 @@
   #start span:first-child { background: none; color: var(--hint); }
   #rec { display: flex; align-items: center; padding: 8px; height: 76px; font-size: 26px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #rec i { width: 20px; height: 20px; border-radius: 50%; margin: 0 16px; box-shadow: inset 0 0 0 3px var(--red); }
-  #rec b { font-weight: 400; width: 132px; }
-  #rec span { display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 24px; border-radius: 10px; }
-  #rec span::before { content: ""; width: 20px; height: 20px; border-radius: 4px; background: var(--red); }
+  #rec b { font-weight: 400; width: 142px; }
+  #rec span { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 20px 0 24px; border-radius: 10px; }
+  #rec span::before { content: ""; flex: none; width: 20px; height: 20px; border-radius: 4px; background: var(--red); }
+  #rec .pause::before { border-radius: 0; background: linear-gradient(90deg, currentColor 0 7px, transparent 7px 13px, currentColor 13px); }
+  #rec .stop { width: 160px; margin-left: 10px; }
+  #setup { display: flex; padding: 10px; height: 116px; font-size: 22px; line-height: 28px; }
+  #setup div { position: relative; width: 142px; padding-top: 58px; text-align: center; white-space: nowrap; }
+  #setup svg { position: absolute; left: 50%; top: 10px; width: 40px; height: 40px; margin-left: -20px; color: var(--accent); }
+  #setup .off { color: var(--off); } #setup .off svg { color: var(--off); }
+  #setup hr { width: 2px; margin: 10px; border: 0; background: var(--bar-line); }
+  #setup .go { width: 176px; margin: 8px; padding: 0 0 0 28px; border-radius: 12px; background: #e5342a; color: #fff; font-size: 28px; line-height: 76px; }
+  #setup .go::before { content: ""; position: absolute; left: 26px; top: 28px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  #setup .x { width: 72px; } #setup .x svg { top: 26px; }
 
   #typed { position: absolute; color: var(--red); font: 40px/52px "Segoe UI", sans-serif; white-space: pre; }
   #toast { position: absolute; right: 28px; bottom: 96px; width: 600px; background: #f7fafb; border-radius: 14px; padding: 24px 28px; box-shadow: 0 14px 40px rgba(9, 35, 48, .4); display: flex; gap: 22px; align-items: center; }
@@ -88,7 +98,6 @@
   .caption { position: absolute; left: 0; right: 0; top: 900px; height: 130px; display: flex; align-items: center; justify-content: center; gap: 30px; font-size: 54px; font-weight: 600; letter-spacing: -1.2px; white-space: nowrap; }
   .keys { display: flex; gap: 12px; }
   .key { display: inline-block; min-width: 76px; height: 76px; padding: 0 22px; text-align: center; font-size: 32px; line-height: 70px; letter-spacing: 0; background: #fff; border-radius: 12px; border: 2px solid #b5c2c8; box-shadow: 0 6px 0 #b5c2c8; }
-  .chip { font-size: 28px; font-weight: 600; letter-spacing: 0; color: #0c3f4a; background: #bfe4df; padding: 10px 20px; border-radius: 8px; }
 
   /* Measurements */
   #facts { position: absolute; left: 260px; right: 260px; top: 128px; }
@@ -128,9 +137,10 @@
       <div id="size" class="box size"></div>
       <div id="tools" class="box"></div>
       <div id="actions" class="box"></div>
+      <div id="setup" class="box"></div>
       <div id="start" class="box"><span></span><span>Full screen (F)</span><span>Without taskbar (W)</span></div>
     </div>
-    <div id="rec" class="box"><i></i><b></b><span>Stop</span></div>
+    <div id="rec" class="box"><i></i><b></b><span class="pause">Pause</span><span class="stop"></span></div>
     <svg id="ripple" class="abs" width="120" height="120" viewBox="-60 -60 120 120"><circle fill="none" stroke="#14b8a6" stroke-width="6"/></svg>
     <svg id="cursor" class="abs" width="44" height="60" viewBox="0 0 22 30"><path d="M2 2v20.5l4.9-4.6 3.4 7.9 3.9-1.7-3.4-7.7h6.7z" fill="#fff" stroke="#14191f" stroke-width="1.6" stroke-linejoin="round"/></svg>
   </div></div></div>
@@ -150,8 +160,6 @@
 <script>
 'use strict';
 const DURATION = 45;
-// Version 1.2.0 cannot record yet. Set to false and render again once a release with recording is out.
-const RECORDING_IS_NEXT_VERSION = true;
 
 const $ = id => document.getElementById(id);
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -194,7 +202,6 @@ const ICONS = {
   undo: stroke('M4 7.5H12A4 4 0 0 1 12 15.5H7M7.5 4L4 7.5L7.5 11'),
   copy: stroke('M7.5 7.5H16.5V16.5H7.5zM4.8 12.5H3.5V3.5H12.5V4.8'),
   save: stroke('M3.5 3.5H13.5L16.5 6.5V16.5H3.5zM6.5 16.5V11H13.5V16.5M6.5 3.5V7H11.5V3.5'),
-  record: '<circle cx="10" cy="10" r="6" fill="#ff3b30"/>' + '<circle cx="10" cy="10" r="8" fill="none" stroke="#e8edf2" stroke-width="1.6"/>',
   close: stroke('M5 5L15 15M15 5L5 15', 1.76),
 };
 
@@ -251,10 +258,32 @@ function drawing(t) {
 const TOOLS = ['pen', 'line', 'arrow', 'box', 'marker', 'text', 'pixelate', 'color', 'undo'];
 const cells = (names, vertical) => names.map((n, i) => `<div class="cell" data-id="${n}" style="${vertical ? 'top' : 'left'}:${6 + i * 64}px;${vertical ? 'left' : 'top'}:6px"><u></u><svg viewBox="0 0 20 20">${ICONS[n]}</svg></div>`).join('');
 $('tools').innerHTML = cells(TOOLS, true);
-const actionSets = { shot: cells(['copy', 'save', 'close']), record: cells(['record', 'close']) };
+$('actions').innerHTML = cells(['copy', 'save', 'close']);
 const TOOLBAR = [DOC[2] + 16, DOC[3] - 592, DOC[2] + 96, DOC[3]];
 const toolAt = n => [TOOLBAR[0] + 40, TOOLBAR[1] + 8 + TOOLS.indexOf(n) * 64 + 34];
-const COPY = [DOC[2] - 208 + 40, DOC[3] + 16 + 42], RECORD = [CHART[2] - 144 + 40, CHART[3] + 16 + 42];
+const COPY = [DOC[2] - 208 + 40, DOC[3] + 16 + 42];
+
+// The bar at the area to record: what goes into the video. It takes the colour of its text; what is off is struck through.
+const ink = (d, w = 1.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}"/>`, solid = d => `<path d="${d}" fill="currentColor"/>`;
+const STRIKE = '<path d="M3.9 2.5L18.9 17.5" stroke="#1e2329" stroke-width="1.8"/>' + ink('M2.5 2.5L17.5 17.5');
+const CHOICES = [
+  ['Computer', true, solid('M3 7.5H6L10 4V16L6 12.5H3z') + ink('M12.75 7.4A2.5 3 0 0 1 12.75 12.6M15.26 5.1A5.25 6 0 0 1 15.26 14.9')],
+  ['Microphone', false, '<path d="M10 5.5V9.5" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>' + ink('M15.1 10.1A5.2 5.2 0 0 1 4.9 10.1M10 14.6V17.2M7 17.2H13')],
+  ['Pointer', true, solid('M5 2.5V15.6L8.3 12.6L10.6 17.6L13 16.5L10.7 11.7L15 11.4z')],
+  ['Click sound', false, solid('M8 7V17.4L10.6 15L12.4 18.6L14.2 17.8L12.5 14.2L16 13.9z') + ink('M8 1.8V3.8M2.6 7.2H4.6M4.1 3.3L5.5 4.7M11.9 3.3L10.5 4.7')],
+  ['No wait', false, '<circle cx="10" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' + ink('M10 7.8V11L12.4 12.6M8 1.9H12')],
+  ['30 fps', true, ink('M2.8 4.5H17.2V15.5H2.8z') + solid('M8.2 7.2L12.8 10L8.2 12.8z')],
+];
+$('setup').innerHTML = CHOICES.map(([label, on, icon]) => `<div class="${on ? 'on' : 'off'}"><svg viewBox="0 0 20 20">${icon}${on ? '' : STRIKE}</svg>${label}</div>`).join('')
+  + `<hr><div class="go">Record</div><div class="x"><svg viewBox="0 0 20 20">${ICONS.close}</svg></div>`;
+/** Puts a bar in the middle of the recorded area; returns the centre of one of its buttons. */
+function centre(bar, top, button) {
+  const left = Math.round((CHART[0] + CHART[2] - bar.offsetWidth) / 2);
+  at(bar, left, top);
+  return [left + button.offsetLeft + button.offsetWidth / 2, top + bar.offsetHeight / 2];
+}
+const RECORD = centre($('setup'), CHART[3] + 16, $('setup').querySelector('.go'));
+const STOP = centre($('rec'), CHART[1] - 16 - 76, $('rec').querySelector('.stop'));
 
 /** The dashed frame with its eight handles. */
 function frame([l, t, r, b]) {
@@ -272,12 +301,12 @@ const CAPTIONS = [
   { a: 18.2, b: 20.7, text: 'Pixelate what should stay private' },
   { a: 20.7, b: 24.1, keys: ['Ctrl', 'C'], press: [21.5], text: 'Copy it, then paste it anywhere' },
   { a: 24.1, b: 26.5, keys: ['Ctrl', 'S'], press: [24.7], text: 'Or save it as PNG or JPG' },
-  { a: 26.5, b: 29.3, keys: ['Ctrl', 'PrtSc'], press: [27.2], text: 'Record the screen the same way', chip: true },
-  { a: 29.3, b: 35.4, text: 'The MP4 is ready as soon as you stop', chip: true },
+  { a: 26.5, b: 29.3, keys: ['Ctrl', 'PrtSc'], press: [27.2], text: 'Record the screen the same way' },
+  { a: 29.3, b: 35.4, text: 'The MP4 is ready as soon as you stop' },
 ];
-$('captions').innerHTML = CAPTIONS.map(c => `<div class="caption">${c.keys ? `<span class="keys">${c.keys.map(k => `<span class="key">${k}</span>`).join('')}</span>` : ''}<span>${c.text}</span>${c.chip && RECORDING_IS_NEXT_VERSION ? '<span class="chip">Next version</span>' : ''}</div>`).join('');
+$('captions').innerHTML = CAPTIONS.map(c => `<div class="caption">${c.keys ? `<span class="keys">${c.keys.map(k => `<span class="key">${k}</span>`).join('')}</span>` : ''}<span>${c.text}</span></div>`).join('');
 
-const FACTS = [['Size of the exe', '1.86 MB'], ['Memory while it waits', '3.4 MB'], ['CPU while it waits', '0%'], ['Sent over the network', 'Nothing']];
+const FACTS = [['Size of the exe', '2.16 MB'], ['Memory while it waits', '3.3 MB'], ['CPU while it waits', '0%'], ['Sent over the network', 'Nothing']];
 $('facts').innerHTML = `<h2>One small exe. Nothing to install.</h2>` + FACTS.map(f => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
 
 $('markicon').innerHTML = LOGO; $('trayicon').innerHTML = LOGO; $('toasticon').innerHTML = LOGO;
@@ -290,7 +319,7 @@ const MOUSE = [
   [16, ...toolAt('text')], [16.2, ...toolAt('text')], [16.5, 858, 326], [17.7, 858, 326],
   [18.35, ...toolAt('pixelate')], [18.55, ...toolAt('pixelate')], [18.9, EMAILS[0], EMAILS[1]], [20, EMAILS[2], EMAILS[3]],
   [20.4, EMAILS[2], EMAILS[3]], [21.3, ...COPY], [21.6, ...COPY], [22.6, 1500, 640], [26.6, 1500, 640],
-  [27.6, 1090, 500], [28.5, 1090, 500], [29.1, ...RECORD], [29.4, ...RECORD], [30.3, 1220, 470], [33, 1220, 470], [33.9, 1192, 244],
+  [27.6, 1090, 500], [28.5, 1090, 500], [29.1, ...RECORD], [29.4, ...RECORD], [30.3, 1220, 470], [33, 1220, 470], [33.9, ...STOP],
 ];
 const CLICKS = [11.2, 12.2, 14.2, 16.1, 16.5, 18.45, 21.5, 28.4, 29.3, 34];
 const ACTIVE = [['box', 12.2, 14.2], ['arrow', 14.2, 16.1], ['text', 16.1, 18.45], ['pixelate', 18.45, 21.7]];
@@ -323,11 +352,11 @@ function overlay(t) {
     c.firstElementChild.style.background = on ? 'var(--accent)' : 'none';
     c.style.opacity = c.dataset.id === 'undo' && t < 13.5 ? .45 : 1;
   }
-  show($('actions'), start ? 0 : 1);
-  const set = shot ? 'shot' : 'record', w = shot ? 208 : 144;
-  if ($('actions').dataset.set !== set) { $('actions').innerHTML = actionSets[set]; $('actions').dataset.set = set; }
-  if (rect) place($('actions'), [rect[2] - w, rect[3] + 16, rect[2], rect[3] + 96]);
-  $('actions').firstElementChild.firstElementChild.style.background = (shot ? t > 21.1 : t > 28.9) ? 'var(--hover)' : 'none';
+  show($('actions'), shot && !start ? 1 : 0);
+  place($('actions'), [DOC[2] - 208, DOC[3] + 16, DOC[2], DOC[3] + 96]);
+  $('actions').firstElementChild.firstElementChild.style.background = t > 21.1 ? 'var(--hover)' : 'none';
+  show($('setup'), !shot && !start ? 1 : 0);
+  $('setup').querySelector('.go').style.background = t > 28.9 ? '#ff5a50' : '#e5342a';
 }
 
 function monitor(t) {
@@ -358,11 +387,11 @@ function monitor(t) {
   // The recording: the chart moves so that there is something to record.
   const recording = during(t, 29.6, 34.35, .15), first = 30.4, stop = 34;
   show($('rec'), recording);
-  const recWidth = $('rec').offsetWidth;
-  at($('rec'), (CHART[0] + CHART[2] - recWidth) / 2, CHART[1] - 16 - 76);
   $('rec').querySelector('b').textContent = t < first ? 'Preparing…' : t < stop ? `00:00:0${Math.floor(t - first)}` : 'Saving…';
-  $('rec').querySelector('i').style.background = t >= first && (t - first) % 1 < .5 ? 'var(--red)' : 'none';
-  $('rec').querySelector('span').style.background = t > 33.7 ? 'var(--hover)' : 'none';
+  $('rec').querySelector('i').style.background = t >= first && t < stop && (t - first) % 1 >= .5 ? 'none' : 'var(--red)';
+  $('rec').querySelector('.pause').style.color = t >= first && t < stop ? 'var(--icon)' : 'var(--off)';
+  $('rec').querySelector('.stop').textContent = t < first ? 'Cancel' : 'Stop';
+  $('rec').querySelector('.stop').style.background = t > 33.7 && t < stop ? 'var(--hover)' : 'none';
   $('trayicon').innerHTML = recording ? RECDOT : LOGO;
   const live = t > 27 ? t : 0, bars = $('app').querySelectorAll('.bar');
   let total = 0;

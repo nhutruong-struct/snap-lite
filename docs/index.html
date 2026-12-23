@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SnapLite: a lightweight screenshot tool for Windows</title>
-<meta name="description" content="Capture any part of the screen, draw on it, copy or save it. One 1.86 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.">
+<meta name="description" content="Capture any part of the screen, draw on it, copy or save it, or record it to MP4. One 2.16 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.">
 <link rel="canonical" href="https://nhutruong-struct.github.io/snap-lite/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
@@ -92,7 +92,6 @@
   .rec b { font-weight: 400; margin-right: 34px; }
   .rec i.sq { border-radius: 3px; }
   .rec i.pa { width: 13px; border-radius: 0; background: linear-gradient(90deg, currentColor 0 4px, transparent 4px 9px, currentColor 9px); }
-  .tag { display: inline-block; margin-bottom: 12px; background: var(--bar); color: var(--bar-ink); border-radius: 6px; padding: 3px 11px; font-size: .88rem; font-weight: 600; }
 
   .scroll { overflow-x: auto; margin-top: 24px; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -117,7 +116,8 @@
     section { padding-top: 56px; }
     .actions small { flex-basis: 100%; }
     .bar { width: 100%; } .bar a { flex: 1; justify-content: center; }
-    .top nav { order: 1; flex-basis: 100%; }
+    .top nav { order: 1; flex-basis: 100%; column-gap: 12px; }
+    .rec { font-size: 1rem; padding-inline: 16px; } .rec i { margin-right: 9px; } .rec b { margin-right: 20px; }
     .facts tr { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 16px; padding: 13px 0; border-top: 1px solid var(--line); }
     .facts tr:last-child { border-bottom: 1px solid var(--line); }
     .facts tr > *, .facts tr:last-child > * { border: 0; padding: 0; }
@@ -131,6 +131,7 @@
   <a class="brand" href="#top"><img src="icon.svg" width="32" height="32" alt="">SnapLite</a>
   <nav aria-label="Main">
     <a href="#capture">Capture</a>
+    <a href="#record">Record</a>
     <a href="#shortcuts">Shortcuts</a>
     <a href="#build">Build</a>
     <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a>
@@ -141,7 +142,7 @@
 <main class="wrap" id="top">
   <div class="hero">
     <h1>A lightweight screenshot tool for Windows</h1>
-    <p>Capture any part of the screen, draw on it, then copy or save it. One small exe, nothing to install, and your pictures stay on your computer.</p>
+    <p>Capture any part of the screen, draw on it, then copy or save it. Or record it to MP4. One small exe, nothing to install, and your pictures and videos stay on your computer.</p>
   </div>
 
   <div class="shot">
@@ -156,7 +157,7 @@
     <i class="handle" style="left:0;top:100%"></i><i class="handle" style="left:50%;top:100%"></i><i class="handle" style="left:100%;top:100%"></i>
   </div>
   <div class="actions">
-    <small>Version 1.2.0, 1.86 MB, tested on Windows 11</small>
+    <small>Version 1.3.0, 2.16 MB, tested on Windows 11</small>
     <div class="bar">
       <a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3v9.5M5.8 8.6L10 12.8l4.2-4.2M3.5 16.5h13"/></svg>Download</a>
       <a href="https://github.com/nhutruong-struct/snap-lite">View the source</a>
@@ -207,11 +208,9 @@
 
   <div class="next" id="record">
     <div>
-    <span class="tag">Next version</span>
     <h2>Screen recording, straight to MP4</h2>
     <p>Press <kbd>Ctrl+PrtSc</kbd> and choose an area the same way as for a picture. Choose what goes in: the sound of the computer, the microphone, the mouse pointer, click sounds. A countdown gives you time to get ready, and you can pause and go on.</p>
     <p>SnapLite encodes while it records, so the video is ready when you stop, and its folder opens with the file selected. Videos are at least Full HD, and text stays sharp while you scroll.</p>
-    <p>Recording is in the source code but not in the 1.2.0 download. To try it now, <a href="#build">build SnapLite yourself</a>.</p>
     </div>
     <div class="rec" role="img" aria-label="The bar shown while recording, with the time, a Pause and a Stop button"><i></i><b>00:00:12</b><i class="pa"></i><b>Pause</b><i class="sq"></i>Stop</div>
   </div>
@@ -219,9 +218,9 @@
   <section id="light">
     <h2>How light it is</h2>
     <div class="scroll"><table class="facts">
-      <tr><th scope="row">Size of the exe</th><td>1.86 MB</td><td>Version 1.2.0. Needs no .NET installation.</td></tr>
-      <tr><th scope="row">Memory while it waits</th><td>3.4 MB</td><td>Private memory, version 1.2.0.</td></tr>
-      <tr><th scope="row">CPU while it waits</th><td>0%</td><td>0 ms over 3 seconds, version 1.0.0.</td></tr>
+      <tr><th scope="row">Size of the exe</th><td>2.16 MB</td><td>Version 1.3.0. Needs no .NET installation.</td></tr>
+      <tr><th scope="row">Memory while it waits</th><td>3.3 MB</td><td>Private memory before the first capture, version 1.3.0.</td></tr>
+      <tr><th scope="row">CPU while it waits</th><td>0%</td><td>0 ms over 3 seconds, version 1.3.0.</td></tr>
       <tr><th scope="row">Key press to overlay</th><td>143–196 ms</td><td>5120×2626 over Remote Desktop, version 1.0.0.</td></tr>
       <tr><th scope="row">Sent over the network</th><td>Nothing</td><td>No upload, no account.</td></tr>
     </table></div>
@@ -230,16 +229,18 @@
 
   <section id="shortcuts">
     <h2>Shortcuts</h2>
-    <p>The shortcuts that start a capture can be changed in the settings.</p>
+    <p>The shortcuts with <kbd>PrtSc</kbd> can be changed in the settings.</p>
     <div class="pair">
       <div class="scroll"><table>
         <tr><th scope="row">Start a capture</th><td><kbd>PrtSc</kbd></td></tr>
         <tr><th scope="row">Save the full screen at once</th><td><kbd>Shift+PrtSc</kbd></td></tr>
+        <tr><th scope="row">Record the screen, or stop</th><td><kbd>Ctrl+PrtSc</kbd></td></tr>
         <tr><th scope="row">Copy</th><td><kbd>Ctrl+C</kbd> or <kbd>Enter</kbd></td></tr>
         <tr><th scope="row">Save</th><td><kbd>Ctrl+S</kbd></td></tr>
         <tr><th scope="row">Undo, redo</th><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></td></tr>
       </table></div>
       <div class="scroll"><table>
+        <tr><th scope="row">Pause a recording, or go on</th><td><kbd>Ctrl+Shift+PrtSc</kbd></td></tr>
         <tr><th scope="row">Whole monitor, then all monitors</th><td><kbd>Ctrl+A</kbd></td></tr>
         <tr><th scope="row">Move the selection by 1 pixel</th><td><kbd>arrow keys</kbd></td></tr>
         <tr><th scope="row">Resize it by 1 pixel</th><td><kbd>Shift</kbd> + <kbd>arrow keys</kbd></td></tr>

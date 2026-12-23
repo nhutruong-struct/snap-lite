@@ -74,7 +74,7 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 | Item | Target | Measured |
 |---|---|---|
 | Exe size | ≤ 2,200,000 bytes | 2,161,664 bytes (1.2.0: 1,858,560) |
-| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.32–3.38 MB (1.2.0: 3.36 MB) |
+| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.31–3.34 MB (1.2.0: 3.36 MB) |
 | Key press to visible overlay | ≤ 5 ms slower than 1.2.0 | Not measurable to 5 ms here: end to end, both versions took 144–839 ms in interleaved runs, varying with the load on the shared machine. The code on that path did not change; the first paint of the overlay at 5120×2626, measured alone, took 6.1–11.4 ms (minimum) against 7.5–10.3 ms for 1.2.0. |
 | Frames dropped, 1080p at 30 fps | ≤ 1% | 0 in five 30 s recordings with sound (905, 905, 904, 904, 901 frames), 0 of 452 (15 s); at 60 fps 0 of 606 |
 | CPU while recording | low | 4.4–6.0% of one core without sound, 8.7–8.9% with sound (0.4–0.7% of the 12-thread CPU) |
@@ -88,7 +88,7 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 | Pointer moving at an even speed, 60 fps over Remote Desktop | even steps | Stands still in 0% of the frames, steps vary by 6–8%, against 47–55% and 96–125% when Windows draws it; at 30 fps 0% and 4–5%, against 17% and 62%. 0 of 302 frames skipped |
 | File size | – | 0.7–1.0 Mbit/s in those three with little moving, 5.8 Mbit/s for a page of text that scrolls, 4.1 Mbit/s for a panning photo with film grain (all 1080p30); detail that changes everywhere at once has no upper limit |
 
-The CPU and memory rows above were measured before the constant quality and the larger videos; the idle memory of the tray app has not been measured again since the recording bar and the pause were added.
+The rows on CPU and memory while recording were measured before the constant quality and the larger videos.
 
 ### Sharpness, measured
 
