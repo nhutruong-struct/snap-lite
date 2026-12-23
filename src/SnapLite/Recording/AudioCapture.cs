@@ -1,14 +1,11 @@
-using System.Diagnostics;
-using SnapLite.App;
 using SnapLite.Interop;
-using Trace = SnapLite.App.Trace;
 
 namespace SnapLite.Recording;
 
 /// <summary>
 /// Records the sound the computer plays (WASAPI loopback) and the microphone, each when asked, in 48 kHz stereo
-/// float that Windows converts to, and gives it to the writer on the video's clock. A source that cannot be used is
-/// reported in <see cref="Issues"/> and the recording goes on without it.
+/// float that Windows converts to, and gives it to the writer on the video's clock. The sound of mouse clicks can be
+/// mixed in. A source that cannot be used is reported in <see cref="Issues"/> and the recording goes on without it.
 /// </summary>
 internal sealed unsafe class AudioCapture : IDisposable
 {
@@ -36,22 +33,24 @@ internal sealed unsafe class AudioCapture : IDisposable
     }
 
     private readonly List<Source> _sources = [];
-    private readonly AudioMixer _mixer;
+    private readonly float[] _click = MouseClicks.Sound();
+    private AudioMixer _mixer = null!;
     private readonly short[] _chunk = new short[AudioMixer.Rate / 10 * AudioMixer.Channels];
     private Thread? _thread;
     private volatile bool _stop;
-    private long _start;
+    private RecordingClock _clock = null!;
     private Mp4Writer? _writer;
 
     public RecordingIssues Issues { get; private set; }
-    public bool HasSound => _sources.Count > 0;
+    /// <summary>Set before the start to have the clicks heard.</summary>
+    public MouseClicks? Clicks { get; set; }
+    public bool HasSound => _sources.Count > 0 || Clicks != null;
 
     /// <summary>Opens the sources that were asked for, ready to start. Call on a thread with COM.</summary>
     public AudioCapture(bool system, bool microphone)
     {
         if (system) TryAdd(Render, RecordingIssues.NoSpeakers, RecordingIssues.NoSpeakers);
         if (microphone) TryAdd(CaptureFlow, RecordingIssues.NoMicrophone, RecordingIssues.MicrophoneBlocked);
-        _mixer = new AudioMixer(Math.Max(1, _sources.Count));
     }
 
     private void TryAdd(int flow, RecordingIssues missing, RecordingIssues denied)
@@ -125,11 +124,12 @@ internal sealed unsafe class AudioCapture : IDisposable
         }
     }
 
-    /// <summary>Starts recording; <paramref name="start"/> is the <see cref="Stopwatch"/> time of the first video frame.</summary>
-    public void Start(long start, Mp4Writer writer)
+    /// <summary>Starts recording, with the first video frame.</summary>
+    public void Start(RecordingClock clock, Mp4Writer writer)
     {
         if (!HasSound || _thread != null) return;
-        (_start, _writer) = (ToTime(start), writer);
+        (_clock, _writer, _mixer) = (clock, writer, new AudioMixer(_sources.Count + (Clicks != null ? 1 : 0)));
+        Clicks?.Poll(); // a button that is down already is not a click in the video
         foreach (var s in _sources) Com.Call(s.Client, 10);
         _thread = new Thread(Run, 256 * 1024) { Name = "Sound" };
         _thread.Start();
@@ -157,8 +157,9 @@ internal sealed unsafe class AudioCapture : IDisposable
             while (!_stop)
             {
                 Thread.Sleep(10);
+                AddClick();
                 Read();
-                Write(AudioMixer.FrameAt(ToTime(Stopwatch.GetTimestamp()) - _start - Margin));
+                Write(AudioMixer.FrameAt(_clock.TimeAt(RecordingClock.Now - Margin)));
             }
         }
         catch (Exception ex)
@@ -167,6 +168,13 @@ internal sealed unsafe class AudioCapture : IDisposable
             ErrorLog.Write(ex);
             Issues |= RecordingIssues.AudioFailed;
         }
+    }
+
+    /// <summary>Clicks are the last source of the mixer.</summary>
+    private void AddClick()
+    {
+        if (Clicks?.Poll() != true || _clock.IsPaused) return;
+        _mixer.Add(_sources.Count, AudioMixer.FrameAt(_clock.TimeAt(RecordingClock.Now)), _click);
     }
 
     private void Read()
@@ -194,10 +202,12 @@ internal sealed unsafe class AudioCapture : IDisposable
                 }
                 Com.Check(hr, "IAudioCaptureClient.GetBuffer");
                 if (hr != 0 || frames == 0) break; // AUDCLNT_S_BUFFER_EMPTY
-                var samples = new ReadOnlySpan<float>(data, (int)frames * AudioMixer.Channels);
-                long at = AudioMixer.FrameAt(qpc - _start);
-                if ((flags & Silent) != 0) AddSilence(i, at, (int)frames);
-                else _mixer.Add(i, at, samples);
+                long at = AudioMixer.FrameAt(_clock.TimeAt(qpc));
+                if (!_clock.WasPausedAt(qpc)) // else it is not part of the video
+                {
+                    if ((flags & Silent) != 0) AddSilence(i, at, (int)frames);
+                    else _mixer.Add(i, at, new ReadOnlySpan<float>(data, (int)frames * AudioMixer.Channels));
+                }
                 Com.Call(s.Capture, 4, (nint)frames);
                 s.Packets++;
             }
@@ -219,9 +229,9 @@ internal sealed unsafe class AudioCapture : IDisposable
     /// </summary>
     private static bool DefaultChanged(Source s)
     {
-        long now = Stopwatch.GetTimestamp();
+        long now = RecordingClock.Now;
         if (now < s.NextCheck) return false;
-        s.NextCheck = now + Stopwatch.Frequency;
+        s.NextCheck = now + RecordingClock.Second;
         if (DefaultDevice(s.Flow, out nint device, out string? id) < 0 || id == s.Device)
         {
             Com.Release(device);
@@ -236,9 +246,9 @@ internal sealed unsafe class AudioCapture : IDisposable
 
     private void Reopen(Source s)
     {
-        long now = Stopwatch.GetTimestamp();
+        long now = RecordingClock.Now;
         if (now < s.NextRetry) return;
-        s.NextRetry = now + Stopwatch.Frequency;
+        s.NextRetry = now + RecordingClock.Second;
         if (Open(s) >= 0) Com.Call(s.Client, 10);
         else Close(s);
     }
@@ -253,9 +263,6 @@ internal sealed unsafe class AudioCapture : IDisposable
             _writer!.WriteAudio(_chunk.AsSpan(0, frames * AudioMixer.Channels), AudioMixer.TimeOf(from));
         }
     }
-
-    private static long ToTime(long timestamp) =>
-        timestamp / Stopwatch.Frequency * 10_000_000 + timestamp % Stopwatch.Frequency * 10_000_000 / Stopwatch.Frequency;
 
     private static void Close(Source s)
     {

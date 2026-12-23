@@ -91,6 +91,7 @@
   .rec i { width: 15px; height: 15px; border-radius: 50%; background: #ff3b30; margin-right: 13px; }
   .rec b { font-weight: 400; margin-right: 34px; }
   .rec i.sq { border-radius: 3px; }
+  .rec i.pa { width: 13px; border-radius: 0; background: linear-gradient(90deg, currentColor 0 4px, transparent 4px 9px, currentColor 9px); }
   .tag { display: inline-block; margin-bottom: 12px; background: var(--bar); color: var(--bar-ink); border-radius: 6px; padding: 3px 11px; font-size: .88rem; font-weight: 600; }
 
   .scroll { overflow-x: auto; margin-top: 24px; }
@@ -208,10 +209,11 @@
     <div>
     <span class="tag">Next version</span>
     <h2>Screen recording, straight to MP4</h2>
-    <p>Press <kbd>Ctrl+PrtSc</kbd> and choose an area the same way as for a picture. SnapLite encodes while it records, so the video is ready when you stop. It can include the sound of the computer and the microphone, at 30 or 60 frames per second.</p>
+    <p>Press <kbd>Ctrl+PrtSc</kbd> and choose an area the same way as for a picture. Choose what goes in: the sound of the computer, the microphone, the mouse pointer, click sounds. A countdown gives you time to get ready, and you can pause and go on.</p>
+    <p>SnapLite encodes while it records, so the video is ready when you stop, and its folder opens with the file selected. Videos are at least Full HD, and text stays sharp while you scroll.</p>
     <p>Recording is in the source code but not in the 1.2.0 download. To try it now, <a href="#build">build SnapLite yourself</a>.</p>
     </div>
-    <div class="rec" role="img" aria-label="The bar shown while recording, with the time and a Stop button"><i></i><b>00:00:12</b><i class="sq"></i>Stop</div>
+    <div class="rec" role="img" aria-label="The bar shown while recording, with the time, a Pause and a Stop button"><i></i><b>00:00:12</b><i class="pa"></i><b>Pause</b><i class="sq"></i>Stop</div>
   </div>
 
   <section id="light">

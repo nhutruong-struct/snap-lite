@@ -21,7 +21,10 @@ internal static unsafe class RecordingControl
     private static Settings s_settings = new();
 
     public static bool IsRecording => s_flow.Stage is RecordingStage.Starting or RecordingStage.Recording;
-    /// <summary>Changes the tray icon and menu: called when a recording starts and ends.</summary>
+    /// <summary>Whether there is a video that can be paused, or is paused now.</summary>
+    public static bool CanPause => s_flow.Stage == RecordingStage.Recording;
+    public static bool IsPaused => s_flow.Paused;
+    /// <summary>Changes the tray icon and menu: called when a recording starts, pauses and ends.</summary>
     public static event Action? Changed;
     public static event Action<string, string, bool, string?>? Report;
 
@@ -31,17 +34,43 @@ internal static unsafe class RecordingControl
     public static void Toggle()
     {
         if (s_flow.RequestStop()) { Changed?.Invoke(); return; }
-        if (OverlayWindow.IsOpen || !s_flow.Choose()) return;
+        if (OverlayWindow.IsOpen) return;
+        // Choosing without an overlay: the last one could not open (the screen could not be read, for example).
+        s_flow.Chosen(null);
+        if (!s_flow.Choose()) return;
         OverlayWindow.Open(s_settings, (_, _, _) => { }, Chosen);
         if (OverlayWindow.IsOpen) Win32.PostMessageW(s_hwnd, LaunchMessage, 0, 0);
-        else s_flow.Chosen(null, "");
+        else s_flow.Chosen(null);
     }
+
+    /// <summary>The pause shortcut or menu item.</summary>
+    public static void TogglePause() => s_flow.TogglePause();
 
     private static void Chosen(RectI? area)
     {
-        s_flow.Chosen(area, area == null ? "" : ImageExport.NewFilePath(s_settings.SaveFolder, ".mp4", DateTime.Now));
+        if (area is not { } a || !CanSaveVideos())
+        {
+            s_flow.Chosen(null);
+            return;
+        }
+        s_flow.Chosen(new RecordingRequest(a, s_settings.Recording, ImageExport.NewFilePath(s_settings.VideoFolder, ".mp4", DateTime.Now)));
         // The tray shows the recording from now on, while the recorder gets its first frame.
-        if (area != null) Changed?.Invoke();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Checked before the recording rather than when it is lost: the folder may be on a drive that is not there.</summary>
+    private static bool CanSaveVideos()
+    {
+        try
+        {
+            Directory.CreateDirectory(s_settings.VideoFolder);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Report?.Invoke(Strings.RecordingFailedTitle, Strings.VideoFolderUnusable(s_settings.VideoFolder), true, null);
+            return false;
+        }
     }
 
     public static bool Handle(uint msg, nint wp, nint lp)
@@ -57,6 +86,11 @@ internal static unsafe class RecordingControl
                 return true;
             case Recorder.StartedMessage when s_link.IsRunning:
                 s_flow.Started();
+                Changed?.Invoke();
+                RememberSetup();
+                return true;
+            case Recorder.PausedMessage when s_link.IsRunning:
+                s_flow.PauseChanged(wp != 0);
                 Changed?.Invoke();
                 return true;
             case Recorder.FinishedMessage:
@@ -89,7 +123,19 @@ internal static unsafe class RecordingControl
         if (path == null) return; // cancelled before anything was chosen
         // A file without a frame is of no use.
         if (end is RecordingEnd.NothingRecorded or RecordingEnd.Failed) TryDelete(path);
-        if (RecordingReport.For(end, issues, path, File.Exists(path)) is { } r) Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
+        if (RecordingReport.For(end, issues, path, File.Exists(path)) is not { } r) return;
+        Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
+        if (r.File != null && s_settings.ShowVideoInFolder) Explorer.ShowFile(r.File);
+    }
+
+    /// <summary>
+    /// Writes what was chosen for this recording to the settings file, from which the next recorder prepares. Not
+    /// before this one has started: until then it may be reading the file.
+    /// </summary>
+    private static void RememberSetup()
+    {
+        try { s_settings.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ErrorLog.Write(ex); }
     }
 
     /// <summary>
@@ -164,14 +210,20 @@ internal static unsafe class RecordingControl
             return true;
         }
 
-        public void Start(RectI area, string path)
+        public void Start(RecordingRequest request)
         {
-            int size = sizeof(RectI) + path.Length * 2;
+            string path = request.Path;
+            int size = sizeof(Recorder.StartHeader) + path.Length * 2;
             byte* data = stackalloc byte[size];
-            *(RectI*)data = area;
-            path.AsSpan().CopyTo(new Span<char>(data + sizeof(RectI), path.Length));
+            *(Recorder.StartHeader*)data = new(request.Area, request.Setup);
+            path.AsSpan().CopyTo(new Span<char>(data + sizeof(Recorder.StartHeader), path.Length));
             var copy = new CopyData { Data = Recorder.StartCommand, Size = size, Pointer = (nint)data };
             Win32.SendMessageW(Bar, Win32.WM_COPYDATA, s_hwnd, (nint)(&copy));
+        }
+
+        public void TogglePause()
+        {
+            if (Bar != 0) Win32.PostMessageW(Bar, Recorder.PauseMessage, 0, 0);
         }
 
         public void Stop()

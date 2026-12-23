@@ -18,7 +18,9 @@ internal interface IRecorderProcess
 {
     /// <summary>Starts the recorder; it says when it is ready. False when it could not be started.</summary>
     bool Launch();
-    void Start(RectI area, string path);
+    void Start(RecordingRequest request);
+    /// <summary>Pauses the recording, or goes on with a paused one.</summary>
+    void TogglePause();
     /// <summary>Stops the recording, or closes the recorder when nothing was started.</summary>
     void Stop();
 }
@@ -30,11 +32,13 @@ internal interface IRecorderProcess
 internal sealed class RecordingFlow(IRecorderProcess process)
 {
     private bool _launched, _ready, _stopSent, _queued;
-    private (RectI Area, string Path)? _pending;
+    private RecordingRequest? _pending;
 
     public RecordingStage Stage { get; private set; }
     /// <summary>The file being recorded, once the area is chosen.</summary>
     public string? Path { get; private set; }
+    /// <summary>Whether the recording stands still, as the recorder last said.</summary>
+    public bool Paused { get; private set; }
 
     /// <summary>
     /// The user wants to choose an area: true to open the overlay now. A recorder left over from a choice that was
@@ -83,20 +87,25 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         process.Stop();
     }
 
-    /// <summary>The overlay closed: with an area to record, or null when the user cancelled.</summary>
-    public void Chosen(RectI? area, string path)
+    /// <summary>
+    /// The overlay closed: with something to record, or null when the user cancelled or the overlay could not be
+    /// opened at all.
+    /// </summary>
+    public void Chosen(RecordingRequest? chosen)
     {
         if (Stage != RecordingStage.Choosing) return;
-        if (area is not { } a)
+        if (chosen is not { } request)
         {
-            Stage = RecordingStage.Stopping;
+            // Without a recorder there is nothing to wait for.
+            if (!_launched) Reset();
+            else Stage = RecordingStage.Stopping;
             if (_ready) StopProcess();
             return;
         }
         Stage = RecordingStage.Starting;
-        Path = path;
-        if (_ready) process.Start(a, path);
-        else _pending = (a, path);
+        Path = request.Path;
+        if (_ready) process.Start(request);
+        else _pending = request;
     }
 
     /// <summary>The recorder has prepared the GPU and the encoder.</summary>
@@ -105,10 +114,10 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         if (_ready) return;
         _ready = true;
         if (Stage == RecordingStage.Stopping) StopProcess();
-        else if (_pending is { } p)
+        else if (_pending is { } request)
         {
             _pending = null;
-            process.Start(p.Area, p.Path);
+            process.Start(request);
         }
     }
 
@@ -117,11 +126,26 @@ internal sealed class RecordingFlow(IRecorderProcess process)
         if (Stage == RecordingStage.Starting) Stage = RecordingStage.Recording;
     }
 
+    /// <summary>The user asked to pause or to go on. False when nothing is being recorded.</summary>
+    public bool TogglePause()
+    {
+        if (Stage != RecordingStage.Recording) return false;
+        process.TogglePause();
+        return true;
+    }
+
+    /// <summary>The recorder paused or went on, also when the user used its own bar for that.</summary>
+    public void PauseChanged(bool paused)
+    {
+        if (Stage == RecordingStage.Recording) Paused = paused;
+    }
+
     /// <summary>The user asked to stop. False when there is nothing to stop.</summary>
     public bool RequestStop()
     {
         if (Stage is not (RecordingStage.Starting or RecordingStage.Recording)) return false;
         Stage = RecordingStage.Stopping;
+        Paused = false;
         // Before it is ready the recorder has not been told the area yet: it just closes.
         _pending = null;
         if (_ready) StopProcess();
@@ -142,7 +166,7 @@ internal sealed class RecordingFlow(IRecorderProcess process)
     private void Reset()
     {
         Stage = RecordingStage.Idle;
-        (_launched, _ready, _stopSent, _pending) = (false, false, false, null);
+        (_launched, _ready, _stopSent, _pending, Paused) = (false, false, false, null, false);
     }
 
     /// <summary>
@@ -168,13 +192,13 @@ internal readonly record struct RecordingReport(string Title, string Text, bool 
         string notes = issues == RecordingIssues.None ? "" : "\n" + IssueText.Long(issues);
         return end switch
         {
-            RecordingEnd.Saved => new(App.Strings.VideoSavedTitle, App.Strings.SavedText(path) + notes, issues != RecordingIssues.None, path),
-            RecordingEnd.DisplayChanged => new(App.Strings.DisplayChangedTitle, App.Strings.SavedText(path) + notes, true, path),
-            RecordingEnd.DiskFull => exists ? new(App.Strings.DiskFullTitle, App.Strings.SavedText(path), true, path) : new(App.Strings.DiskFullTitle, path, true, null),
+            RecordingEnd.Saved => new(Strings.VideoSavedTitle, Strings.SavedText(path) + notes, issues != RecordingIssues.None, path),
+            RecordingEnd.DisplayChanged => new(Strings.DisplayChangedTitle, Strings.SavedText(path) + notes, true, path),
+            RecordingEnd.DiskFull => exists ? new(Strings.DiskFullTitle, Strings.SavedText(path), true, path) : new(Strings.DiskFullTitle, path, true, null),
             // Something broke after frames were written: they are in the file, which stays playable up to there.
-            RecordingEnd.CutShort when exists => new(App.Strings.RecordingFailedTitle, App.Strings.RecordingCutShort(path), true, path),
-            RecordingEnd.Failed or RecordingEnd.CutShort => new(App.Strings.RecordingFailedTitle, App.Strings.RecordingFailedText, true, null),
-            RecordingEnd.NoMediaFoundation => new(App.Strings.NoMediaFoundationTitle, App.Strings.NoMediaFoundationText, true, null),
+            RecordingEnd.CutShort when exists => new(Strings.RecordingFailedTitle, Strings.RecordingCutShort(path), true, path),
+            RecordingEnd.Failed or RecordingEnd.CutShort => new(Strings.RecordingFailedTitle, Strings.RecordingFailedText, true, null),
+            RecordingEnd.NoMediaFoundation => new(Strings.NoMediaFoundationTitle, Strings.NoMediaFoundationText, true, null),
             _ => null,
         };
     }

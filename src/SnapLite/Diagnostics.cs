@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace SnapLite.App;
+namespace SnapLite;
 
-/// <summary>Timing log, off unless the SNAPLITE_TRACE environment variable names a file.</summary>
+/// <summary>
+/// Timing log, off unless the SNAPLITE_TRACE environment variable names a file. Steps are marked from the recorder's
+/// recording, sound and warm-up threads at once; the rest happens on one thread, the others being over by then.
+/// </summary>
 internal static class Trace
 {
     private static readonly string? s_file = Environment.GetEnvironmentVariable("SNAPLITE_TRACE");
@@ -22,7 +25,8 @@ internal static class Trace
     /// <summary>Only remembers the time; writing here would slow down the steps being measured.</summary>
     public static void Mark(string step)
     {
-        if (s_file != null) s_pending.Append($"{Stopwatch.GetElapsedTime(s_start).TotalMilliseconds,8:F1} ms  {step}\n");
+        if (s_file == null) return;
+        lock (s_pending) s_pending.Append($"{Stopwatch.GetElapsedTime(s_start).TotalMilliseconds,8:F1} ms  {step}\n");
     }
 
     /// <summary>Records how long one repaint took; the summary is written when the capture ends.</summary>
@@ -53,8 +57,8 @@ internal static class ErrorLog
     {
         try
         {
-            string file = Path.Combine(Settings.Folder, "error.log");
-            Directory.CreateDirectory(Settings.Folder);
+            string file = Path.Combine(App.Settings.Folder, "error.log");
+            Directory.CreateDirectory(App.Settings.Folder);
             if (File.Exists(file) && new FileInfo(file).Length > MaxBytes) File.Delete(file);
             File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ex}\n\n");
         }

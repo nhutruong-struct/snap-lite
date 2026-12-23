@@ -13,9 +13,9 @@ internal static unsafe class MainWindow
     public const string ClassName = "SnapLite.Main";
     public const uint ShowSettingsMessage = Win32.WM_APP + 1;
     private const uint TrayMessage = Win32.WM_APP + 2, SavedMessage = Win32.WM_APP + 3;
-    private const int RegionId = 1, ScreenId = 2, RecordId = 3;
+    private const int RegionId = 1, ScreenId = 2, RecordId = 3, PauseId = 4;
     private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3, RecordTimer = 5;
-    private enum Command { Region = 1, Screen, ScreenNoTaskbar, Record, OpenFolder, Settings, About, Exit }
+    private enum Command { Region = 1, Screen, ScreenNoTaskbar, Record, Pause, OpenFolder, OpenVideoFolder, Settings, About, Exit }
 
     private static readonly ConcurrentQueue<(string Path, string? Error)> s_saved = new();
     private static Settings s_settings = new();
@@ -66,6 +66,7 @@ internal static unsafe class MainWindow
             case Win32.WM_HOTKEY when wp == RegionId: CaptureRegion(); return true;
             case Win32.WM_HOTKEY when wp == ScreenId: CaptureScreen(s_settings.IncludeTaskbar); return true;
             case Win32.WM_HOTKEY when wp == RecordId: RecordingControl.Toggle(); return true;
+            case Win32.WM_HOTKEY when wp == PauseId: RecordingControl.TogglePause(); return true;
             case Win32.WM_TIMER when (nuint)wp == RecordTimer:
                 Win32.KillTimer(hwnd, RecordTimer);
                 RecordingControl.Toggle();
@@ -153,27 +154,37 @@ internal static unsafe class MainWindow
     private static bool RegisterHotkeys()
     {
         SuspendHotkeys();
-        if (!s_settings.RegionHotkey.IsPlainPrintScreen && !s_settings.ScreenHotkey.IsPlainPrintScreen && !s_settings.RecordHotkey.IsPlainPrintScreen)
-            PrintScreenHook.Stop();
-        string failed = "";
-        void Register(int id, Hotkey key)
-        {
-            const uint noRepeat = 0x4000;
-            if (!key.IsSet) return;
-            bool ok = key.IsPlainPrintScreen
-                ? PrintScreenHook.Start(s_hwnd, Win32.WM_HOTKEY, id)
-                : Win32.RegisterHotKey(s_hwnd, id, (uint)key.Modifiers | noRepeat, (uint)key.Key) != 0;
-            Trace.Flush($"hotkey {key}: {(ok ? "registered" : $"error {Marshal.GetLastPInvokeError()}")}");
-            if (!ok) failed += (failed == "" ? "" : ", ") + key;
-        }
-        Register(RegionId, s_settings.RegionHotkey);
-        Register(ScreenId, s_settings.ScreenHotkey);
-        Register(RecordId, s_settings.RecordHotkey);
+        (int Id, Hotkey Key)[] keys = [(RegionId, s_settings.RegionHotkey), (ScreenId, s_settings.ScreenHotkey), (RecordId, s_settings.RecordHotkey)];
+        if (!Array.Exists(keys, k => k.Key.IsPlainPrintScreen)) PrintScreenHook.Stop();
+        string failed = string.Join(", ", keys.Where(k => !Register(k.Id, k.Key)).Select(k => k.Key));
+        UpdatePauseHotkey();
         if (failed == "") return true;
         if (SettingsWindow.IsOpen) return false; // reported once the window closes
         Balloon(Strings.ShortcutTakenTitle(failed), Strings.ShortcutTakenText, error: true);
         s_balloonOpensSettings = true;
         return false;
+    }
+
+    /// <summary>Returns false when Windows refuses the key, which another app has taken. A key that is not set is fine.</summary>
+    private static bool Register(int id, Hotkey key)
+    {
+        const uint noRepeat = 0x4000;
+        if (!key.IsSet) return true;
+        bool ok = key.IsPlainPrintScreen
+            ? PrintScreenHook.Start(s_hwnd, Win32.WM_HOTKEY, id)
+            : Win32.RegisterHotKey(s_hwnd, id, (uint)key.Modifiers | noRepeat, (uint)key.Key) != 0;
+        Trace.Flush($"hotkey {key}: {(ok ? "registered" : $"error {Marshal.GetLastPInvokeError()}")}");
+        return ok;
+    }
+
+    /// <summary>
+    /// The pause shortcut belongs to other apps while nothing is recorded. If one of them keeps it, the bar and the
+    /// tray menu still pause; a message about it would only end up in the video.
+    /// </summary>
+    private static void UpdatePauseHotkey()
+    {
+        Win32.UnregisterHotKey(s_hwnd, PauseId);
+        if (RecordingControl.CanPause) Register(PauseId, s_settings.PauseHotkey);
     }
 
     /// <summary>Lets any shortcut, including the current ones, be typed into a box of the settings window.</summary>
@@ -188,6 +199,7 @@ internal static unsafe class MainWindow
         Win32.UnregisterHotKey(s_hwnd, RegionId);
         Win32.UnregisterHotKey(s_hwnd, ScreenId);
         Win32.UnregisterHotKey(s_hwnd, RecordId);
+        Win32.UnregisterHotKey(s_hwnd, PauseId);
     }
 
     private static void OpenSettings()
@@ -219,13 +231,15 @@ internal static unsafe class MainWindow
         Win32.Shell_NotifyIconW(0, &data);
     }
 
-    private static string Tip() => RecordingControl.IsRecording ? Strings.TrayTipRecording : Strings.TrayTip(s_settings.RegionHotkey.ToString());
+    private static string Tip() => RecordingControl.IsPaused ? Strings.TrayTipPaused
+        : RecordingControl.IsRecording ? Strings.TrayTipRecording : Strings.TrayTip(s_settings.RegionHotkey.ToString());
 
     private static void OnRecordingChanged()
     {
         var data = TrayData(2 | 4);
         SetText(data.Tip, 128, $"SnapLite – {Tip()}");
         Win32.Shell_NotifyIconW(1, &data);
+        if (!SettingsWindow.IsOpen) UpdatePauseHotkey(); // a box there may be waiting for this very key
     }
 
     /// <summary>A red dot, the usual sign of a recording; drawn once, the first time it is needed.</summary>
@@ -273,7 +287,7 @@ internal static unsafe class MainWindow
         else if (msg == balloonClicked)
         {
             if (s_balloonOpensSettings) OpenSettings();
-            else if (s_balloonFile is { } file && File.Exists(file)) Win32.ShellExecuteW(0, null, "explorer.exe", $"/select,\"{file}\"", null, 1);
+            else if (s_balloonFile is { } file && File.Exists(file)) Explorer.ShowFile(file);
         }
     }
 
@@ -288,10 +302,13 @@ internal static unsafe class MainWindow
         Item(Command.ScreenNoTaskbar, Strings.SaveScreenNoTaskbar + ShortcutIf(!s_settings.IncludeTaskbar));
         string ShortcutIf(bool used) => used ? $"\t{s_settings.ScreenHotkey}" : "";
         Separator();
-        string record = s_settings.RecordHotkey.IsSet ? $"\t{s_settings.RecordHotkey}" : "";
-        Item(Command.Record, (RecordingControl.IsRecording ? Strings.StopRecording : Strings.RecordScreen) + record);
+        string Shortcut(Hotkey key) => key.IsSet ? $"\t{key}" : "";
+        Item(Command.Record, (RecordingControl.IsRecording ? Strings.StopRecording : Strings.RecordScreen) + Shortcut(s_settings.RecordHotkey));
+        if (RecordingControl.CanPause)
+            Item(Command.Pause, (RecordingControl.IsPaused ? Strings.ResumeRecording : Strings.PauseRecording) + Shortcut(s_settings.PauseHotkey));
         Separator();
         Item(Command.OpenFolder, Strings.OpenFolder);
+        Item(Command.OpenVideoFolder, Strings.OpenVideoFolder);
         Item(Command.Settings, Strings.SettingsMenu);
         Item(Command.About, Strings.About);
         Separator();
@@ -311,10 +328,9 @@ internal static unsafe class MainWindow
             case Command.ScreenNoTaskbar: Win32.SetTimer(s_hwnd, NoTaskbarTimer, 250, 0); break;
             case Command.Record when RecordingControl.IsRecording: RecordingControl.Toggle(); break;
             case Command.Record: Win32.SetTimer(s_hwnd, RecordTimer, 250, 0); break;
-            case Command.OpenFolder:
-                Directory.CreateDirectory(s_settings.SaveFolder);
-                Win32.ShellExecuteW(0, null, s_settings.SaveFolder, null, null, 1);
-                break;
+            case Command.Pause: RecordingControl.TogglePause(); break;
+            case Command.OpenFolder: Explorer.OpenFolder(s_settings.SaveFolder); break;
+            case Command.OpenVideoFolder: Explorer.OpenFolder(s_settings.VideoFolder); break;
             case Command.Settings: OpenSettings(); break;
             case Command.About:
                 string version = typeof(MainWindow).Assembly.GetName().Version!.ToString(3);

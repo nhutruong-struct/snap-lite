@@ -14,7 +14,7 @@ internal sealed unsafe class Bitmap32 : IDisposable
         Height = height;
         var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
         _bitmap = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
-        if (_bitmap == 0) throw new OutOfMemoryException(App.Strings.BitmapFailed(width, height));
+        if (_bitmap == 0) throw new OutOfMemoryException(Strings.BitmapFailed(width, height));
         Bits = (uint*)bits;
         Hdc = Win32.CreateCompatibleDC(0);
         _oldBitmap = Win32.SelectObject(Hdc, _bitmap);

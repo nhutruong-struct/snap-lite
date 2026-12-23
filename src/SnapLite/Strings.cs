@@ -1,4 +1,4 @@
-namespace SnapLite.App;
+namespace SnapLite;
 
 internal enum Language { Vietnamese, English, Japanese }
 
@@ -39,7 +39,10 @@ internal static class Strings
     public static string SaveScreenNoTaskbar => T("Save full screen without taskbar", "Lưu toàn màn hình, không TaskBar", "タスク バーを除いて全画面を保存");
     public static string RecordScreen => T("Record the screen", "Quay video màn hình", "画面を録画");
     public static string StopRecording => T("Stop recording", "Dừng quay", "録画を停止");
-    public static string OpenFolder => T("Open image folder", "Mở thư mục ảnh", "保存フォルダーを開く");
+    public static string PauseRecording => T("Pause recording", "Tạm dừng quay", "録画を一時停止");
+    public static string ResumeRecording => T("Resume recording", "Quay tiếp", "録画を再開");
+    public static string OpenFolder => T("Open image folder", "Mở thư mục ảnh", "画像フォルダーを開く");
+    public static string OpenVideoFolder => T("Open video folder", "Mở thư mục video", "動画フォルダーを開く");
     public static string SettingsMenu => T("Settings…", "Cài đặt…", "設定…");
     public static string About => T("About", "Giới thiệu", "バージョン情報");
     public static string Exit => T("Exit", "Thoát", "終了");
@@ -53,7 +56,21 @@ internal static class Strings
         "Click the lit area to record it (wheel: resize, A: whole window) or drag your own",
         "Bấm vùng đang sáng để quay (lăn chuột: đổi cỡ, A: cả ứng dụng), hoặc kéo để tự chọn",
         "明るい範囲をクリックして録画 (ホイール: 大きさ、A: ウィンドウ全体)、またはドラッグで選択");
-    public static string RecordButton => T("Record (Enter)", "Quay (Enter)", "録画 (Enter)");
+    // the bar at the area to record: a word under each icon, and what it means
+    public static string Record => T("Record", "Quay", "録画");
+    public static string RecordTip => T("Start recording (Enter)", "Bắt đầu quay (Enter)", "録画を開始 (Enter)");
+    public static string ComputerSound => T("Computer", "Máy tính", "パソコン");
+    public static string SystemSoundTip => T("Record the sound of the computer (S)", "Ghi âm thanh của máy tính (S)", "パソコンの音を録音する (S)");
+    public static string Microphone => T("Microphone", "Micro", "マイク");
+    public static string MicrophoneTip => T("Record the microphone (M)", "Ghi âm từ micro (M)", "マイクの音を録音する (M)");
+    public static string Pointer => T("Pointer", "Con trỏ", "ポインター");
+    public static string PointerTip => T("Show the mouse pointer in the video (P)", "Hiện con trỏ chuột trong video (P)", "動画にマウス ポインターを表示する (P)");
+    public static string ClickSound => T("Click sound", "Tiếng click", "クリック音");
+    public static string ClickSoundTip => T("Hear every mouse click in the video (C)", "Thêm tiếng click chuột vào video (C)", "動画にクリック音を入れる (C)");
+    public static string NoCountdown => T("No wait", "Quay ngay", "すぐ開始");
+    public static string WaitSeconds(int seconds) => T($"Wait {seconds} s", $"Đợi {seconds} giây", $"{seconds} 秒後");
+    public static string CountdownTip => T("Count down before recording (T)", "Đếm ngược trước khi quay (T)", "録画前のカウントダウン (T)");
+    public static string FrameRateTip => T("Frames per second (R)", "Số khung hình mỗi giây (R)", "1 秒あたりのフレーム数 (R)");
     public static string FullScreen => T("Full screen (F)", "Toàn màn hình (F)", "全画面 (F)");
     public static string NoTaskbar => T("Without taskbar (W)", "Không TaskBar (W)", "タスク バーなし (W)");
     public static string LineWidth(int width) => T($"width {width}", $"nét {width}", $"太さ {width}");
@@ -77,22 +94,31 @@ internal static class Strings
         "Click a box, then press the new shortcut. Backspace clears it.",
         "Bấm vào ô rồi nhấn tổ hợp phím mới. Backspace để bỏ trống.",
         "欄をクリックして新しいキーを押します。Backspace で解除。");
-    public static string SavingImages => T("Saving", "Lưu ảnh", "保存");
+    public static string PauseOrResume => T("Pause / resume recording", "Tạm dừng / quay tiếp", "録画の一時停止 / 再開");
+    public static string SavingImages => T("Images", "Chụp ảnh", "画像");
     public static string Folder => T("Folder", "Thư mục", "フォルダー");
     public static string Browse => T("Browse…", "Chọn…", "参照…");
     public static string Format => T("Format", "Định dạng", "形式");
     public static string JpegQuality => T("JPG quality", "Chất lượng JPG", "JPG の画質");
+    public static string WhenSaving => T("Saving", "Khi lưu", "保存時");
     public static string AskWhereToSave => T("Ask where to save each image", "Hỏi nơi lưu khi bấm Lưu", "保存するときに場所を確認する");
     public static string NotifyAfterSave => T("Notify me after saving", "Thông báo sau khi lưu ảnh", "保存後に通知する");
+    public static string WhenCapturing => T("Capturing", "Khi chụp", "撮影時");
     public static string General => T("General", "Khác", "全般");
     public static string LanguageLabel => T("Language", "Ngôn ngữ", "言語");
     public static string CaptureCursor => T("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める");
     public static string IncludeTaskbar => T("Include the taskbar when saving the full screen", "Lưu toàn màn hình gồm cả TaskBar", "全画面の保存にタスク バーを含める");
-    public static string StartWithWindows => T("Start with Windows", "Khởi động cùng Windows", "Windows の起動時に開始する");
+    public static string StartWithWindows => T("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する");
+    public static string StartUp => T("Start-up", "Khởi động", "起動");
     public static string Recording => T("Screen recording", "Quay video", "画面の録画");
-    public static string FrameRate => T("Frames per second", "Số hình mỗi giây", "フレーム レート");
-    public static string RecordSystemAudio => T("Record the sound of the computer", "Ghi âm thanh của máy tính", "パソコンの音を録音する");
-    public static string RecordMicrophone => T("Record the microphone", "Ghi âm từ micro", "マイクの音を録音する");
+    public static string FrameRate => T("Frame rate", "Khung hình", "フレーム レート");
+    public static string Countdown => T("Countdown", "Đếm ngược", "カウントダウン");
+    public static string Off => T("Off", "Không", "なし");
+    public static string Seconds(int seconds) => T($"{seconds} s", $"{seconds} giây", $"{seconds} 秒");
+    public static string Sound => T("Sound", "Ghi âm", "録音");
+    public static string Mouse => T("Mouse", "Chuột", "マウス");
+    public static string WhenRecorded => T("At the end", "Quay xong", "録画後");
+    public static string ShowVideoInFolder => T("Show the video in its folder", "Mở thư mục chứa video", "保存先のフォルダーを開く");
     public static string Cancel => T("Cancel", "Hủy", "キャンセル");
 
     public static string ShortcutsMustDiffer => T("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。");
@@ -116,6 +142,7 @@ internal static class Strings
         $"Press {shortcut} or click this icon to capture.",
         $"Bấm {shortcut} hoặc bấm vào biểu tượng này để chụp.",
         $"{shortcut} を押すか、このアイコンをクリックするとキャプチャできます。");
+    public static string TrayTipPaused => T("recording paused, click to stop", "đang tạm dừng quay, bấm để dừng hẳn", "録画を一時停止中、クリックで停止");
     public static string TrayTipRecording => T("recording, click to stop", "đang quay, bấm để dừng", "録画中、クリックで停止");
     public static string SavedTitle => T("Image saved", "Đã lưu ảnh", "画像を保存しました");
     public static string VideoSavedTitle => T("Video saved", "Đã lưu video", "動画を保存しました");
@@ -141,13 +168,21 @@ internal static class Strings
         "この Windows には Media Foundation が含まれていません。[設定] > [アプリ] > [オプション機能] で Media Feature Pack を追加し、PC を再起動してください。");
     public static string RecorderFailed(int code) => T($"The recorder could not be started (code {code}).", $"Không mở được trình quay (mã {code}).", $"録画を開始できませんでした (コード {code})。");
 
+    public static string VideoFolderUnusable(string folder) => T(
+        $"The video folder cannot be used; choose another one in the settings:\n{folder}",
+        $"Không dùng được thư mục lưu video, hãy chọn thư mục khác trong Cài đặt:\n{folder}",
+        $"動画フォルダーを使用できません。設定で別のフォルダーを選んでください:\n{folder}");
+
     // ---- recording bar and sound problems
     public static string Stop => T("Stop", "Dừng", "停止");
+    public static string Pause => T("Pause", "Tạm dừng", "一時停止");
+    public static string Resume => T("Resume", "Quay tiếp", "再開");
     public static string SavingVideo => T("Saving…", "Đang lưu…", "保存中…");
     public static string PreparingVideo => T("Preparing…", "Đang chuẩn bị…", "準備中…");
     public static string NoSpeakers => T("no computer sound", "không có âm thanh máy", "パソコンの音なし");
     public static string NoMicrophone => T("no microphone", "không có micro", "マイクなし");
     public static string MicrophoneBlocked => T("microphone blocked", "micro bị chặn", "マイクがブロックされています");
+    public static string AudioFailed => T("sound error", "lỗi âm thanh", "音声エラー");
     public static string NoSpeakersText => T(
         "No speakers or headphones were found, so the sound of the computer was not recorded.",
         "Không tìm thấy loa hay tai nghe nên không ghi được âm thanh của máy tính.",
@@ -158,11 +193,11 @@ internal static class Strings
         "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
         "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。");
     public static string AudioFailedText => T("The sound could not be recorded.", "Không ghi được âm thanh.", "音を録音できませんでした。");
-    public static string HalfSize => T("half size", "nửa kích thước", "半分のサイズ");
-    public static string HalfSizeText => T(
-        "The area is larger than video encoders accept, so the video is half its size.",
-        "Vùng lớn hơn mức bộ mã hoá video nhận được nên video có kích thước bằng một nửa.",
-        "範囲が動画エンコーダーの上限を超えるため、動画は半分のサイズです。");
+    public static string Reduced => T("reduced to 4K", "thu về 4K", "4K に縮小");
+    public static string ReducedText => T(
+        "The area is larger than video encoders accept, so the video was reduced to 4K.",
+        "Vùng lớn hơn mức bộ mã hoá video nhận được nên video đã được thu về 4K.",
+        "範囲が動画エンコーダーの上限を超えるため、動画は 4K に縮小されました。");
     public static string SavedText(string path) => T($"{path}\nClick to open the folder.", $"{path}\nBấm để mở thư mục.", $"{path}\nクリックするとフォルダーを開きます。");
     public static string ShortcutTakenTitle(string shortcuts) => T($"{shortcuts} is used by another app", $"Phím {shortcuts} đang bị ứng dụng khác dùng", $"{shortcuts} は他のアプリが使用中です");
     public static string ShortcutTakenText => T(

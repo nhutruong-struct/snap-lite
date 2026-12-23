@@ -21,8 +21,6 @@ internal static unsafe partial class Com
         obj = 0;
     }
 
-    public static void AddRef(nint obj) => ((delegate* unmanaged<nint, uint>)Slot(obj, 1))(obj);
-
     /// <summary>Returns 0 when the object does not have the interface.</summary>
     public static nint Query(nint obj, in Guid iid)
     {

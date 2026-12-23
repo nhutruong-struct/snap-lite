@@ -19,7 +19,6 @@ internal static unsafe partial class PrintScreenHook
     [LibraryImport("user32", SetLastError = true)] private static partial nint SetWindowsHookExW(int type, delegate* unmanaged<int, nint, KeyInfo*, nint> proc, nint module, uint thread);
     [LibraryImport("user32")] private static partial int UnhookWindowsHookEx(nint hook);
     [LibraryImport("user32")] private static partial nint CallNextHookEx(nint hook, int code, nint wp, KeyInfo* info);
-    [LibraryImport("user32")] private static partial short GetAsyncKeyState(int key);
     [LibraryImport("user32")] private static partial int PostThreadMessageW(uint thread, uint msg, nint wp, nint lp);
     [LibraryImport("kernel32")] private static partial uint GetCurrentThreadId();
 
@@ -88,6 +87,6 @@ internal static unsafe partial class PrintScreenHook
 
     private static bool HasModifier(uint flags) =>
         (flags & AltDown) != 0
-        || GetAsyncKeyState(Win32.VK_SHIFT) < 0 || GetAsyncKeyState(Win32.VK_CONTROL) < 0
-        || GetAsyncKeyState(Win32.VK_LWIN) < 0 || GetAsyncKeyState(Win32.VK_RWIN) < 0;
+        || Win32.GetAsyncKeyState(Win32.VK_SHIFT) < 0 || Win32.GetAsyncKeyState(Win32.VK_CONTROL) < 0
+        || Win32.GetAsyncKeyState(Win32.VK_LWIN) < 0 || Win32.GetAsyncKeyState(Win32.VK_RWIN) < 0;
 }

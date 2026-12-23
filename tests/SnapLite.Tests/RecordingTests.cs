@@ -1,3 +1,4 @@
+using SnapLite.Imaging;
 using SnapLite.Interop;
 using SnapLite.Recording;
 
@@ -13,7 +14,8 @@ public class VideoPlanTests
         // A 1920×1080 monitor left of the primary 2560×1440 one, and an area across the edge between them.
         RectI left = new(-1920, 0, 0, 1080), primary = new(0, 0, 2560, 1440);
         var plan = VideoPlan.For(new RectI(-1000, 200, 1000, 1400), left.Union(primary));
-        Assert.Equal((2000, 1200, 0), (plan.Width, plan.Height, plan.Halvings));
+        Assert.Equal((2000, 1200), (plan.Width, plan.Height));
+        Assert.False(plan.IsEnlarged || plan.IsReduced);
 
         Assert.Equal((new RectI(920, 200, 1920, 1080), new PointI(0, 0)), ScreenSource.Part(plan.Source, left));
         Assert.Equal((new RectI(0, 200, 1000, 1400), new PointI(1000, 0)), ScreenSource.Part(plan.Source, primary));
@@ -21,37 +23,57 @@ public class VideoPlanTests
     }
 
     [Fact]
-    public void All_monitors_together_are_halved_when_too_large_and_the_user_is_told()
+    public void All_monitors_together_are_reduced_when_too_large_and_the_user_is_told()
     {
         var plan = VideoPlan.For(new RectI(-1920, 0, 5120, 2880), new RectI(-1920, 0, 5120, 2880));
-        Assert.Equal((3520, 1440, 1), (plan.Width, plan.Height, plan.Halvings));
-        Assert.Contains(SnapLite.App.Strings.HalfSize, IssueText.Short(RecordingIssues.HalfSize));
+        Assert.Equal((4096, 1674, 0), (plan.Width, plan.Height, plan.Halvings));
+        Assert.True(plan.IsReduced);
+        Assert.Contains(Strings.Reduced, IssueText.Short(RecordingIssues.Reduced));
     }
 
     [Fact]
     public void Odd_sizes_lose_their_last_column_and_row()
     {
         var plan = VideoPlan.For(new RectI(101, 50, 101 + 641, 50 + 361), Monitor);
-        Assert.Equal((640, 360, 0), (plan.Width, plan.Height, plan.Halvings));
         Assert.Equal(RectI.FromSize(101, 50, 640, 360), plan.Source);
     }
 
     [Fact]
-    public void Areas_too_large_for_H264_are_halved()
+    public void Areas_too_large_for_H264_are_reduced_no_more_than_needed()
     {
         var plan = VideoPlan.For(new RectI(0, 0, 5120, 2626), Monitor);
-        Assert.Equal((2560, 1312, 1), (plan.Width, plan.Height, plan.Halvings));
-        Assert.Equal(new RectI(0, 0, 5120, 2624), plan.Source);
+        Assert.Equal((4096, 2100, 0), (plan.Width, plan.Height, plan.Halvings));
+        Assert.Equal(new RectI(0, 0, 5120, 2626), plan.Source);
         var tall = VideoPlan.For(new RectI(0, 0, 1440, 2560), new RectI(0, 0, 1440, 2560));
-        Assert.Equal((720, 1280), (tall.Width, tall.Height));
-        Assert.Equal((4096, 2304, 0), (VideoPlan.For(new RectI(0, 0, 4096, 2304), Monitor).Width, VideoPlan.For(new RectI(0, 0, 4096, 2304), Monitor).Height, 0));
+        Assert.Equal((1296, 2304), (tall.Width, tall.Height));
+        // Three 4K monitors side by side: blending 2×2 pixels is not enough, so the area is halved first.
+        var row = new RectI(0, 0, 11520, 2160);
+        Assert.Equal((4096, 768, 1), (VideoPlan.For(row, row).Width, VideoPlan.For(row, row).Height, VideoPlan.For(row, row).Halvings));
+        var largest = VideoPlan.For(new RectI(0, 0, 4096, 2304), Monitor);
+        Assert.Equal((4096, 2304, false), (largest.Width, largest.Height, largest.IsReduced));
+    }
+
+    [Theory]
+    [InlineData(640, 360, 1920, 1080)]
+    [InlineData(1280, 720, 2560, 1440)]
+    [InlineData(800, 600, 1600, 1200)]
+    [InlineData(1920, 1080, 1920, 1080)]
+    [InlineData(2444, 1398, 2444, 1398)]
+    [InlineData(300, 1100, 300, 1100)] // tall enough already
+    [InlineData(1900, 100, 3800, 200)]
+    [InlineData(100, 1000, 200, 2000)]
+    public void Small_areas_are_enlarged_to_Full_HD_by_whole_numbers(int width, int height, int videoWidth, int videoHeight)
+    {
+        var plan = VideoPlan.For(new RectI(0, 0, width, height), Monitor);
+        Assert.Equal((videoWidth, videoHeight), (plan.Width, plan.Height));
+        Assert.Equal((width, height), (plan.NotEnlarged.Width, plan.NotEnlarged.Height));
     }
 
     [Fact]
     public void Tiny_areas_grow_inside_the_monitor()
     {
         var plan = VideoPlan.For(new RectI(5110, 10, 5115, 13), Monitor);
-        Assert.Equal((32, 32), (plan.Width, plan.Height));
+        Assert.Equal((32, 32), (plan.Source.Width, plan.Source.Height));
         Assert.True(Monitor.Contains(plan.Source));
         Assert.Equal(new RectI(0, 10, 50, 50), VideoPlan.For(new RectI(-100, 10, 50, 50), Monitor).Source);
     }
@@ -60,9 +82,10 @@ public class VideoPlanTests
     public void Bitrate_grows_with_size_and_frame_rate()
     {
         var hd = VideoPlan.For(new RectI(0, 0, 1920, 1080), Monitor);
-        Assert.Equal(6_220_800u, hd.Bitrate(30));
-        Assert.Equal(12_441_600u, hd.Bitrate(60));
-        Assert.Equal(1_000_000u, VideoPlan.For(new RectI(0, 0, 64, 64), Monitor).Bitrate(30));
+        Assert.Equal(12_441_600u, VideoPlan.Bitrate(hd.Width, hd.Height, 30));
+        Assert.Equal(24_883_200u, VideoPlan.Bitrate(hd.Width, hd.Height, 60));
+        Assert.Equal(2_000_000u, VideoPlan.Bitrate(64, 64, 30));
+        Assert.Equal(80_000_000u, VideoPlan.Bitrate(4096, 2304, 60));
     }
 }
 
@@ -149,7 +172,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         nint reader = 0, type = Mf.CreateMediaType();
         try
         {
-            Com.Check(Mf.MFCreateSourceReaderFromURL(path, 0, out reader), "MFCreateSourceReaderFromURL");
+            reader = SourceReader.Open(path);
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeAudio);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatPcm);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstAudio), 0, type), "SetCurrentMediaType");
@@ -183,16 +206,36 @@ public sealed unsafe class Mp4WriterTests : IDisposable
     /// <summary>Decodes one frame and gives the green value, near enough the brightness, in the middle of two rows.</summary>
     private static (int, int) BrightnessAt(string path, int frame, int row1, int row2)
     {
+        byte[] pixels = Decode(path, frame, 640 * 360 * 4);
+        return (pixels[(row1 * 640 + 320) * 4 + 1], pixels[(row2 * 640 + 320) * 4 + 1]);
+    }
+
+    /// <summary>One frame as rows of BGRX.</summary>
+    private static byte[] Decode(string path, int frame, int bytes)
+    {
+        byte[]? pixels = null;
+        Decode(path, (n, data) =>
+        {
+            if (n == frame) pixels = new ReadOnlySpan<byte>((void*)data, bytes).ToArray();
+            return n < frame;
+        });
+        Assert.NotNull(pixels);
+        return pixels;
+    }
+
+    /// <summary>Gives every frame, as rows of BGRX, to a function until it returns false. Returns how many there were.</summary>
+    internal static int Decode(string path, Func<int, nint, bool> next)
+    {
         const uint firstVideo = 0xFFFFFFFC;
         nint attributes = Mf.CreateAttributes(1), reader = 0, type = Mf.CreateMediaType(), sample = 0;
         try
         {
             Mf.SetUInt32(attributes, new Guid("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d"), 1); // MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING
-            Com.Check(Mf.MFCreateSourceReaderFromURL(path, attributes, out reader), "MFCreateSourceReaderFromURL");
+            reader = SourceReader.Open(path, attributes);
             Mf.SetGuid(type, Mf.MajorType, Mf.MediaTypeVideo);
             Mf.SetGuid(type, Mf.Subtype, Mf.FormatRgb32);
             Com.Check(Com.Call(reader, 7, unchecked((nint)firstVideo), 0, type), "SetCurrentMediaType");
-            for (int i = 0; i <= frame; i++)
+            for (int i = 0; ; i++)
             {
                 Com.Release(ref sample);
                 uint actual, flags;
@@ -200,15 +243,15 @@ public sealed unsafe class Mp4WriterTests : IDisposable
                 nint s;
                 Com.Check(((delegate* unmanaged<nint, uint, uint, uint*, uint*, long*, nint*, int>)Com.Slot(reader, 9))(reader, firstVideo, 0, &actual, &flags, &time, &s), "ReadSample");
                 sample = s;
-                Assert.NotEqual(0, sample);
+                if (sample == 0) return i;
+                nint buffer = Com.Get(sample, 41, "ConvertToContiguousBuffer");
+                byte* data;
+                Com.Check(Com.Call(buffer, 3, (nint)(&data), 0, 0), "Lock");
+                bool more = next(i, (nint)data);
+                Com.Call(buffer, 4);
+                Com.Release(buffer);
+                if (!more) return i + 1;
             }
-            nint buffer = Com.Get(sample, 41, "ConvertToContiguousBuffer");
-            byte* data;
-            Com.Check(Com.Call(buffer, 3, (nint)(&data), 0, 0), "Lock");
-            int green1 = data[((long)row1 * 640 + 320) * 4 + 1], green2 = data[((long)row2 * 640 + 320) * 4 + 1];
-            Com.Call(buffer, 4);
-            Com.Release(buffer);
-            return (green1, green2);
         }
         finally
         {
@@ -226,6 +269,89 @@ public sealed unsafe class Mp4WriterTests : IDisposable
             uint* row = (uint*)(rows + (long)y * pitch);
             for (int x = 0; x < width; x++) row[x] = (uint)((x + frame * 4) & 255 | (y & 255) << 8 | (frame * 8 & 255) << 16);
         }
+    }
+
+    /// <summary>
+    /// With a bit rate to keep, the first pictures after a change of the screen were blurry (36 dB with one hardware
+    /// encoder, 28 dB with another) and stayed so for a second or more.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Text_is_sharp_in_the_first_picture_after_the_screen_changed(bool hardware)
+    {
+        const int width = 1280, height = 720, change = 15;
+        string path = Path.Combine(_folder, $"sharp-{hardware}.mp4");
+        using Bitmap32 before = TextPage(width, height, 0xFFFFFFFF, 0xFF202020, "before"), after = TextPage(width, height, 0xFF1E1E1E, 0xFFE0E0E0, "after");
+        using (var writer = new Mp4Writer(path, width, height, 30, audio: false, device: 0, allowHardware: hardware))
+        {
+            for (int slot = 0; slot < change * 2; slot++)
+            {
+                nint frame;
+                while ((frame = writer.NewFrame()) == 0) Thread.Sleep(1);
+                uint* page = (slot < change ? before : after).Bits;
+                writer.Fill(frame, (rows, pitch) => { for (int y = 0; y < height; y++) Buffer.MemoryCopy(page + y * width, rows + (long)y * pitch, pitch, width * 4); });
+                writer.WriteFrame(frame, slot);
+            }
+            Assert.Equal(0, writer.Finish());
+        }
+        double first = Sharpness(before, Decode(path, 0, width * height * 4)), changed = Sharpness(after, Decode(path, change, width * height * 4));
+        Assert.True(first > 38 && changed > 38, $"first picture {first:F1} dB, first one after the change {changed:F1} dB");
+    }
+
+    private static Bitmap32 TextPage(int width, int height, uint paper, uint ink, string word)
+    {
+        var page = new Bitmap32(width, height);
+        var s = page.AsSurface();
+        s.Fill(page.Bounds, paper);
+        for (int y = 8, i = 0; y < height - 30; y += 26, i++)
+            TextPainter.Draw(s, string.Join(' ', Enumerable.Range(i, 14).Select(n => $"{word} {n * 37}")), 12 + i % 5, y, 15, ink, typed: true);
+        Win32.GdiFlush();
+        return page;
+    }
+
+    /// <summary>How close the brightness of a decoded picture is to the original: the signal-to-noise ratio in dB.</summary>
+    private static double Sharpness(Bitmap32 original, byte[] decoded)
+    {
+        double sum = 0;
+        int count = original.Width * original.Height;
+        for (int i = 0; i < count; i++)
+        {
+            uint o = original.Bits[i];
+            double d = 0.0722 * (decoded[i * 4] - (int)(o & 255)) + 0.7152 * (decoded[i * 4 + 1] - (int)(o >> 8 & 255)) + 0.2126 * (decoded[i * 4 + 2] - (int)(o >> 16 & 255));
+            sum += d * d;
+        }
+        return 10 * Math.Log10(255 * 255 / Math.Max(sum / count, 1e-6));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Colours_come_back_as_they_were(bool hardware)
+    {
+        const int width = 1280, height = 720;
+        uint[] colors = [0xD02020, 0x20A040, 0x2050D0, 0xE0B020, 0x808080, 0xF5F5F5, 0x101010, 0x9040C0];
+        string path = Path.Combine(_folder, $"colours-{hardware}.mp4");
+        using (var writer = new Mp4Writer(path, width, height, 30, audio: false, device: 0, allowHardware: hardware))
+        {
+            for (int slot = 0; slot < 5; slot++)
+            {
+                nint frame = writer.NewFrame();
+                writer.Fill(frame, (rows, pitch) =>
+                {
+                    for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) ((uint*)(rows + (long)y * pitch))[x] = colors[x / 160];
+                });
+                writer.WriteFrame(frame, slot);
+            }
+            Assert.Equal(0, writer.Finish());
+        }
+        byte[] decoded = Decode(path, 4, width * height * 4);
+        for (int c = 0; c < colors.Length; c++)
+            for (int channel = 0; channel < 3; channel++)
+            {
+                int was = (int)(colors[c] >> (channel * 8) & 255), now = decoded[(360 * width + c * 160 + 80) * 4 + channel];
+                Assert.True(Math.Abs(was - now) <= 6, $"colour {colors[c]:X6}, channel {channel}: {was} became {now}");
+            }
     }
 
     [Fact]
@@ -278,7 +404,7 @@ public sealed unsafe class Mp4WriterTests : IDisposable
     public void Frames_in_memory_become_an_H264_file_with_the_right_frames_and_duration(bool hardware)
     {
         string path = Path.Combine(_folder, $"memory-{hardware}.mp4");
-        var plan = VideoPlan.For(new RectI(0, 0, 321, 241), new RectI(0, 0, 1000, 1000));
+        var plan = VideoPlan.For(new RectI(0, 0, 321, 241), new RectI(0, 0, 1000, 1000)).NotEnlarged;
         using (var writer = new Mp4Writer(path, plan.Width, plan.Height, 30, audio: true, device: 0, allowHardware: hardware))
         {
             var tone = Tone(Mp4Writer.AudioRate * 2);
@@ -337,6 +463,75 @@ public sealed unsafe class Mp4WriterTests : IDisposable
     }
 }
 
+public unsafe class PictureScalerTests
+{
+    /// <summary>Puts a made-up area through the scaler and reads the video's picture back.</summary>
+    private static uint[] Scale(VideoPlan plan, Func<int, int, uint> area)
+    {
+        var (device, context) = Direct3D.CreateDevice();
+        nint target = 0;
+        try
+        {
+            target = Direct3D.CreateTexture(device, TextureDesc.Bgra(plan.Width, plan.Height));
+            using var scaler = new PictureScaler(device, plan, target);
+            var pixels = new uint[plan.Source.Width * plan.Source.Height];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = 0xFF000000 | area(i % plan.Source.Width, i / plan.Source.Width);
+            fixed (uint* p = pixels)
+                ((delegate* unmanaged<nint, nint, uint, int*, void*, uint, uint, void>)Com.Slot(context, 48))(context, scaler.Picture, 0, null, p, (uint)plan.Source.Width * 4, 0);
+            scaler.Run(context);
+            return Read(device, context, target, plan.Width, plan.Height);
+        }
+        finally
+        {
+            Com.Release(target);
+            Com.Release(context);
+            Com.Release(device);
+        }
+    }
+
+    /// <summary>The pixels of a texture.</summary>
+    internal static uint[] Read(nint device, nint context, nint texture, int width, int height)
+    {
+        var desc = TextureDesc.Bgra(width, height);
+        (desc.Usage, desc.BindFlags, desc.CpuAccess) = (Direct3D.UsageStaging, 0, Direct3D.CpuRead);
+        nint staging = Direct3D.CreateTexture(device, desc);
+        Direct3D.Copy(context, staging, texture);
+        byte* rows = Direct3D.Map(context, staging, out int pitch);
+        var result = new uint[width * height];
+        for (int i = 0; i < result.Length; i++) result[i] = ((uint*)(rows + (long)(i / width) * pitch))[i % width];
+        Direct3D.Unmap(context, staging);
+        Com.Release(staging);
+        return result;
+    }
+
+    [Fact]
+    public void Enlarging_repeats_every_pixel_exactly()
+    {
+        var plan = VideoPlan.For(new RectI(0, 0, 640, 360), new RectI(0, 0, 1920, 1080));
+        static uint Area(int x, int y) => (uint)(x * 7919 + y * 104729) & 0xFFFFFF;
+        var video = Scale(plan, Area);
+        for (int y = 0; y < 1080; y++)
+            for (int x = 0; x < 1920; x++)
+                if (video[y * 1920 + x] != (0xFF000000 | Area(x / 3, y / 3))) Assert.Fail($"pixel {x},{y} is {video[y * 1920 + x]:X8}");
+    }
+
+    [Theory]
+    [InlineData(5120, 2880)]
+    [InlineData(11520, 2160)] // halved before it is drawn
+    public void Reducing_keeps_the_picture_in_place_and_blends_thin_lines(int width, int height)
+    {
+        var bounds = new RectI(0, 0, width, height);
+        var plan = VideoPlan.For(bounds, bounds);
+        // Left half: a ramp. Right half: lines one pixel wide, which must become grey rather than drop out.
+        var video = Scale(plan, (x, y) => x < width / 2 ? (uint)(x * 255 / width) * 0x010101 : y % 2 == 0 ? 0xFFFFFFu : 0);
+        for (int x = 100; x < plan.Width / 2 - 100; x += 97)
+            Assert.InRange((int)(video[plan.Width * (plan.Height / 2) + x] & 255) - x * 255 / plan.Width, -2, 2);
+        double sum = 0;
+        for (int y = 0; y < plan.Height; y++) sum += video[y * plan.Width + plan.Width * 3 / 4] & 255;
+        Assert.InRange(sum / plan.Height, 120, 135);
+    }
+}
+
 public class RecordingFlowTests
 {
     private sealed class FakeRecorder : IRecorderProcess
@@ -344,11 +539,12 @@ public class RecordingFlowTests
         public bool CanLaunch = true;
         public readonly List<string> Calls = [];
         public bool Launch() { Calls.Add("launch"); return CanLaunch; }
-        public void Start(RectI area, string path) => Calls.Add($"start {area.L},{area.T},{area.R},{area.B} {path}");
+        public void Start(RecordingRequest r) => Calls.Add($"start {r.Area.L},{r.Area.T},{r.Area.R},{r.Area.B} {r.Path}");
+        public void TogglePause() => Calls.Add("pause");
         public void Stop() => Calls.Add("stop");
     }
 
-    private static readonly RectI Area = new(10, 20, 330, 260);
+    private static RecordingRequest Request(string path) => new(new RectI(10, 20, 330, 260), RecordingSetup.Default, path);
 
     [Fact]
     public void Area_chosen_before_the_recorder_is_ready_is_sent_when_it_is()
@@ -357,7 +553,7 @@ public class RecordingFlowTests
         var flow = new RecordingFlow(rec);
         Assert.True(flow.Choose());
         Assert.True(flow.Launch());
-        flow.Chosen(Area, "a.mp4");
+        flow.Chosen(Request("a.mp4"));
         Assert.Equal(RecordingStage.Starting, flow.Stage);
         Assert.Equal(["launch"], rec.Calls);
         flow.Ready();
@@ -380,7 +576,7 @@ public class RecordingFlowTests
         flow.Choose();
         flow.Launch();
         flow.Ready();
-        flow.Chosen(Area, "b.mp4");
+        flow.Chosen(Request("b.mp4"));
         Assert.Equal("start 10,20,330,260 b.mp4", rec.Calls[^1]);
         Assert.Equal("b.mp4", flow.Path);
     }
@@ -392,12 +588,26 @@ public class RecordingFlowTests
         var flow = new RecordingFlow(rec);
         flow.Choose();
         flow.Launch();
-        flow.Chosen(null, "");
+        flow.Chosen(null);
         Assert.Equal(RecordingStage.Stopping, flow.Stage);
         flow.Ready();
         Assert.Equal(["launch", "stop"], rec.Calls);
         Assert.False(flow.Exited()); // nothing was being recorded
         Assert.True(flow.Choose());
+    }
+
+    [Fact]
+    public void An_overlay_that_could_not_open_leaves_nothing_to_wait_for()
+    {
+        var rec = new FakeRecorder();
+        var flow = new RecordingFlow(rec);
+        Assert.True(flow.Choose());
+        flow.Chosen(null); // opening the overlay threw, before any recorder was started
+        Assert.Equal(RecordingStage.Idle, flow.Stage);
+        Assert.False(flow.TakeQueued());
+        Assert.True(flow.Choose());
+        Assert.True(flow.Launch());
+        Assert.Equal(["launch"], rec.Calls);
     }
 
     [Fact]
@@ -409,7 +619,7 @@ public class RecordingFlowTests
         flow.Launch();
         Assert.True(flow.Finished()); // for example no Media Foundation: it ends before it is even ready
         Assert.Equal(RecordingStage.Idle, flow.Stage);
-        flow.Chosen(Area, "i.mp4"); // the overlay closes afterwards
+        flow.Chosen(Request("i.mp4")); // the overlay closes afterwards
         Assert.Equal(RecordingStage.Idle, flow.Stage);
         Assert.True(flow.Choose());
         Assert.True(flow.Launch());
@@ -435,11 +645,11 @@ public class RecordingFlowTests
         flow.Choose();
         flow.Launch();
         flow.Ready();
-        flow.Chosen(null, "");
+        flow.Chosen(null);
         Assert.False(flow.Finished());
         flow.Choose();
         flow.Launch();
-        flow.Chosen(null, "");
+        flow.Chosen(null);
         Assert.False(flow.Exited());
     }
 
@@ -450,12 +660,12 @@ public class RecordingFlowTests
         var flow = new RecordingFlow(rec);
         flow.Choose();
         flow.Launch();
-        flow.Chosen(null, ""); // Esc before the recorder is ready
+        flow.Chosen(null); // Esc before the recorder is ready
         Assert.True(flow.Choose());
         Assert.Equal(RecordingStage.Choosing, flow.Stage);
         Assert.True(flow.Launch());
         flow.Ready();
-        flow.Chosen(Area, "f.mp4");
+        flow.Chosen(Request("f.mp4"));
         Assert.Equal(["launch", "start 10,20,330,260 f.mp4"], rec.Calls); // one process, never stopped
     }
 
@@ -467,7 +677,7 @@ public class RecordingFlowTests
         flow.Choose();
         flow.Launch();
         flow.Ready();
-        flow.Chosen(null, ""); // Esc: the ready recorder is told to close
+        flow.Chosen(null); // Esc: the ready recorder is told to close
         Assert.False(flow.Choose());
         Assert.False(flow.TakeQueued()); // not gone yet
         Assert.False(flow.Exited());
@@ -485,7 +695,7 @@ public class RecordingFlowTests
         flow.Choose();
         flow.Launch();
         flow.Ready();
-        flow.Chosen(Area, "g.mp4");
+        flow.Chosen(Request("g.mp4"));
         flow.Started();
         Assert.True(flow.RequestStop());
         Assert.False(flow.Choose());
@@ -499,7 +709,7 @@ public class RecordingFlowTests
         var flow = new RecordingFlow(new FakeRecorder());
         flow.Choose();
         flow.Launch();
-        flow.Chosen(Area, "h.mp4");
+        flow.Chosen(Request("h.mp4"));
         Assert.Equal(RecordingStage.Starting, flow.Stage); // RecordingControl.IsRecording covers Starting
         Assert.True(flow.RequestStop()); // and stopping then is possible
     }
@@ -511,7 +721,7 @@ public class RecordingFlowTests
         var flow = new RecordingFlow(rec);
         flow.Choose();
         flow.Launch();
-        flow.Chosen(Area, "c.mp4");
+        flow.Chosen(Request("c.mp4"));
         Assert.True(flow.RequestStop());
         flow.Ready();
         Assert.Equal(["launch", "stop"], rec.Calls);
@@ -524,7 +734,7 @@ public class RecordingFlowTests
         flow.Choose();
         flow.Launch();
         flow.Ready();
-        flow.Chosen(Area, "d.mp4");
+        flow.Chosen(Request("d.mp4"));
         flow.Started();
         Assert.True(flow.Exited());
         Assert.Equal(RecordingStage.Idle, flow.Stage);
@@ -537,7 +747,7 @@ public class RecordingFlowTests
         flow.Choose();
         Assert.False(flow.Launch());
         Assert.Equal(RecordingStage.Idle, flow.Stage);
-        flow.Chosen(Area, "e.mp4"); // the overlay closes later: ignored
+        flow.Chosen(Request("e.mp4")); // the overlay closes later: ignored
         Assert.Equal(RecordingStage.Idle, flow.Stage);
         Assert.False(flow.RequestStop());
     }
@@ -573,8 +783,8 @@ public class RecordingReportTests
     [Fact]
     public void A_saved_video_lists_what_was_missing_and_a_cancelled_one_says_nothing()
     {
-        var r = RecordingReport.For(RecordingEnd.Saved, RecordingIssues.HalfSize, "a.mp4", exists: true)!.Value;
-        Assert.Contains(SnapLite.App.Strings.HalfSizeText, r.Text);
+        var r = RecordingReport.For(RecordingEnd.Saved, RecordingIssues.Reduced, "a.mp4", exists: true)!.Value;
+        Assert.Contains(Strings.ReducedText, r.Text);
         Assert.True(r.Warning);
         Assert.False(RecordingReport.For(RecordingEnd.Saved, RecordingIssues.None, "a.mp4", true)!.Value.Warning);
         Assert.Null(RecordingReport.For(RecordingEnd.NothingRecorded, RecordingIssues.None, "a.mp4", true));
@@ -586,9 +796,11 @@ public class RecorderBarTests
     [Fact]
     public void The_bar_says_preparing_until_the_first_frame_then_shows_the_time()
     {
-        Assert.Equal(SnapLite.App.Strings.PreparingVideo, RecorderBarLayout.TimeText(null, stopping: false));
-        Assert.Equal("00:00:05", RecorderBarLayout.TimeText(TimeSpan.FromSeconds(5), stopping: false));
-        Assert.Equal(SnapLite.App.Strings.SavingVideo, RecorderBarLayout.TimeText(null, stopping: true));
+        var five = TimeSpan.FromSeconds(5);
+        Assert.Equal(Strings.PreparingVideo, RecorderBarLayout.TimeText(RecorderState.Preparing, default));
+        Assert.Equal("00:00:05", RecorderBarLayout.TimeText(RecorderState.Recording, five));
+        Assert.Equal("00:00:05", RecorderBarLayout.TimeText(RecorderState.Paused, five));
+        Assert.Equal(Strings.SavingVideo, RecorderBarLayout.TimeText(RecorderState.Saving, five));
     }
 
     [Theory]
@@ -628,9 +840,18 @@ public class RecorderBarTests
     {
         Assert.Null(IssueText.Short(RecordingIssues.None));
         string both = IssueText.Short(RecordingIssues.NoSpeakers | RecordingIssues.MicrophoneBlocked)!;
-        Assert.Contains(SnapLite.App.Strings.NoSpeakers, both);
-        Assert.Contains(SnapLite.App.Strings.MicrophoneBlocked, both);
+        Assert.Contains(Strings.NoSpeakers, both);
+        Assert.Contains(Strings.MicrophoneBlocked, both);
         Assert.Equal(2, IssueText.Long(RecordingIssues.NoSpeakers | RecordingIssues.NoMicrophone).Split('\n').Length);
+    }
+
+    [Fact]
+    public void A_failing_sound_device_is_not_called_missing_computer_sound()
+    {
+        // The microphone may be the one that failed.
+        Assert.Equal(Strings.AudioFailed, IssueText.Short(RecordingIssues.AudioFailed));
+        Assert.DoesNotContain(Strings.NoSpeakers, IssueText.Short(RecordingIssues.AudioFailed)!);
+        Assert.Equal(2, IssueText.Short(RecordingIssues.AudioFailed | RecordingIssues.NoSpeakers)!.Split(", ").Length);
     }
 }
 

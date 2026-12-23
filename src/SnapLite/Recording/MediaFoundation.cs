@@ -17,7 +17,6 @@ internal static unsafe partial class Mf
     [LibraryImport("mfplat")] public static partial int MFCreateDXGIDeviceManager(out uint token, out nint manager);
     [LibraryImport("mfplat")] public static partial int MFCreateVideoSampleAllocatorEx(in Guid iid, out nint allocator);
     [LibraryImport("mfreadwrite", StringMarshalling = StringMarshalling.Utf16)] public static partial int MFCreateSinkWriterFromURL(string url, nint byteStream, nint attributes, out nint writer);
-    [LibraryImport("mfreadwrite", StringMarshalling = StringMarshalling.Utf16)] public static partial int MFCreateSourceReaderFromURL(string url, nint attributes, out nint reader);
 
     // ---- media types (mfapi.h)
     public static readonly Guid MediaTypeVideo = new("73646976-0000-0010-8000-00aa00389b71");
@@ -41,6 +40,10 @@ internal static unsafe partial class Mf
     public static readonly Guid DefaultStride = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
     public static readonly Guid AllSamplesIndependent = new("c9173739-5e56-461c-b713-46fb995cb95f");
     public static readonly Guid Mpeg2Profile = new("ad76a80b-2d5c-4e0b-b375-64e520137036");
+    public static readonly Guid YuvMatrix = new("3e23d450-2c75-4d25-a00e-b91670d12327");
+    public static readonly Guid NominalRange = new("c21b8ee5-b956-4071-8daf-325edf5cab11");
+    public static readonly Guid Primaries = new("dbfbe4d7-0740-4ee0-8192-850ab0e21935");
+    public static readonly Guid TransferFunction = new("5fb0fce9-be5c-4935-a811-ec838f8eed93");
     public static readonly Guid AudioChannels = new("37e48bf5-645e-4c5b-89de-ada9e29b696a");
     public static readonly Guid AudioSampleRate = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
     public static readonly Guid AudioBitsPerSample = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
@@ -51,12 +54,14 @@ internal static unsafe partial class Mf
     public static readonly Guid ContainerType = new("150ff23f-4abc-478b-ac4f-e1916fba1cca");
     public static readonly Guid ContainerFragmentedMp4 = new("9ba876f1-419f-4b77-a1e0-35959d9d4004");
     public static readonly Guid LowLatency = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
-    public static readonly Guid DisableThrottling =new("08b845d8-2b74-4afe-9d53-be16d2d5ae4f");
+    public static readonly Guid DisableThrottling = new("08b845d8-2b74-4afe-9d53-be16d2d5ae4f");
     public static readonly Guid SinkWriterD3DManager = new("ec822da2-e1e9-4b29-a0d8-563c719f5269");
-    public static readonly Guid Duration = new("6c990d33-bb8e-477a-8598-0d5d96fcd88a");
     public static readonly Guid AllocatorBindFlags = new("eacf97ad-065c-4408-bee3-fdcbfd128be2");
     public static readonly Guid TransformHardwareUrl = new("2fb866ac-b078-4942-ab6c-003d05cda674");
     public static readonly Guid TransformFriendlyName = new("314ffbae-5b41-4c95-9c19-4e7d586face3");
+    // Encoder settings (codecapi.h).
+    public static readonly Guid RateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
+    public static readonly Guid EncoderQuality = new("fcbf57a3-7ea5-4b0c-9644-69b40c39c391");
     public static readonly Guid CategoryVideoEncoder = new("f79eac7d-e545-4387-bdee-d647d7bde42a");
 
     // ---- interfaces
@@ -99,31 +104,6 @@ internal static unsafe partial class Mf
     public static void SetUnknown(nint attributes, in Guid key, nint value)
     {
         fixed (Guid* k = &key) Com.Check(((delegate* unmanaged<nint, Guid*, nint, int>)Com.Slot(attributes, 27))(attributes, k, value), "SetUnknown");
-    }
-
-    public static bool TryGetUInt32(nint attributes, in Guid key, out uint value)
-    {
-        uint v;
-        int hr;
-        fixed (Guid* k = &key) hr = ((delegate* unmanaged<nint, Guid*, uint*, int>)Com.Slot(attributes, 7))(attributes, k, &v);
-        value = v;
-        return hr == 0;
-    }
-
-    public static bool TryGetUInt64(nint attributes, in Guid key, out ulong value)
-    {
-        ulong v;
-        int hr;
-        fixed (Guid* k = &key) hr = ((delegate* unmanaged<nint, Guid*, ulong*, int>)Com.Slot(attributes, 8))(attributes, k, &v);
-        value = v;
-        return hr == 0;
-    }
-
-    public static Guid GetGuid(nint attributes, in Guid key)
-    {
-        Guid v;
-        fixed (Guid* k = &key) Com.Check(((delegate* unmanaged<nint, Guid*, Guid*, int>)Com.Slot(attributes, 10))(attributes, k, &v), "GetGUID");
-        return v;
     }
 
     public static string? GetString(nint attributes, in Guid key)

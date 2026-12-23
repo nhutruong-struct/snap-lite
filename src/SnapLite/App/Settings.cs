@@ -2,6 +2,7 @@ using System.Globalization;
 using SnapLite.Imaging;
 using SnapLite.Interop;
 using SnapLite.Overlay;
+using SnapLite.Recording;
 
 namespace SnapLite.App;
 
@@ -22,11 +23,17 @@ internal sealed class Settings
     public static string DefaultSaveFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SnapLite");
 
+    public static string DefaultVideoFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "SnapLite");
+
     public Hotkey RegionHotkey { get; set; } = new(Modifiers.None, Win32.VK_SNAPSHOT);
     public Hotkey ScreenHotkey { get; set; } = new(Modifiers.Shift, Win32.VK_SNAPSHOT);
     /// <summary>Starts a screen recording, and stops it while one is running.</summary>
     public Hotkey RecordHotkey { get; set; } = new(Modifiers.Ctrl, Win32.VK_SNAPSHOT);
+    /// <summary>Pauses a recording and goes on with it; taken from other apps only while one is running.</summary>
+    public Hotkey PauseHotkey { get; set; } = new(Modifiers.Ctrl | Modifiers.Shift, Win32.VK_SNAPSHOT);
     public string SaveFolder { get; set; } = DefaultSaveFolder;
+    public string VideoFolder { get; set; } = DefaultVideoFolder;
     public ImageFormat Format { get; set; } = ImageFormat.Png;
     public int JpegQuality { get; set; } = 90;
     public bool AskWhereToSave { get; set; } = true;
@@ -35,11 +42,9 @@ internal sealed class Settings
     public bool IncludeTaskbar { get; set; } = true;
     public bool NotifyAfterSave { get; set; } = true;
     public Language Language { get; set; } = Language.Vietnamese;
-    /// <summary>Frames per second of recordings: 30 or 60.</summary>
-    public int RecordFps { get; set; } = 30;
-    public bool RecordSystemAudio { get; set; } = true;
-    /// <summary>Off unless the user turns it on: the microphone picks up the room.</summary>
-    public bool RecordMicrophone { get; set; }
+    public RecordingSetup Recording { get; set; } = RecordingSetup.Default;
+    /// <summary>Whether Explorer shows a finished video in its folder.</summary>
+    public bool ShowVideoInFolder { get; set; } = true;
     public DrawingStyle Style { get; } = new();
 
     public static Settings Load() => File.Exists(FilePath) ? Parse(File.ReadAllLines(FilePath)) : new Settings();
@@ -64,9 +69,15 @@ internal sealed class Settings
                 case nameof(RegionHotkey): if (Hotkey.TryParse(value, out var region)) s.RegionHotkey = region; break;
                 case nameof(ScreenHotkey): if (Hotkey.TryParse(value, out var screen)) s.ScreenHotkey = screen; break;
                 case nameof(RecordHotkey): if (Hotkey.TryParse(value, out var record)) s.RecordHotkey = record; break;
-                case nameof(RecordFps): if (value is "30" or "60") s.RecordFps = int.Parse(value); break;
-                case nameof(RecordSystemAudio): if (bool.TryParse(value, out bool system)) s.RecordSystemAudio = system; break;
-                case nameof(RecordMicrophone): if (bool.TryParse(value, out bool mic)) s.RecordMicrophone = mic; break;
+                case nameof(PauseHotkey): if (Hotkey.TryParse(value, out var pause)) s.PauseHotkey = pause; break;
+                case "RecordFps": if (value is "30" or "60") s.Recording = s.Recording with { Fps = int.Parse(value) }; break;
+                case "RecordCountdown": if (int.TryParse(value, out int wait) && RecordingSetup.Countdowns.Contains(wait)) s.Recording = s.Recording with { Countdown = wait }; break;
+                case "RecordSystemAudio": if (bool.TryParse(value, out bool system)) s.Recording = s.Recording with { SystemSound = system }; break;
+                case "RecordMicrophone": if (bool.TryParse(value, out bool mic)) s.Recording = s.Recording with { Microphone = mic }; break;
+                case "RecordPointer": if (bool.TryParse(value, out bool pointer)) s.Recording = s.Recording with { Pointer = pointer }; break;
+                case "RecordClickSound": if (bool.TryParse(value, out bool clicks)) s.Recording = s.Recording with { ClickSound = clicks }; break;
+                case nameof(VideoFolder): if (Path.IsPathFullyQualified(value)) s.VideoFolder = value; break;
+                case nameof(ShowVideoInFolder): if (bool.TryParse(value, out bool show)) s.ShowVideoInFolder = show; break;
                 case nameof(SaveFolder): if (Path.IsPathFullyQualified(value)) s.SaveFolder = value; break;
                 case nameof(Format): if (value is "Png" or "Jpg") s.Format = value == "Jpg" ? ImageFormat.Jpg : ImageFormat.Png; break;
                 case nameof(JpegQuality): if (int.TryParse(value, out int quality)) s.JpegQuality = Math.Clamp(quality, 10, 100); break;
@@ -88,7 +99,9 @@ internal sealed class Settings
         $"{nameof(RegionHotkey)}={RegionHotkey}",
         $"{nameof(ScreenHotkey)}={ScreenHotkey}",
         $"{nameof(RecordHotkey)}={RecordHotkey}",
+        $"{nameof(PauseHotkey)}={PauseHotkey}",
         $"{nameof(SaveFolder)}={SaveFolder}",
+        $"{nameof(VideoFolder)}={VideoFolder}",
         $"{nameof(Format)}={(Format == ImageFormat.Jpg ? "Jpg" : "Png")}",
         $"{nameof(JpegQuality)}={JpegQuality}",
         $"{nameof(AskWhereToSave)}={AskWhereToSave}",
@@ -96,9 +109,13 @@ internal sealed class Settings
         $"{nameof(IncludeTaskbar)}={IncludeTaskbar}",
         $"{nameof(NotifyAfterSave)}={NotifyAfterSave}",
         $"{nameof(Language)}={Language}",
-        $"{nameof(RecordFps)}={RecordFps}",
-        $"{nameof(RecordSystemAudio)}={RecordSystemAudio}",
-        $"{nameof(RecordMicrophone)}={RecordMicrophone}",
+        $"RecordFps={Recording.Fps}",
+        $"RecordCountdown={Recording.Countdown}",
+        $"RecordSystemAudio={Recording.SystemSound}",
+        $"RecordMicrophone={Recording.Microphone}",
+        $"RecordPointer={Recording.Pointer}",
+        $"RecordClickSound={Recording.ClickSound}",
+        $"{nameof(ShowVideoInFolder)}={ShowVideoInFolder}",
         $"Color={Style.Color & 0xFFFFFF:X6}",
         $"MarkerColor={Style.MarkerColor & 0xFFFFFF:X6}",
         $"LineWidth={Style.Width}",

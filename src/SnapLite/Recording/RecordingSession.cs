@@ -1,13 +1,10 @@
-using System.Diagnostics;
-using SnapLite.App;
 using SnapLite.Interop;
-using Trace = SnapLite.App.Trace;
 
 namespace SnapLite.Recording;
 
 /// <summary>
 /// One recording, on its own thread: prepares the GPU and Media Foundation as soon as it is created, waits for the
-/// area, then takes a frame at every slot of the frame rate until it is stopped.
+/// area, then takes a frame at every slot of the frame rate until it is stopped. Pauses are left out of the video.
 /// </summary>
 internal sealed unsafe class RecordingSession
 {
@@ -15,24 +12,31 @@ internal sealed unsafe class RecordingSession
     public static long MinFreeBytes { get; set; } = 200L << 20;
     private const int NotImplemented = unchecked((int)0x80004001); // E_NOTIMPL
 
-    private readonly int _fps;
-    private readonly bool _systemSound, _microphone;
+    /// <summary>As expected before the user has chosen, then as chosen.</summary>
+    private RecordingSetup _setup;
     private AudioCapture? _sound;
     private long _videoEnd;
     private readonly Action _ended;
-    private readonly nint _start = Win32.CreateEventW(0, 1, 0, 0), _stop = Win32.CreateEventW(0, 1, 0, 0);
+    private readonly nint _start = Win32.CreateEventW(0, 1, 0, 0), _stop = Win32.CreateEventW(0, 1, 0, 0),
+        _pauseChanged = Win32.CreateEventW(0, 0, 0, 0);
     private RectI _area;
     private string _path = "";
     private nint _device, _context;
-    private long _started;
+    private long _chosenAt, _startsAt;
+    private volatile RecordingClock? _clock;
     private Mp4Writer _writer = null!;
+    private ScreenSource? _source;
+    private Thread? _warmUp;
 
     private readonly Thread _thread;
     private RecordingEnd? _stopReason;
 
-    public RecordingSession(int fps, bool systemSound, bool microphone, Action started, Action ended)
+    /// <param name="expected">What the user recorded with last, to prepare for: most likely it stays the same.</param>
+    /// <param name="started">Called with the first frame.</param>
+    /// <param name="ended">Called once the file is complete.</param>
+    public RecordingSession(RecordingSetup expected, Action started, Action ended)
     {
-        (_fps, _systemSound, _microphone) = (fps, systemSound, microphone);
+        _setup = expected;
         Started = started;
         _ended = ended;
         // In the foreground: the file must be finished even while the process is on its way out.
@@ -44,14 +48,25 @@ internal sealed unsafe class RecordingSession
     public RecordingEnd End { get; private set; } = RecordingEnd.NothingRecorded;
     public RecordingIssues Issues { get; private set; }
     public string Path => _path;
-    /// <summary>When the first frame was taken, as a <see cref="Stopwatch"/> timestamp; 0 before.</summary>
-    public long StartedAt => Volatile.Read(ref _started);
+    /// <summary>How long the video is so far, without the pauses; null before the first frame.</summary>
+    public TimeSpan? Elapsed => _clock is { } clock ? TimeSpan.FromTicks(clock.TimeAt(RecordingClock.Now)) : null;
+    public bool IsPaused => _clock?.IsPaused == true;
     public string? Error { get; private set; }
 
-    public void Begin(RectI area, string path)
+    /// <param name="startsAt">When the countdown ends, on the clock of <see cref="RecordingClock.Now"/>.</param>
+    public void Begin(RecordingRequest request, long startsAt)
     {
-        (_area, _path) = (area, path);
+        (_area, _setup, _path, _chosenAt, _startsAt) = (request.Area, request.Setup, request.Path, RecordingClock.Now, startsAt);
         Win32.SetEvent(_start);
+    }
+
+    /// <summary>Pauses, or goes on after a pause. False when nothing is being recorded yet or any more.</summary>
+    public bool TogglePause()
+    {
+        if (_clock is not { } clock || Stopped) return false;
+        if (clock.IsPaused) clock.Resume(RecordingClock.Now); else clock.Pause(RecordingClock.Now);
+        Win32.SetEvent(_pauseChanged);
+        return true;
     }
 
     public void Stop() => Win32.SetEvent(_stop);
@@ -88,10 +103,20 @@ internal sealed unsafe class RecordingSession
             Win32.GetCursorPos(out var mouse);
             (_device, _context) = Direct3D.CreateDevice(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2));
             Trace.Mark($"ready on {Direct3D.AdapterName(_device)}");
-            _sound = new AudioCapture(_systemSound, _microphone);
+            var expected = _setup;
+            _sound = new AudioCapture(expected.SystemSound, expected.Microphone);
             Issues = _sound.Issues;
+            // Not when the area is already there: the real encoder would only have to wait for it.
+            if (Win32.WaitForSingleObject(_start, 0) != 0)
+                (_warmUp = new Thread(WarmUp, 256 * 1024) { IsBackground = true }).Start();
             nint* events = stackalloc nint[] { _start, _stop };
             if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) != 0) return;
+            if ((_setup.SystemSound, _setup.Microphone) != (expected.SystemSound, expected.Microphone))
+            {
+                _sound.Dispose();
+                _sound = new AudioCapture(_setup.SystemSound, _setup.Microphone);
+                Issues = _sound.Issues;
+            }
             Record();
         }
         catch (Exception ex)
@@ -99,17 +124,40 @@ internal sealed unsafe class RecordingSession
             ErrorLog.Write(ex);
             Error = ex.Message;
             End = ex is DllNotFoundException or EntryPointNotFoundException ? RecordingEnd.NoMediaFoundation // its DLLs are missing
-                : IsDiskFull(ex) ? RecordingEnd.DiskFull : StartedAt != 0 ? RecordingEnd.CutShort : RecordingEnd.Failed;
+                : IsDiskFull(ex) ? RecordingEnd.DiskFull : _clock != null ? RecordingEnd.CutShort : RecordingEnd.Failed;
         }
         finally
         {
+            // The file is complete: the tray app can go on while the capture and the devices close, which takes up
+            // to a second.
+            _ended();
+            _warmUp?.Join(); // it uses the device
+            _source?.Dispose();
+            Trace.Mark("capture closed");
             _sound?.Dispose();
             Com.Release(ref _context);
             Com.Release(ref _device);
             if (mf) Mf.MFShutdown();
             Trace.Flush();
-            _ended();
         }
+    }
+
+    /// <summary>
+    /// Opens and closes a small encoder while the area is chosen. The first encoder of a process loads the DLLs of
+    /// Media Foundation and the driver; the real one opened after it took 0.3 s here, against 0.7–1.2 s without.
+    /// A failure here is left to the real one to report.
+    /// </summary>
+    private void WarmUp()
+    {
+        Win32.CoInitializeEx(0, 0);
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"SnapLite-{Environment.ProcessId}.mp4");
+        try
+        {
+            new Mp4Writer(path, 640, 360, 30, audio: true, _device, allowHardware: true).Dispose();
+            Trace.Mark("encoder warmed up");
+        }
+        catch (Exception) { }
+        TryDelete(path);
     }
 
     private bool IsDiskFull(Exception ex) =>
@@ -126,37 +174,43 @@ internal sealed unsafe class RecordingSession
         // Any selection of the overlay can be recorded, including one across monitors: each is captured on its own.
         var plan = VideoPlan.For(_area, Imaging.ScreenCapture.VirtualScreen());
         var monitors = Imaging.ScreenCapture.Monitors().FindAll(m => !m.Bounds.Intersect(plan.Source).IsEmpty);
-        if (plan.Halvings > 0) Issues |= RecordingIssues.HalfSize;
-        Trace.Mark($"area {plan.Source} on {monitors.Count} monitor(s), video {plan.Width}x{plan.Height} at {_fps} fps");
+        if (plan.IsReduced) Issues |= RecordingIssues.Reduced;
+        Trace.Mark($"area {plan.Source} on {monitors.Count} monitor(s), {_setup}");
+        if (_setup.ClickSound) _sound!.Clicks = new MouseClicks(plan.Source);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
         if (FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; return; }
 
+        // Two encoders are never opened at once on the device: the real one waits for the small one to close.
+        while (_warmUp?.Join(10) == false) if (Stopped) return;
         if (Stopped) return; // stopped while the area was on its way: no file at all
-        _writer = OpenWriter(plan, onGpu: true);
+        _writer = OpenWriter(ref plan, onGpu: true);
         try
         {
             if (Stopped) return;
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
-            using var source = new ScreenSource(_device, _context, monitors, plan);
-            Trace.Mark("capture started");
-            // The overlay has just closed: give the compositor a moment so that it is not in the first frame, taking
-            // pictures meanwhile so that the pool keeps the newest. The first one may take longer; time starts with it.
-            long now = Stopwatch.GetTimestamp(), settled = now + Stopwatch.Frequency * 15 / 100, until = now + Stopwatch.Frequency * 2;
+            using var pointer = _setup.Pointer && PointerWatch.CanRead(monitors) ? new PointerWatch() : null;
+            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer, pointer?.Path);
+            Trace.Mark($"capture started, pointer drawn by {(pointer != null ? "SnapLite" : _setup.Pointer ? "Windows" : "nobody")}");
+            // Wait for the end of the countdown, taking pictures meanwhile so that the pool keeps the newest. Without
+            // one, give the compositor a moment from when the area was sent, so that the overlay, which closed then,
+            // is not in the first frame. The first picture may take longer; time starts with it.
+            long now = RecordingClock.Now, settled = Math.Max(_chosenAt + RecordingClock.Second * 15 / 100, _startsAt);
+            long until = Math.Max(now, settled) + RecordingClock.Second * 2;
             while (true)
             {
                 source.Update();
-                now = Stopwatch.GetTimestamp();
+                now = RecordingClock.Now;
                 if (source.Lost || now >= until || (source.HasPicture && now >= settled)) break;
                 if (Win32.WaitForSingleObject(_stop, 5) == 0) return;
             }
             if (!source.HasPicture) throw new InvalidOperationException(Strings.ScreenUnreadable);
             End = RecordingEnd.Saved;
-            Capture(source, plan);
+            Capture(source, ref plan);
             if (End == RecordingEnd.Saved && _stopReason is { } reason) End = reason;
         }
         finally
         {
-            Trace.Mark("capture closed");
+            Trace.Mark("frames done");
             if (_sound != null)
             {
                 _sound.Finish(_videoEnd);
@@ -166,23 +220,40 @@ internal sealed unsafe class RecordingSession
             _writer.Dispose();
             Trace.Mark($"finished: 0x{hr:X8}");
             // A file without a single frame is of no use, also when the tray app is not there to clean up.
-            if (StartedAt == 0) TryDelete(_path);
+            if (_clock == null) TryDelete(_path);
             // The fragments written before still play.
             if (hr < 0 && End == RecordingEnd.Saved) End = IsDiskFull(new ComException(hr, "")) ? RecordingEnd.DiskFull : RecordingEnd.CutShort;
         }
     }
 
-    /// <summary>Hardware encoding of textures first; then frames in memory, with a hardware or the software encoder.</summary>
-    private Mp4Writer OpenWriter(VideoPlan plan, bool onGpu)
+    /// <summary>
+    /// Hardware encoding of textures first; then frames in memory, with a hardware or the software encoder. An area is
+    /// enlarged only where that costs the processor nothing; <paramref name="plan"/> becomes the size in use.
+    /// </summary>
+    private Mp4Writer OpenWriter(ref VideoPlan plan, bool onGpu)
     {
         Exception? last = null;
-        (nint, bool)[] attempts = onGpu ? [(_device, true), (0, true), (0, false)] : [(0, true), (0, false)];
-        foreach (var (device, hardware) in attempts)
+        List<(nint Device, bool Hardware, VideoPlan Plan)> attempts = [];
+        if (onGpu)
+        {
+            attempts.Add((_device, true, plan));
+            if (plan.IsEnlarged) attempts.Add((_device, true, plan.NotEnlarged));
+            plan = plan.NotEnlarged;
+        }
+        attempts.AddRange([(0, true, plan), (0, false, plan)]);
+        foreach (var (device, hardware, size) in attempts)
         {
             try
             {
-                var writer = new Mp4Writer(_path, plan.Width, plan.Height, _fps, audio: _sound?.HasSound == true, device, hardware);
-                Trace.Mark($"encoder: {writer.Encoder} ({(writer.HardwareEncoder ? "hardware" : "software")}, frames {(writer.OnGpu ? "on the GPU" : "in memory")})");
+                var writer = new Mp4Writer(_path, size.Width, size.Height, _setup.Fps, audio: _sound?.HasSound == true, device, hardware);
+                Trace.Mark($"encoder: {writer.Encoder} ({(writer.HardwareEncoder ? "hardware" : "software")}, frames {(writer.OnGpu ? "on the GPU" : "in memory")}), video {size.Width}x{size.Height}");
+                if (onGpu && size.IsEnlarged && !writer.HardwareEncoder)
+                {
+                    writer.Dispose();
+                    TryDelete(_path);
+                    continue;
+                }
+                plan = size;
                 return writer;
             }
             catch (ComException ex)
@@ -201,20 +272,29 @@ internal sealed unsafe class RecordingSession
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void Capture(ScreenSource source, VideoPlan plan)
+    private void Capture(ScreenSource source, ref VideoPlan plan)
     {
-        var clock = new FrameClock(_fps);
+        var slots = new FrameClock(_setup.Fps);
+        var clock = new RecordingClock(RecordingClock.Now);
         // A high-resolution timer keeps the slots even; Windows before 10 1803 only has the 15.6 ms one.
         nint timer = Win32.CreateWaitableTimerExW(0, 0, 2, 0x1F0003);
         if (timer == 0) timer = Win32.CreateWaitableTimerExW(0, 0, 0, 0x1F0003);
-        nint* events = stackalloc nint[] { _stop, timer };
-        long start = Stopwatch.GetTimestamp(), written = 0;
+        nint* events = stackalloc nint[] { _stop, timer }, pauseEvents = stackalloc nint[] { _stop, _pauseChanged };
+        long written = 0, latest = 0;
         try
         {
             while (true)
             {
-                long elapsed = (long)((Stopwatch.GetTimestamp() - start) * (10_000_000.0 / Stopwatch.Frequency));
-                long slot = clock.Due(elapsed, out long wait);
+                if (clock.IsPaused)
+                {
+                    // Pictures are still taken, or the pool would hold an old one when the recording goes on.
+                    if (Win32.WaitForMultipleObjects(2, pauseEvents, 0, 100) == 0) break;
+                    source.Update();
+                    if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
+                    continue;
+                }
+                long now = RecordingClock.Now, time = clock.TimeAt(now);
+                long slot = slots.Due(time, out long wait);
                 if (slot < 0)
                 {
                     long due = -wait;
@@ -226,16 +306,20 @@ internal sealed unsafe class RecordingSession
                 source.Update();
                 if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
                 nint frame = _writer.NewFrame();
-                if (frame == 0) { clock.Miss(); continue; }
+                if (frame == 0) { slots.Miss(); continue; }
+                long late = time - slots.TimeOf(slot);
+                latest = Math.Max(latest, late);
                 try
                 {
+                    // Where it was when the frame was due, not when this thread got to it.
+                    long moment = now - late;
                     if (_writer.OnGpu)
                     {
                         nint texture = _writer.TextureOf(frame, out uint subresource);
-                        source.CopyTo(texture, subresource);
+                        source.PaintTo(texture, subresource, moment);
                         Com.Release(texture);
                     }
-                    else _writer.Fill(frame, source.ReadTo);
+                    else _writer.Fill(frame, (rows, pitch) => source.PaintTo(rows, pitch, moment));
                     _writer.WriteFrame(frame, slot);
                 }
                 catch (ComException ex) when (written == 0 && _writer.OnGpu)
@@ -244,25 +328,25 @@ internal sealed unsafe class RecordingSession
                     Trace.Mark($"textures refused: {ex.Message}");
                     _writer.Dispose();
                     TryDelete(_path);
-                    _writer = OpenWriter(plan, onGpu: false);
-                    (start, clock) = (Stopwatch.GetTimestamp(), new FrameClock(_fps));
+                    _writer = OpenWriter(ref plan, onGpu: false);
+                    (clock, slots) = (new RecordingClock(RecordingClock.Now), new FrameClock(_setup.Fps));
                     continue;
                 }
                 if (written++ == 0)
                 {
                     // Sound starts with the first frame, on the same clock.
-                    _sound?.Start(start, _writer);
-                    Volatile.Write(ref _started, start);
+                    _sound?.Start(clock, _writer);
+                    _clock = clock;
                     Started();
                 }
-                if (written % (_fps * 2) == 0 && FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; break; }
+                if (written % (_setup.Fps * 2) == 0 && FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; break; }
             }
         }
         finally
         {
             Win32.CloseHandle(timer);
-            _videoEnd = clock.TimeOf(clock.Next);
-            Trace.Mark($"{written} frames, {clock.Skipped} slots skipped of {clock.Next}");
+            _videoEnd = slots.TimeOf(slots.Next);
+            Trace.Mark($"{written} frames, {slots.Skipped} slots skipped of {slots.Next}, up to {latest / 10_000} ms late");
         }
     }
 }

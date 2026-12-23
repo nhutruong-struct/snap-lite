@@ -111,20 +111,36 @@ Press a tool's key again to put it away. Scroll the mouse wheel to change the li
 > [!IMPORTANT]
 > Recording is in the source code but not in the 1.2.0 download. To use it now, [build SnapLite from source](#build-from-source).
 
-Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu. Choose what to record [as for a picture](#choose-what-to-capture), then press `Enter` or click the red record button.
+1. Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu.
+2. Choose what to record [as for a picture](#choose-what-to-capture). A bar appears at the area with what goes into the video:
 
-A small bar next to the area shows the time and a **Stop** button; it is not in the video. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again. The video is encoded while you record, so it is ready as soon as you stop.
+   | Choice | Key | At first |
+   |---|---|---|
+   | Sound of the computer | `S` | on |
+   | Microphone | `M` | off |
+   | Mouse pointer | `P` | shown |
+   | A click sound for every mouse click in the area | `C` | off |
+   | Countdown: none, 3, 5 or 10 seconds | `T` | 3 seconds |
+   | Frames per second: 30 or 60 | `R` | 30 |
 
-- **File:** `SnapLite_<date>_<time>.mp4` in the save folder, H.264 with AAC sound, 30 or 60 frames per second, with the mouse pointer.
-- **Sound:** the sound of the computer unless you turn it off in the settings; the microphone only if you turn it on. If one of them is not available, the video is recorded without it and the notification at the end says so.
-- **While recording:** the screen does not turn off and the computer does not sleep. It can take a few seconds until recording begins; the bar says **Đang chuẩn bị…** (Preparing) until then.
+   SnapLite remembers your choices for the next recording.
+3. Click the red **Quay** (Record) button or press `Enter`. The countdown runs in the middle of the area, then recording begins.
+4. A small bar next to the area shows the time, with **Pause** and **Stop**. You can drag it out of the way; it is not in the video. `Ctrl+Shift+PrtSc` pauses and goes on too. What happens during a pause is left out, sound included.
+5. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again. The folder opens with the new video selected.
+
+The video is encoded while you record, so it is ready as soon as you stop.
+
+- **File:** `SnapLite_<date>_<time>.mp4` in `Videos\SnapLite`, H.264 with AAC sound. You can choose another folder in the settings, and whether it opens at the end.
+- **Sharpness:** every picture is encoded at the same quality, so text stays sharp while you scroll or switch windows. Areas smaller than Full HD are enlarged to at least that by repeating pixels, which does not blur them. A still screen takes little space, a film or a game much more.
+- **Sound:** if the speakers or the microphone are not available, the video is recorded without them and the notification at the end says so.
+- **While recording:** the screen does not turn off and the computer does not sleep.
 - **If it is cut short** by a crash or a power cut, the video still plays up to the last second or so.
-- **Large areas:** anything larger than 4096×2304, such as several monitors together, is recorded at half its size, and the bar says so.
+- **Large areas:** anything larger than 4096×2304, such as several monitors together, is reduced to fit that size, and the bar says so.
 - **Needs** Windows 10 version 1903 or later.
 
 ## Settings
 
-Right-click the tray icon to change the shortcuts, save folder, image format (PNG or JPG), language, whether full-screen images include the taskbar, and whether the app starts with Windows. The next version adds the frame rate and the sound sources for recordings.
+Right-click the tray icon to change the shortcuts, save folder, image format (PNG or JPG), language, whether full-screen images include the taskbar, and whether the app starts with Windows. The next version adds a folder for videos, whether it opens after a recording, and what recordings start with: frame rate, countdown, sound and mouse.
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
 
@@ -162,14 +178,15 @@ This runs the tests and writes the exe to `dist\`. Set the `SNAPLITE_TRACE` envi
 
 | Folder | Contents |
 |---|---|
-| `src/SnapLite/App` | Start-up, tray icon, shortcuts, settings and [all user-visible text](src/SnapLite/App/Strings.cs) |
+| `src/SnapLite/App` | Start-up, tray icon, shortcuts and the settings window |
+| [`src/SnapLite/Strings.cs`](src/SnapLite/Strings.cs) | All user-visible text |
 | `src/SnapLite/Overlay` | Choosing an area, the toolbars and the drawing tools |
 | `src/SnapLite/Imaging` | Screen capture, finding windows and parts of apps, image files |
 | `src/SnapLite/Recording` | Screen recording |
 | `src/SnapLite/Interop` | Win32 and COM declarations |
 | `tests/SnapLite.Tests` | Tests |
 | `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/) |
-| `tools` | Scripts that draw the icon and the intro video |
+| `tools` | Scripts that draw the icon and the intro video and compile the shaders |
 
 ## Contributing
 
@@ -177,7 +194,7 @@ Bug reports, ideas and pull requests are welcome.
 
 - **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with your Windows version, the number of monitors and their scaling, and what you did. Reports from Windows 10 and from several monitors help most, as neither has been tested yet.
 - **Code:** for anything larger than a fix, open an issue first. Run `.\build.ps1 -Test` before you send a pull request. SnapLite is meant to stay small and to work offline, so changes that add a dependency or use the network need a good reason.
-- **Translations:** all texts are in [Strings.cs](src/SnapLite/App/Strings.cs), with the languages side by side. A missing translation is a compile error.
+- **Translations:** all texts are in [Strings.cs](src/SnapLite/Strings.cs), with the languages side by side. A missing translation is a compile error.
 
 ## License
 
