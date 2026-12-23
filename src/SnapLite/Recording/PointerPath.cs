@@ -53,7 +53,7 @@ internal sealed class PointerPath
     }
 }
 
-/// <summary>Follows the mouse pointer on a thread of its own, which a busy processor does not hold up.</summary>
+/// <summary>Follows the mouse pointer and its clicks on a thread of its own, which a busy processor does not hold up.</summary>
 internal sealed unsafe class PointerWatch : IDisposable
 {
     private const int Interval = 4; // ms
@@ -61,11 +61,17 @@ internal sealed unsafe class PointerWatch : IDisposable
 
     private readonly nint _stop = Win32.CreateEventW(0, 1, 0, 0);
     private readonly Thread _thread;
+    private readonly MouseClicks? _clicks;
 
     public PointerPath Path { get; } = new();
+    public ClickRings? Rings { get; }
 
-    public PointerWatch()
+    /// <param name="clicks">Set to mark clicks in the video.</param>
+    public PointerWatch(MouseClicks? clicks = null)
     {
+        _clicks = clicks;
+        if (clicks != null) Rings = new ClickRings();
+        clicks?.Poll(); // a button that is down already is not a click in the video
         Look();
         _thread = new Thread(Run, 64 * 1024) { Name = "Pointer", IsBackground = true, Priority = ThreadPriority.Highest };
         _thread.Start();
@@ -99,6 +105,7 @@ internal sealed unsafe class PointerWatch : IDisposable
         var info = new CursorInfo { Size = sizeof(CursorInfo) };
         bool shown = Win32.GetCursorInfo(ref info) != 0 && info.Flags == 1;
         Path.Add(RecordingClock.Now, info.Pos, shown ? info.Cursor : 0);
+        if (_clicks?.Poll() is { } click) Rings!.Add(RecordingClock.Now, click);
     }
 
     public void Dispose()

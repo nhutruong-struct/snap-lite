@@ -23,7 +23,19 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height)
         }
     }
     /// <summary>The same without enlarging, for encoders to which every pixel is work for the processor.</summary>
-    public VideoPlan NotEnlarged => IsEnlarged ? new VideoPlan(Source, Source.Width, Source.Height) : this;
+    public VideoPlan NotEnlarged() => IsEnlarged ? new VideoPlan(Source, Source.Width, Source.Height) : this;
+
+    /// <summary>For a GIF: as on the screen, or reduced to Full HD, beyond which such files become too large to send.</summary>
+    public VideoPlan ForGif() => Source.Width > FullWidth || Source.Height > FullHeight ? Reduce(Source, FullWidth, FullHeight) : NotEnlarged();
+
+    private static VideoPlan Reduce(RectI source, int maxWidth, int maxHeight)
+    {
+        int width = source.Width, height = source.Height;
+        bool wide = (long)width * maxHeight > (long)height * maxWidth;
+        return new VideoPlan(source,
+            wide ? maxWidth : Math.Max(MinSize, (int)((long)width * maxHeight / height) & ~1),
+            wide ? Math.Max(MinSize, (int)((long)height * maxWidth / width) & ~1) : maxHeight);
+    }
 
     /// <param name="area">What the user chose, in screen pixels.</param>
     /// <param name="bounds">The monitor it is on; a tiny area grows inside it to the smallest size encoders accept.</param>
@@ -38,13 +50,7 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height)
         }
         var source = RectI.FromSize(area.L, area.T, area.Width & ~1, area.Height & ~1);
         int width = source.Width, height = source.Height;
-        if (width > MaxWidth || height > MaxHeight)
-        {
-            bool wide = (long)width * MaxHeight > (long)height * MaxWidth;
-            return new VideoPlan(source,
-                wide ? MaxWidth : Math.Max(MinSize, (int)((long)width * MaxHeight / height) & ~1),
-                wide ? Math.Max(MinSize, (int)((long)height * MaxWidth / width) & ~1) : MaxHeight);
-        }
+        if (width > MaxWidth || height > MaxHeight) return Reduce(source, MaxWidth, MaxHeight);
         int full = Math.Min((FullWidth + width - 1) / width, (FullHeight + height - 1) / height); // one side at least is Full HD
         int times = Math.Max(1, Math.Min(full, Math.Min(MaxWidth / width, MaxHeight / height)));
         return new VideoPlan(source, width * times, height * times);

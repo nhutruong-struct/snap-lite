@@ -24,7 +24,10 @@ internal sealed unsafe class RecordingSession
     private nint _device, _context;
     private long _chosenAt, _startsAt;
     private volatile RecordingClock? _clock;
-    private Mp4Writer _writer = null!;
+    /// <summary>One of the two, for a video or for a GIF.</summary>
+    private Mp4Writer? _writer;
+    private GifWriter? _gif;
+    private volatile bool _discard;
     private ScreenSource? _source;
     private Thread? _warmUp;
 
@@ -36,7 +39,7 @@ internal sealed unsafe class RecordingSession
     /// <param name="ended">Called once the file is complete.</param>
     public RecordingSession(RecordingSetup expected, Action started, Action ended)
     {
-        _setup = expected;
+        _setup = expected.Effective();
         Started = started;
         _ended = ended;
         // In the foreground: the file must be finished even while the process is on its way out.
@@ -56,7 +59,7 @@ internal sealed unsafe class RecordingSession
     /// <param name="startsAt">When the countdown ends, on the clock of <see cref="RecordingClock.Now"/>.</param>
     public void Begin(RecordingRequest request, long startsAt)
     {
-        (_area, _setup, _path, _chosenAt, _startsAt) = (request.Area, request.Setup, request.Path, RecordingClock.Now, startsAt);
+        (_area, _setup, _path, _chosenAt, _startsAt) = (request.Area, request.Setup.Effective(), request.Path, RecordingClock.Now, startsAt);
         Win32.SetEvent(_start);
     }
 
@@ -70,6 +73,13 @@ internal sealed unsafe class RecordingSession
     }
 
     public void Stop() => Win32.SetEvent(_stop);
+
+    /// <summary>Stops and leaves no file behind.</summary>
+    public void Discard()
+    {
+        _discard = true;
+        Stop();
+    }
 
     private bool Stopped => Win32.WaitForSingleObject(_stop, 0) == 0;
 
@@ -107,7 +117,7 @@ internal sealed unsafe class RecordingSession
             _sound = new AudioCapture(expected.SystemSound, expected.Microphone);
             Issues = _sound.Issues;
             // Not when the area is already there: the real encoder would only have to wait for it.
-            if (Win32.WaitForSingleObject(_start, 0) != 0)
+            if (!expected.Gif && Win32.WaitForSingleObject(_start, 0) != 0)
                 (_warmUp = new Thread(WarmUp, 256 * 1024) { IsBackground = true }).Start();
             nint* events = stackalloc nint[] { _start, _stop };
             if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) != 0) return;
@@ -128,6 +138,11 @@ internal sealed unsafe class RecordingSession
         }
         finally
         {
+            if (_discard)
+            {
+                TryDelete(_path);
+                End = RecordingEnd.NothingRecorded;
+            }
             // The file is complete: the tray app can go on while the capture and the devices close, which takes up
             // to a second.
             _ended();
@@ -161,7 +176,7 @@ internal sealed unsafe class RecordingSession
     }
 
     private bool IsDiskFull(Exception ex) =>
-        ex is ComException { Code: unchecked((int)0x80070070) or unchecked((int)0x80070027) } || FreeSpace() < MinFreeBytes;
+        (ex is ComException com ? com.Code : ex.HResult) is unchecked((int)0x80070070) or unchecked((int)0x80070027) || FreeSpace() < MinFreeBytes;
 
     private long FreeSpace()
     {
@@ -174,23 +189,26 @@ internal sealed unsafe class RecordingSession
         // Any selection of the overlay can be recorded, including one across monitors: each is captured on its own.
         var plan = VideoPlan.For(_area, Imaging.ScreenCapture.VirtualScreen());
         var monitors = Imaging.ScreenCapture.Monitors().FindAll(m => !m.Bounds.Intersect(plan.Source).IsEmpty);
-        if (plan.IsReduced) Issues |= RecordingIssues.Reduced;
+        if (_setup.Gif) plan = plan.ForGif();
+        else if (plan.IsReduced) Issues |= RecordingIssues.Reduced;
         Trace.Mark($"area {plan.Source} on {monitors.Count} monitor(s), {_setup}");
         if (_setup.ClickSound) _sound!.Clicks = new MouseClicks(plan.Source);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
         if (FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; return; }
 
         // Two encoders are never opened at once on the device: the real one waits for the small one to close.
-        while (_warmUp?.Join(10) == false) if (Stopped) return;
+        while (!_setup.Gif && _warmUp?.Join(10) == false) if (Stopped) return;
         if (Stopped) return; // stopped while the area was on its way: no file at all
-        _writer = OpenWriter(ref plan, onGpu: true);
+        if (_setup.Gif) _gif = new GifWriter(_path, plan.Width, plan.Height);
+        else _writer = OpenWriter(ref plan, onGpu: true);
         try
         {
             if (Stopped) return;
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
-            using var pointer = _setup.Pointer && PointerWatch.CanRead(monitors) ? new PointerWatch() : null;
-            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer, pointer?.Path);
-            Trace.Mark($"capture started, pointer drawn by {(pointer != null ? "SnapLite" : _setup.Pointer ? "Windows" : "nobody")}");
+            bool drawn = _setup.Pointer && PointerWatch.CanRead(monitors);
+            using var pointer = drawn || _setup.ClickMark ? new PointerWatch(_setup.ClickMark ? new MouseClicks(plan.Source) : null) : null;
+            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer, drawn ? pointer?.Path : null, pointer?.Rings);
+            Trace.Mark($"capture started, pointer drawn by {(drawn ? "SnapLite" : _setup.Pointer ? "Windows" : "nobody")}");
             // Wait for the end of the countdown, taking pictures meanwhile so that the pool keeps the newest. Without
             // one, give the compositor a moment from when the area was sent, so that the overlay, which closed then,
             // is not in the first frame. The first picture may take longer; time starts with it.
@@ -216,14 +234,28 @@ internal sealed unsafe class RecordingSession
                 _sound.Finish(_videoEnd);
                 Issues |= _sound.Issues;
             }
-            int hr = _writer.Finish();
-            _writer.Dispose();
+            int hr = _writer?.Finish() ?? 0;
+            _writer?.Dispose();
+            FinishGif();
             Trace.Mark($"finished: 0x{hr:X8}");
             // A file without a single frame is of no use, also when the tray app is not there to clean up.
             if (_clock == null) TryDelete(_path);
             // The fragments written before still play.
             if (hr < 0 && End == RecordingEnd.Saved) End = IsDiskFull(new ComException(hr, "")) ? RecordingEnd.DiskFull : RecordingEnd.CutShort;
         }
+    }
+
+    /// <summary>Writes the last picture and the end of the GIF; what was written before plays without them.</summary>
+    private void FinishGif()
+    {
+        if (_gif == null) return;
+        try { _gif.Finish(_videoEnd); }
+        catch (IOException ex)
+        {
+            ErrorLog.Write(ex);
+            if (End == RecordingEnd.Saved) End = IsDiskFull(ex) ? RecordingEnd.DiskFull : RecordingEnd.CutShort;
+        }
+        finally { _gif.Dispose(); }
     }
 
     /// <summary>
@@ -237,8 +269,8 @@ internal sealed unsafe class RecordingSession
         if (onGpu)
         {
             attempts.Add((_device, true, plan));
-            if (plan.IsEnlarged) attempts.Add((_device, true, plan.NotEnlarged));
-            plan = plan.NotEnlarged;
+            if (plan.IsEnlarged) attempts.Add((_device, true, plan.NotEnlarged()));
+            plan = plan.NotEnlarged();
         }
         attempts.AddRange([(0, true, plan), (0, false, plan)]);
         foreach (var (device, hardware, size) in attempts)
@@ -305,24 +337,25 @@ internal sealed unsafe class RecordingSession
                 if (Win32.WaitForSingleObject(_stop, 0) == 0) break;
                 source.Update();
                 if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
-                nint frame = _writer.NewFrame();
-                if (frame == 0) { slots.Miss(); continue; }
+                nint frame = _writer?.NewFrame() ?? 0;
+                if (frame == 0 && _writer != null) { slots.Miss(); continue; }
                 long late = time - slots.TimeOf(slot);
                 latest = Math.Max(latest, late);
                 try
                 {
                     // Where it was when the frame was due, not when this thread got to it.
                     long moment = now - late;
-                    if (_writer.OnGpu)
+                    if (_writer == null) _gif!.Write((rows, pitch) => source.PaintTo(rows, pitch, moment), slots.TimeOf(slot));
+                    else if (_writer.OnGpu)
                     {
                         nint texture = _writer.TextureOf(frame, out uint subresource);
                         source.PaintTo(texture, subresource, moment);
                         Com.Release(texture);
                     }
                     else _writer.Fill(frame, (rows, pitch) => source.PaintTo(rows, pitch, moment));
-                    _writer.WriteFrame(frame, slot);
+                    _writer?.WriteFrame(frame, slot);
                 }
-                catch (ComException ex) when (written == 0 && _writer.OnGpu)
+                catch (ComException ex) when (written == 0 && _writer?.OnGpu == true)
                 {
                     // Some drivers accept the textures but fail on the first one: start again with frames in memory.
                     Trace.Mark($"textures refused: {ex.Message}");
@@ -335,7 +368,7 @@ internal sealed unsafe class RecordingSession
                 if (written++ == 0)
                 {
                     // Sound starts with the first frame, on the same clock.
-                    _sound?.Start(clock, _writer);
+                    if (_writer != null) _sound?.Start(clock, _writer);
                     _clock = clock;
                     Started();
                 }

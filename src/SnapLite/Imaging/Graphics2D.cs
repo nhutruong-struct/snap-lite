@@ -139,16 +139,32 @@ internal readonly unsafe ref struct Graphics2D
         GdiPlus.GdipDeleteBrush(brush);
     }
 
-    public void RoundRect(RectI r, float radius, uint fill, uint border = 0)
+    private static nint RoundPath(float l, float t, float r, float b, float radius)
     {
-        float inset = border != 0 ? 0.5f : 0, d = radius * 2;
-        float l = r.L + inset, t = r.T + inset, rr = r.R - inset, b = r.B - inset;
+        float d = Math.Min(radius * 2, Math.Min(r - l, b - t));
         GdiPlus.GdipCreatePath(0, out nint path);
         GdiPlus.GdipAddPathArc(path, l, t, d, d, 180, 90);
-        GdiPlus.GdipAddPathArc(path, rr - d, t, d, d, 270, 90);
-        GdiPlus.GdipAddPathArc(path, rr - d, b - d, d, d, 0, 90);
+        GdiPlus.GdipAddPathArc(path, r - d, t, d, d, 270, 90);
+        GdiPlus.GdipAddPathArc(path, r - d, b - d, d, d, 0, 90);
         GdiPlus.GdipAddPathArc(path, l, b - d, d, d, 90, 90);
         GdiPlus.GdipClosePathFigure(path);
+        return path;
+    }
+
+    /// <summary>The outline of a rectangle with rounded corners.</summary>
+    public void RoundFrame(uint color, float width, float x, float y, float w, float h, float radius)
+    {
+        nint path = RoundPath(x, y, x + w, y + h, radius);
+        GdiPlus.GdipCreatePen1(color, width, 2, out nint pen);
+        GdiPlus.GdipDrawPath(_graphics, pen, path);
+        GdiPlus.GdipDeletePen(pen);
+        GdiPlus.GdipDeletePath(path);
+    }
+
+    public void RoundRect(RectI r, float radius, uint fill, uint border = 0)
+    {
+        float inset = border != 0 ? 0.5f : 0;
+        nint path = RoundPath(r.L + inset, r.T + inset, r.R - inset, r.B - inset, radius);
         GdiPlus.GdipCreateSolidFill(fill, out nint brush);
         GdiPlus.GdipFillPath(_graphics, brush, path);
         GdiPlus.GdipDeleteBrush(brush);

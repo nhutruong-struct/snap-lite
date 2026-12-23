@@ -53,7 +53,7 @@ internal static unsafe class RecordingControl
             s_flow.Chosen(null);
             return;
         }
-        s_flow.Chosen(new RecordingRequest(a, s_settings.Recording, ImageExport.NewFilePath(s_settings.VideoFolder, ".mp4", DateTime.Now)));
+        s_flow.Chosen(new RecordingRequest(a, s_settings.Recording, ImageExport.NewFilePath(s_settings.VideoFolder, s_settings.Recording.Gif ? ".gif" : ".mp4", DateTime.Now)));
         // The tray shows the recording from now on, while the recorder gets its first frame.
         Changed?.Invoke();
     }

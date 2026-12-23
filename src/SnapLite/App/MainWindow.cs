@@ -14,8 +14,10 @@ internal static unsafe class MainWindow
     public const uint ShowSettingsMessage = Win32.WM_APP + 1;
     private const uint TrayMessage = Win32.WM_APP + 2, SavedMessage = Win32.WM_APP + 3;
     private const int RegionId = 1, ScreenId = 2, RecordId = 3, PauseId = 4;
-    private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3, RecordTimer = 5;
-    private enum Command { Region = 1, Screen, ScreenNoTaskbar, Record, Pause, OpenFolder, OpenVideoFolder, Settings, About, Exit }
+    private const nuint RegionTimer = 1, ScreenTimer = 2, NoTaskbarTimer = 3, RecordTimer = 5, LaterTimer = 6;
+    /// <summary>Seconds to open a menu or arrange windows before the screen is captured.</summary>
+    private const int LaterSeconds = 5;
+    private enum Command { Region = 1, Later, Screen, ScreenNoTaskbar, Record, Pause, OpenFolder, OpenVideoFolder, Settings, About, Exit }
 
     private static readonly ConcurrentQueue<(string Path, string? Error)> s_saved = new();
     private static Settings s_settings = new();
@@ -73,7 +75,7 @@ internal static unsafe class MainWindow
                 return true;
             case Win32.WM_TIMER when (nuint)wp != RecordingControl.WatchTimer:
                 Win32.KillTimer(hwnd, (nuint)wp);
-                if ((nuint)wp == RegionTimer) CaptureRegion(); else CaptureScreen(taskbar: (nuint)wp == ScreenTimer);
+                if ((nuint)wp is RegionTimer or LaterTimer) CaptureRegion(); else CaptureScreen(taskbar: (nuint)wp == ScreenTimer);
                 return true;
             case ShowSettingsMessage: OpenSettings(); return true;
             case SavedMessage: ReportSaved(); return true;
@@ -100,7 +102,25 @@ internal static unsafe class MainWindow
     private static void CaptureRegion()
     {
         if (OverlayWindow.IsOpen) return;
+        Win32.KillTimer(s_hwnd, LaterTimer);
+        CountdownWindow.Close();
         OverlayWindow.Open(s_settings, SaveInBackground);
+    }
+
+    /// <summary>
+    /// For what disappears when a shortcut is pressed, such as an open menu. The countdown is shown in the corner of
+    /// the monitor with the mouse, and clicks go through it.
+    /// </summary>
+    private static void CaptureLater()
+    {
+        Win32.GetCursorPos(out var mouse);
+        nint monitor = Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2);
+        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
+        Win32.GetMonitorInfoW(monitor, ref info);
+        float scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
+        long now = RecordingClock.Now;
+        CountdownWindow.Show(RectI.FromSize(info.Work.R, info.Work.B, 0, 0), info.Work, scale, now, now + LaterSeconds * RecordingClock.Second);
+        Win32.SetTimer(s_hwnd, LaterTimer, LaterSeconds * 1000, 0);
     }
 
     private static void CaptureScreen(bool taskbar)
@@ -202,9 +222,9 @@ internal static unsafe class MainWindow
         Win32.UnregisterHotKey(s_hwnd, PauseId);
     }
 
-    private static void OpenSettings()
+    private static void OpenSettings(SettingsPage page = SettingsPage.Pictures)
     {
-        if (!OverlayWindow.IsOpen) SettingsWindow.Open(s_settings, onClosed: ResumeHotkeys);
+        if (!OverlayWindow.IsOpen) SettingsWindow.Open(s_settings, onClosed: ResumeHotkeys, page);
     }
 
     public static void ResumeHotkeys() => RegisterHotkeys();
@@ -294,36 +314,36 @@ internal static unsafe class MainWindow
     private static void ShowMenu()
     {
         if (OverlayWindow.IsOpen) return;
-        nint menu = Win32.CreatePopupMenu();
-        void Item(Command id, string text) => Win32.AppendMenuW(menu, 0, (nint)id, text);
-        void Separator() => Win32.AppendMenuW(menu, 0x800, 0, null);
-        Item(Command.Region, $"{Strings.CaptureRegion}\t{s_settings.RegionHotkey}");
-        Item(Command.Screen, Strings.SaveScreen + ShortcutIf(s_settings.IncludeTaskbar));
-        Item(Command.ScreenNoTaskbar, Strings.SaveScreenNoTaskbar + ShortcutIf(!s_settings.IncludeTaskbar));
-        string ShortcutIf(bool used) => used ? $"\t{s_settings.ScreenHotkey}" : "";
-        Separator();
-        string Shortcut(Hotkey key) => key.IsSet ? $"\t{key}" : "";
-        Item(Command.Record, (RecordingControl.IsRecording ? Strings.StopRecording : Strings.RecordScreen) + Shortcut(s_settings.RecordHotkey));
-        if (RecordingControl.CanPause)
-            Item(Command.Pause, (RecordingControl.IsPaused ? Strings.ResumeRecording : Strings.PauseRecording) + Shortcut(s_settings.PauseHotkey));
-        Separator();
-        Item(Command.OpenFolder, Strings.OpenFolder);
-        Item(Command.OpenVideoFolder, Strings.OpenVideoFolder);
-        Item(Command.Settings, Strings.SettingsMenu);
-        Item(Command.About, Strings.About);
-        Separator();
-        Item(Command.Exit, Strings.Exit);
-        Win32.SetMenuDefaultItem(menu, (uint)Command.Region, 0);
-
-        Win32.GetCursorPos(out var p);
-        Win32.SetForegroundWindow(s_hwnd); // otherwise the menu does not close when clicking elsewhere
-        var command = (Command)Win32.TrackPopupMenuEx(menu, 0x100 | 0x2, p.X, p.Y, s_hwnd, 0);
-        Win32.DestroyMenu(menu);
+        Command command;
+        using (var menu = new PopupMenu())
+        {
+            string Shortcut(Hotkey key, bool used = true) => used && key.IsSet ? $"\t{key}" : "";
+            void Item(Command id, string text, Glyph? icon = null) => menu.Add((int)id, text, icon);
+            Item(Command.Region, Strings.CaptureRegion + Shortcut(s_settings.RegionHotkey), Glyph.Region);
+            Item(Command.Later, Strings.CaptureLater(LaterSeconds), Glyph.Timer);
+            Item(Command.Screen, Strings.SaveScreen + Shortcut(s_settings.ScreenHotkey, s_settings.IncludeTaskbar), Glyph.Screen);
+            Item(Command.ScreenNoTaskbar, Strings.SaveScreenNoTaskbar + Shortcut(s_settings.ScreenHotkey, !s_settings.IncludeTaskbar), Glyph.ScreenNoTaskbar);
+            menu.AddSeparator();
+            bool recording = RecordingControl.IsRecording;
+            Item(Command.Record, (recording ? Strings.StopRecording : Strings.RecordScreen) + Shortcut(s_settings.RecordHotkey), recording ? Glyph.Stop : Glyph.Record);
+            if (RecordingControl.CanPause)
+                Item(Command.Pause, (RecordingControl.IsPaused ? Strings.ResumeRecording : Strings.PauseRecording) + Shortcut(s_settings.PauseHotkey), RecordingControl.IsPaused ? Glyph.Play : Glyph.Pause);
+            menu.AddSeparator();
+            Item(Command.OpenFolder, Strings.OpenFolder, Glyph.Image);
+            Item(Command.OpenVideoFolder, Strings.OpenVideoFolder, Glyph.Video);
+            Item(Command.Settings, Strings.SettingsMenu, Glyph.Sliders);
+            Item(Command.About, Strings.About, Glyph.Info);
+            menu.AddSeparator();
+            Item(Command.Exit, Strings.Exit, Glyph.Exit);
+            menu.SetDefault((int)Command.Region);
+            command = (Command)menu.Show(s_hwnd);
+        }
 
         switch (command)
         {
             // Give the menu time to fade out, or it would be in the picture.
             case Command.Region: Win32.SetTimer(s_hwnd, RegionTimer, 250, 0); break;
+            case Command.Later: CaptureLater(); break;
             case Command.Screen: Win32.SetTimer(s_hwnd, ScreenTimer, 250, 0); break;
             case Command.ScreenNoTaskbar: Win32.SetTimer(s_hwnd, NoTaskbarTimer, 250, 0); break;
             case Command.Record when RecordingControl.IsRecording: RecordingControl.Toggle(); break;
@@ -332,10 +352,7 @@ internal static unsafe class MainWindow
             case Command.OpenFolder: Explorer.OpenFolder(s_settings.SaveFolder); break;
             case Command.OpenVideoFolder: Explorer.OpenFolder(s_settings.VideoFolder); break;
             case Command.Settings: OpenSettings(); break;
-            case Command.About:
-                string version = typeof(MainWindow).Assembly.GetName().Version!.ToString(3);
-                Win32.MessageBoxW(0, Strings.AboutText(version), Strings.AboutTitle, 0x40);
-                break;
+            case Command.About: OpenSettings(SettingsPage.About); break;
             case Command.Exit: Win32.DestroyWindow(s_hwnd); break;
         }
     }

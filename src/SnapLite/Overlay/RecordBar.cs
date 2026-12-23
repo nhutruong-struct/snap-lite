@@ -10,7 +10,7 @@ namespace SnapLite.Overlay;
 internal sealed class RecordBar
 {
     private static readonly ButtonId[] s_choices =
-        [ButtonId.SystemSound, ButtonId.Microphone, ButtonId.Pointer, ButtonId.ClickSound, ButtonId.Countdown, ButtonId.FrameRate];
+        [ButtonId.SystemSound, ButtonId.Microphone, ButtonId.Pointer, ButtonId.ClickMark, ButtonId.ClickSound, ButtonId.Countdown, ButtonId.FrameRate, ButtonId.Format];
 
     public RectI Panel { get; }
     /// <summary>The line between the choices and the buttons that act.</summary>
@@ -23,20 +23,20 @@ internal sealed class RecordBar
     public RecordBar(RectI selection, RectI monitor, float scale)
     {
         Scale = scale;
-        int pad = (int)(5 * scale), gap = (int)(8 * scale), height = (int)(46 * scale);
+        int pad = (int)(5 * scale), height = (int)(48 * scale);
         var widths = new int[s_choices.Length];
         int width = 2 * pad;
         for (int i = 0; i < s_choices.Length; i++)
         {
             int label = 0;
             foreach (string text in LabelsOf(s_choices[i])) label = Math.Max(label, TextPainter.MeasureWidth(text, LabelSize));
-            widths[i] = Math.Max((int)(52 * scale), label + (int)(12 * scale));
+            widths[i] = Math.Max((int)(52 * scale), label + (int)(14 * scale));
             width += widths[i];
         }
         int divider = 2 * pad + 1, record = (int)(50 * scale) + TextPainter.MeasureWidth(Strings.Record, ButtonTextSize), close = (int)(36 * scale);
         width += divider + record + pad + close;
 
-        Panel = Place(selection.Intersect(monitor) is { IsEmpty: false } inside ? inside : selection, monitor, gap, width, height + 2 * pad);
+        Panel = UiButtons.Place(selection, monitor, (int)(10 * scale), width, height + 2 * pad);
         int x = Panel.L + pad, y = Panel.T + pad;
         Buttons = new UiButton[s_choices.Length + 2];
         for (int i = 0; i < s_choices.Length; x += widths[i++]) Buttons[i] = new UiButton(s_choices[i], RectI.FromSize(x, y, widths[i], height));
@@ -46,24 +46,17 @@ internal sealed class RecordBar
         Buttons[^1] = new UiButton(ButtonId.Close, RectI.FromSize(x + record + pad, y, close, height));
     }
 
-    /// <summary>Centred below the selection, else above it, else inside at the bottom.</summary>
-    private static RectI Place(RectI s, RectI m, int gap, int w, int h)
-    {
-        int x = Math.Max(m.L, Math.Min(s.L + (s.Width - w) / 2, m.R - w));
-        foreach (int y in (ReadOnlySpan<int>)[s.B + gap, s.T - gap - h, s.B - gap - h])
-            if (y >= m.T && y + h <= m.B) return RectI.FromSize(x, y, w, h);
-        return RectI.FromSize(x, Math.Max(m.T, m.B - h), w, h);
-    }
-
     /// <summary>What stands under a choice.</summary>
     public static string LabelOf(ButtonId id, RecordingSetup setup) => id switch
     {
         ButtonId.SystemSound => Strings.ComputerSound,
         ButtonId.Microphone => Strings.Microphone,
         ButtonId.Pointer => Strings.Pointer,
+        ButtonId.ClickMark => Strings.ClickMark,
         ButtonId.ClickSound => Strings.ClickSound,
         ButtonId.Countdown => setup.Countdown == 0 ? Strings.NoCountdown : Strings.WaitSeconds(setup.Countdown),
-        ButtonId.FrameRate => $"{setup.Fps} fps",
+        ButtonId.FrameRate => $"{setup.Effective().Fps} fps",
+        ButtonId.Format => setup.Gif ? "GIF" : "MP4",
         _ => "",
     };
 
@@ -75,26 +68,33 @@ internal sealed class RecordBar
         _ => [LabelOf(id, RecordingSetup.Default)],
     };
 
+    /// <summary>Whether a choice means anything: a GIF has no sound, and a frame rate of its own.</summary>
+    public static bool IsEnabled(ButtonId id, RecordingSetup setup) =>
+        !setup.Gif || id is not (ButtonId.SystemSound or ButtonId.Microphone or ButtonId.ClickSound or ButtonId.FrameRate);
+
     /// <summary>Whether a choice is on; drawn dim and struck through when it is not.</summary>
     public static bool IsOn(ButtonId id, RecordingSetup setup) => id switch
     {
-        ButtonId.SystemSound => setup.SystemSound,
-        ButtonId.Microphone => setup.Microphone,
+        ButtonId.SystemSound => setup.Effective().SystemSound,
+        ButtonId.Microphone => setup.Effective().Microphone,
         ButtonId.Pointer => setup.Pointer,
-        ButtonId.ClickSound => setup.ClickSound,
+        ButtonId.ClickMark => setup.ClickMark,
+        ButtonId.ClickSound => setup.Effective().ClickSound,
         ButtonId.Countdown => setup.Countdown > 0,
         _ => true,
     };
 
     /// <summary>The setup after a click on a choice.</summary>
-    public static RecordingSetup Change(ButtonId id, RecordingSetup setup) => id switch
+    public static RecordingSetup Change(ButtonId id, RecordingSetup setup) => !IsEnabled(id, setup) ? setup : id switch
     {
         ButtonId.SystemSound => setup with { SystemSound = !setup.SystemSound },
         ButtonId.Microphone => setup with { Microphone = !setup.Microphone },
         ButtonId.Pointer => setup with { Pointer = !setup.Pointer },
+        ButtonId.ClickMark => setup with { ClickMark = !setup.ClickMark },
         ButtonId.ClickSound => setup with { ClickSound = !setup.ClickSound },
         ButtonId.Countdown => setup.NextCountdown(),
         ButtonId.FrameRate => setup.NextFps(),
+        ButtonId.Format => setup with { Gif = !setup.Gif },
         _ => setup,
     };
 
@@ -104,9 +104,11 @@ internal sealed class RecordBar
         'S' => ButtonId.SystemSound,
         'M' => ButtonId.Microphone,
         'P' => ButtonId.Pointer,
+        'H' => ButtonId.ClickMark,
         'C' => ButtonId.ClickSound,
         'T' => ButtonId.Countdown,
         'R' => ButtonId.FrameRate,
+        'G' => ButtonId.Format,
         _ => ButtonId.None,
     };
 }

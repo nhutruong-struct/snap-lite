@@ -20,9 +20,20 @@ A lightweight screenshot tool for Windows 10/11, with features similar to Lights
 | Settings in `settings.ini` | No JSON library, so the exe is smaller. |
 | All languages side by side in one source file | A missing translation is a compile error, and there are no resource files to ship. |
 
+## Interface
+
+- **Everything is drawn by the app, on plain windows.** No UI framework: that would be larger than the whole exe. Bars, icons and controls are drawn with GDI+, which is already loaded for the drawing tools, so they are sharp at every scale.
+- **What floats over the screen is always dark, windows follow the theme.** A bar has to stand out from any picture and must not dazzle, so its colours are fixed (`Bar.cs`). The settings window and the menu are light or dark as Windows is, or as chosen in the settings (`Appearance.cs`).
+- **One set of line icons** (`Icons.cs`), as paths on a 20×20 grid with round ends, used in the toolbars, the menu and the settings.
+- **One toolbar, under the selection.** It used to be two, one beside and one below. Tools come first, then their colour and history, then what to do with the picture. Copying is what most captures end with, so its button is wide and says so in a word.
+- **The settings window is made of real Windows controls** that are painted over (owner draw), and the menu is a real menu. So the Tab key, arrow keys and screen readers work as in every other window. Five pages with a list at the left keep every page short enough to need no scrolling.
+- **The magnifier is painted from the captured picture**, so the colour it names is the one that will be saved. It is part of the dirty-rectangle painting: moving the mouse repaints only where it was and where it is.
+- **A pinned picture is a window with its own copy of the pixels.** To Windows all of it is a title bar, so dragging it, also to another monitor, comes for free. When the last one closes, the memory goes back.
+- **Capture in 5 seconds** waits with a timer in the tray app and shows a small click-through countdown in the corner. It closes just before the capture, so it is not in the picture.
+
 ## Screen recording
 
-Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) while staying as light as the screenshot part: no extra CPU or memory while idle, low CPU while recording, and a file that opens even if the recording ends badly.
+Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) or GIF while staying as light as the screenshot part: no extra CPU or memory while idle, low CPU while recording, and a file that opens even if the recording ends badly.
 
 ### Design
 
@@ -39,10 +50,13 @@ Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) while st
 - **Constant frame rate on one clock.** Frames are taken on a high-resolution timer at 30 or 60 per second and stamped with their slot on the QueryPerformanceCounter clock. A screen that did not change is drawn again from the last picture. Slots missed by up to half a second (the thread was not scheduled in time) are filled at once with the newest picture, so a short hiccup leaves no gap; after a longer one the video jumps to now. A slot that finds the pool empty (the encoder is behind) is skipped. Both are counted in the trace.
 - **Audio on the same clock.** WASAPI loopback (system sound) and the microphone are captured as 48 kHz stereo float, which Windows converts to from the device format (`AUTOCONVERTPCM`). Every packet carries its QueryPerformanceCounter time; a mixer places it on a timeline at that time. Packets within 20 ms of where the previous one ended are taken as following on, so jitter makes no clicks; silence (loopback sends nothing while nothing plays) and gaps are filled with zeros; sound for a time already written is dropped. So sound cannot drift away from the picture: it is re-placed at its true time whenever it is more than 20 ms off. The mix is encoded as AAC. A device that disappears mid-recording is reopened as the new default device. Picking other speakers or plugging in headphones does not move a stream that was opened on a device (Microsoft's *Stream routing*: apps using WASAPI directly route streams themselves), so the default device's id is checked about once a second and the stream is opened again on the new one; up to a second of sound can be missing at the switch.
 - **Every selection of the overlay can be recorded.** Choosing what to record is the screenshot overlay itself, with every way of selecting (region, part of an app, window, monitor with or without the taskbar, all monitors); only the action at the end differs. A capture item covers one monitor, so an area across monitors is captured on each of them and the parts are copied side by side into one texture; corners that no monitor shows stay black.
-- **Set up where the area is chosen.** Once an area is selected, a bar next to it shows what goes into the video (computer sound, microphone, pointer, click sound, countdown, frame rate), each with a label and a key. The choices are kept in the settings, and sent to the recorder with the area. The recorder opens the sound devices of the last recording in advance and reopens them only if the choice changed.
+- **Set up where the area is chosen.** Once an area is selected, a bar next to it shows what goes into the video (computer sound, microphone, pointer, click ring, click sound, countdown, frame rate, format), each with a label and a key. The choices are kept in the settings, and sent to the recorder with the area. The recorder opens the sound devices of the last recording in advance and reopens them only if the choice changed.
 - **A countdown that hides the preparation.** The countdown starts when the area is chosen, so the encoder and the capture open while it runs, and the first frame comes when it ends. It is drawn by a click-through window that is left out of captures and closes 0.1 s before the end.
 - **Pausing cuts time out.** `RecordingClock` gives every moment its place in the video, without the pauses. The frame slots and the sound both use it, so they stay together; sound that arrives for a paused moment is dropped. The capture goes on during a pause, so that the first picture after it is a new one. Nothing is written meanwhile, and the file needs no editing afterwards.
 - **Click sounds are made, not recorded.** The sound thread looks at the mouse buttons every 10 ms (`GetAsyncKeyState`, no hook) and mixes in a short synthesized click for clicks inside the area that are not on SnapLite's own windows. It works without any sound device.
+- **Click rings are drawn into the frames.** The thread that follows the pointer also looks at the buttons, every 4 ms. A ring grows and fades for 0.45 s at the place of the click, drawn on the GPU over the pointer and as late as the pointer (50 ms), so the two stay together. Its 24 steps are textures made once at the start.
+- **GIF is written while recording too.** SnapLite has a writer of its own (`GifWriter.cs`), because how large such a file gets depends on choices that the encoders of Windows leave to the app. For every frame, only the smallest rectangle that changed is stored, and pixels in it that did not change are transparent, which packs best. Each part has its own 255 colours: the exact ones when there are no more than that, else the best ones by median cut. A frame without changes only makes the one before it stay longer. It records 15 frames per second at the size of the area, reduced to Full HD at most. Every part is flushed when it is complete, so a recording that is cut short still plays.
+- **Discarding asks once.** The first press turns the button red for 4 s, the second one ends the recording and deletes the file. No dialog, which would be in the video.
 - **The file is shown at the end.** `SHOpenFolderAndSelectItems` selects it in the folder's open window if there is one. It runs on its own thread, because Explorer can take a second.
 - **Feedback from the moment the area is chosen.** The bar appears next to the area at once, saying *Preparing…*, and the tray icon turns red; without a countdown the time starts with the first frame, usually within 1.5 s (see the measurements). Stopping meanwhile closes the recorder and leaves no file.
 - **A small encoder opened while choosing.** The first encoder a process opens loads the DLLs of Media Foundation and the driver (0.7–1.2 s here). While the area is chosen, the recorder opens and closes a 640×360 one on its own thread; the real one then takes about 0.3 s. It is skipped when the area is already there, the real encoder waits for it rather than opening beside it on the same device, and stopping does not wait for it.
@@ -73,8 +87,8 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 
 | Item | Target | Measured |
 |---|---|---|
-| Exe size | ≤ 2,200,000 bytes | 2,161,664 bytes (1.2.0: 1,858,560) |
-| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.31–3.34 MB (1.2.0: 3.36 MB) |
+| Exe size | ≤ 2,400,000 bytes (was 2,200,000 before the new interface) | 2,301,440 bytes (1.3.0: 2,161,664; 1.2.0: 1,858,560) |
+| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 3.48–3.50 MB (1.3.0: 3.31–3.34 MB) |
 | Key press to visible overlay | ≤ 5 ms slower than 1.2.0 | Not measurable to 5 ms here: end to end, both versions took 144–839 ms in interleaved runs, varying with the load on the shared machine. The code on that path did not change; the first paint of the overlay at 5120×2626, measured alone, took 6.1–11.4 ms (minimum) against 7.5–10.3 ms for 1.2.0. |
 | Frames dropped, 1080p at 30 fps | ≤ 1% | 0 in five 30 s recordings with sound (905, 905, 904, 904, 901 frames), 0 of 452 (15 s); at 60 fps 0 of 606 |
 | CPU while recording | low | 4.4–6.0% of one core without sound, 8.7–8.9% with sound (0.4–0.7% of the 12-thread CPU) |
@@ -86,6 +100,7 @@ Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080
 | Sound against picture | no drift | A tone written at 1.000 s decodes at 1.0001 s, with the hardware and the software encoder. Audio timestamps come from the same clock as the frames. |
 | Larger videos | no skipped frames | 640×360 enlarged to 1920×1080 at 30 fps, 1800×1000 enlarged to 3600×2000 at 60 fps and a 3840×1906 screen at 30 fps: 0 of 212, 425 and 211 frames skipped; 166, 372 and 274 MB private memory |
 | Pointer moving at an even speed, 60 fps over Remote Desktop | even steps | Stands still in 0% of the frames, steps vary by 6–8%, against 47–55% and 96–125% when Windows draws it; at 30 fps 0% and 4–5%, against 17% and 62%. 0 of 302 frames skipped |
+| GIF, 640×360, a clock that changes in every frame | – | 92 pictures in 6.1 s, 147 KB; 93 MB private memory, 1.1 s of CPU for the whole recording |
 | File size | – | 0.7–1.0 Mbit/s in those three with little moving, 5.8 Mbit/s for a page of text that scrolls, 4.1 Mbit/s for a panning photo with film grain (all 1080p30); detail that changes everywhere at once has no upper limit |
 
 The rows on CPU and memory while recording were measured before the constant quality and the larger videos.
@@ -113,6 +128,7 @@ Endings checked on this machine, each file read back with Media Foundation:
 |---|---|
 | Stop | Complete file, duration written |
 | Stop after a pause of 3 s | The pictures before and after the pause follow each other directly; clicks are heard where they were made, those during the pause are not |
+| Discard, pressed twice | No file; one press alone goes on recording |
 | Recorder killed after 8 s | 225 frames (7.5 s) and the sound up to there play; no total duration |
 | Tray app gone | The recorder stopped within 0.5 s; complete file |
 | Display change (`WM_DISPLAYCHANGE` sent to the recorder) | Stopped, reported as such; complete file |
@@ -121,10 +137,10 @@ Endings checked on this machine, each file read back with Media Foundation:
 
 ## Scope
 
-- **Included:** region, window and full-screen capture (with or without the taskbar), adjustable selection, pen, line, arrow, rectangle, highlighter, text, pixelate, colors, undo/redo, copy, save as PNG/JPG, quick full-screen save, tray icon, configurable shortcuts, start with Windows, Vietnamese/English/Japanese interface. Screen recording of a region, a window's area or a monitor to MP4 (H.264 and AAC) at 30 or 60 fps, with a countdown and pauses, and a choice of the pointer, the computer's sound, the microphone and click sounds.
+- **Included:** region, window and full-screen capture (with or without the taskbar), adjustable selection, the same area as last time, a magnifier with the colour code, capture after 5 seconds, pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps, pixelate, colors, undo/redo, copy, save as PNG/JPG, pin to the screen, quick full-screen save, tray icon, configurable shortcuts, start with Windows, light and dark appearance, Vietnamese/English/Japanese interface. Screen recording of a region, a window's area or a monitor to MP4 (H.264 and AAC) at 30 or 60 fps or to GIF, with a countdown, pauses and discarding, and a choice of the pointer, click rings, the computer's sound, the microphone and click sounds.
 - **Not included:** macOS and Linux. SnapLite is for Windows only and calls the Windows APIs directly.
-- **Not included in recording:** choosing the bitrate or the format, a separate track per sound source, following a window that moves, drawing on the video, a webcam picture.
-- **Not included:** upload, social sharing, similar image search, printing.
+- **Not included in recording:** choosing the bitrate, a separate track per sound source, following a window that moves, drawing on the video, a webcam picture. Showing pressed keys, because it would also show passwords.
+- **Not included:** upload, social sharing, similar image search, printing. Copying text out of a picture, because the recognizer that comes with Windows does not know Vietnamese (`OcrEngine.IsLanguageSupported("vi-VN")` is false on Windows 11 build 26300), and another one would have to be shipped with the app. Scrolling capture, because apps scroll in too many ways to put the pieces together reliably.
 
 ## Performance
 
@@ -154,5 +170,7 @@ Measured with version 1.0.0 at 5120×2626 over Remote Desktop.
 - Areas larger than 4096×2304 are reduced to fit. Over Remote Desktop the screen is composed about 30 times a second, so 60 fps repeats every other picture there; only the pointer moves in every frame.
 - The computer's sound, the microphone and click sounds are mixed into one track.
 - The pointer is drawn as often as the screen is refreshed, no smoother, on a monitor with another scale than the main one and when it has been made larger in the Windows settings.
-- Click sounds are looked for every 10 ms; a click shorter than that can be missed. Clicks in a window that runs as administrator may not be seen.
+- Click sounds are looked for every 10 ms, click rings every 4 ms; a click shorter than that can be missed. Clicks in a window that runs as administrator may not be seen.
+- A GIF has 256 colours at most in each part, so photos and films show bands, and their files are very large.
+- A pinned picture is not updated, and it is in later captures and recordings like any other window.
 - On Windows 10 before version 2104 Windows draws a yellow frame around the recorded monitor; it cannot be turned off there.

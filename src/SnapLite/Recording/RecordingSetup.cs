@@ -11,12 +11,17 @@ namespace SnapLite.Recording;
 /// <param name="SystemSound">Records what the computer plays.</param>
 /// <param name="Microphone">Off unless the user turns it on: the microphone picks up the room.</param>
 /// <param name="Pointer">Shows the mouse pointer in the video.</param>
+/// <param name="ClickMark">Shows a circle in the video wherever the mouse is clicked.</param>
 /// <param name="ClickSound">Adds a short click to the sound for every mouse click in the area.</param>
+/// <param name="Gif">Saves an animated picture instead of a video: it plays anywhere by itself, but has no sound.</param>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly record struct RecordingSetup(int Fps, int Countdown, bool SystemSound, bool Microphone, bool Pointer, bool ClickSound)
+internal readonly record struct RecordingSetup(int Fps, int Countdown, bool SystemSound, bool Microphone, bool Pointer, bool ClickMark, bool ClickSound, bool Gif)
 {
-    public static readonly RecordingSetup Default = new(Fps: 30, Countdown: 3, SystemSound: true, Microphone: false, Pointer: true, ClickSound: false);
+    public static readonly RecordingSetup Default = new(Fps: 30, Countdown: 3, SystemSound: true, Microphone: false, Pointer: true, ClickMark: false, ClickSound: false, Gif: false);
     public static readonly int[] Countdowns = [0, 3, 5, 10];
+
+    /// <summary>What is really recorded: a GIF has no sound, and more frames would only make it larger.</summary>
+    public RecordingSetup Effective() => Gif ? this with { Fps = GifWriter.Fps, SystemSound = false, Microphone = false, ClickSound = false } : this;
 
     public RecordingSetup NextCountdown() => this with { Countdown = Countdowns[(Array.IndexOf(Countdowns, Countdown) + 1) % Countdowns.Length] };
     public RecordingSetup NextFps() => this with { Fps = Fps == 60 ? 30 : 60 };

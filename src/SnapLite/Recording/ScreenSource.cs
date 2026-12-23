@@ -42,14 +42,16 @@ internal sealed unsafe class ScreenSource : IDisposable
     /// <param name="monitors">The monitors the plan's source overlaps, with their bounds in screen pixels.</param>
     /// <param name="pointer">Whether the mouse pointer is in the pictures.</param>
     /// <param name="path">Its way, to draw it at its place in every frame; without one, Windows draws it whenever the screen is refreshed.</param>
-    public ScreenSource(nint device, nint context, IReadOnlyList<(nint Handle, RectI Bounds)> monitors, VideoPlan plan, bool pointer, PointerPath? path = null)
+    /// <param name="rings">The clicks to mark, if any.</param>
+    public ScreenSource(nint device, nint context, IReadOnlyList<(nint Handle, RectI Bounds)> monitors, VideoPlan plan, bool pointer, PointerPath? path = null, ClickRings? rings = null)
     {
         (_device, _context, _plan, _pointer) = (device, context, plan, pointer && path == null);
         try
         {
             _current = Direct3D.CreateTexture(device, TextureDesc.Bgra(plan.Width, plan.Height));
             if (plan.IsEnlarged || plan.IsReduced) _scaler = new PictureScaler(device, plan, _current);
-            _painter = new FramePainter(device, plan, _current, pointer ? path : null);
+            float scale = rings != null && Win32.GetDpiForMonitor(monitors[0].Handle, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
+            _painter = new FramePainter(device, plan, _current, pointer ? path : null, rings, scale);
             // Parts of the area that no monitor shows (monitors of different sizes side by side) stay black.
             Direct3D.Clear(device, context, Whole);
 

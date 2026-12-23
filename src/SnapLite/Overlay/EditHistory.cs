@@ -16,6 +16,9 @@ internal sealed unsafe class EditHistory(Bitmap32 image, long maxBytes = 256L <<
     private long _bytes;
 
     public bool CanUndo => _done.Count > 0;
+    public bool CanRedo => _undone.Count > 0;
+    /// <summary>The highest number drawn with the step tool so far, or 0.</summary>
+    public int LastStep => _done.Max(e => (e.Shape as StepShape)?.Number) ?? 0;
 
     /// <summary>Draws the shape and returns the changed area.</summary>
     public RectI Apply(Shape shape)

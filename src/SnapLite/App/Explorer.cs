@@ -2,7 +2,7 @@ using SnapLite.Interop;
 
 namespace SnapLite.App;
 
-/// <summary>Opens folders in File Explorer.</summary>
+/// <summary>Opens folders in File Explorer, and web pages in the browser.</summary>
 internal static unsafe class Explorer
 {
     public static void OpenFolder(string folder)
@@ -10,6 +10,9 @@ internal static unsafe class Explorer
         Directory.CreateDirectory(folder);
         Win32.ShellExecuteW(0, null, folder, null, null, 1);
     }
+
+    /// <summary>The app itself never uses the network; this hands a page to the browser when the user asks for it.</summary>
+    public static void OpenPage(string url) => Win32.ShellExecuteW(0, null, url, null, null, 1);
 
     /// <summary>
     /// Opens the folder of a file with the file selected, in the window that shows this folder already if there is

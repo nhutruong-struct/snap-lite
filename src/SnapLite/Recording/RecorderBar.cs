@@ -5,7 +5,7 @@ namespace SnapLite.Recording;
 /// <summary>What the recorder is doing, as its bar shows it. Preparing includes the countdown.</summary>
 internal enum RecorderState { Preparing, Recording, Paused, Saving }
 
-internal enum RecorderButton { None, Pause, Stop }
+internal enum RecorderButton { None, Pause, Stop, Discard }
 
 /// <summary>Where the parts of the small bar shown while recording go, relative to its top left corner.</summary>
 internal sealed class RecorderBarLayout
@@ -18,6 +18,8 @@ internal sealed class RecorderBarLayout
     public RectI Pause { get; }
     /// <summary>Stops the recording, or cancels it before the first frame.</summary>
     public RectI Stop { get; }
+    /// <summary>Stops without keeping the video; asks for a second press.</summary>
+    public RectI Discard { get; }
     public string? NoteText { get; }
     public int FontSize { get; }
     public float Scale { get; }
@@ -47,17 +49,20 @@ internal sealed class RecorderBarLayout
         }
         Pause = RectI.FromSize(x, pad, icon + Widest(Strings.Pause, Strings.Resume), height);
         Stop = RectI.FromSize(Pause.R + pad, pad, icon + Widest(Strings.Stop, Strings.Cancel), height);
-        Panel = new RectI(0, 0, Stop.R + pad, height + 2 * pad);
+        Discard = RectI.FromSize(Stop.R + pad, pad, icon + Widest(Strings.Discard, Strings.DiscardSure), height);
+        Panel = new RectI(0, 0, Discard.R + pad, height + 2 * pad);
     }
 
     /// <summary>The button at a point, if it does something now.</summary>
     public RecorderButton ButtonAt(PointI p, RecorderState state)
     {
         if (state != RecorderState.Saving && Stop.Contains(p)) return RecorderButton.Stop;
-        return CanPause(state) && Pause.Contains(p) ? RecorderButton.Pause : RecorderButton.None;
+        if (!IsRunning(state)) return RecorderButton.None;
+        return Pause.Contains(p) ? RecorderButton.Pause : Discard.Contains(p) ? RecorderButton.Discard : RecorderButton.None;
     }
 
-    private static bool CanPause(RecorderState state) => state is RecorderState.Recording or RecorderState.Paused;
+    /// <summary>Whether there is a video that can be paused or discarded.</summary>
+    private static bool IsRunning(RecorderState state) => state is RecorderState.Recording or RecorderState.Paused;
 
     /// <summary>What the bar shows where the time goes: preparing until the first frame, saving once stopped.</summary>
     /// <param name="elapsed">The length of the video so far.</param>
@@ -83,44 +88,32 @@ internal sealed class RecorderBarLayout
 
     public static string Elapsed(TimeSpan time) => $"{(int)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}";
 
-    public const uint Background = 0xFF1E2329, Border = 0xFF3C444D, Red = 0xFFFF3B30, Ink = 0xFFE8EDF2;
-    private const uint Hover = 0xFF343C46, Yellow = 0xFFFFD60A, InkOff = 0xFF6B7580;
-
-    public void Paint(Surface s, RecorderState state, TimeSpan elapsed, RecorderButton hover)
+    /// <param name="sure">Whether discarding waits for its second press.</param>
+    public void Paint(Surface s, RecorderState state, TimeSpan elapsed, RecorderButton hover, bool sure = false)
     {
         bool paused = state == RecorderState.Paused, saving = state == RecorderState.Saving;
-        uint pauseInk = CanPause(state) ? Ink : InkOff;
+        uint pauseInk = IsRunning(state) ? Bar.Ink : Bar.InkOff, stopInk = saving ? Bar.InkOff : Bar.Ink, discardInk = !IsRunning(state) ? Bar.InkOff : sure ? 0xFFFFFFFF : Bar.InkDim;
         using (var g = new Graphics2D(s, edgeAligned: true))
         {
-            g.RoundRect(Panel, 7 * Scale, Background, Border);
-            if (hover != RecorderButton.None) g.RoundRect(hover == RecorderButton.Stop ? Stop : Pause, 5 * Scale, Hover);
+            g.RoundRect(Panel, 8 * Scale, Bar.Fill, Bar.Border);
+            if (hover is RecorderButton.Stop or RecorderButton.Pause) g.RoundRect(hover == RecorderButton.Stop ? Stop : Pause, 6 * Scale, Bar.Hover);
+            if (sure || hover == RecorderButton.Discard) g.RoundRect(Discard, 6 * Scale, !sure ? Bar.Hover : hover == RecorderButton.Discard ? Bar.RedHover : Bar.RedFill);
             // The dot blinks while recording and stands still while paused.
             if (state == RecorderState.Recording && elapsed.Milliseconds >= 500)
-                g.Ellipse(Red, 1.5f * Scale, Dot.L + Scale, Dot.T + Scale, Dot.Width - 2 * Scale, Dot.Height - 2 * Scale);
-            else g.FillEllipse(paused ? Yellow : Red, Dot.L, Dot.T, Dot.Width, Dot.Height);
-            DrawPauseIcon(g, paused, pauseInk);
-            int square = (int)(10 * Scale);
-            g.RoundRect(RectI.FromSize(Stop.L + (int)(12 * Scale), Stop.T + (Stop.Height - square) / 2, square, square), 2 * Scale, saving ? InkOff : Red);
+                g.Ellipse(Bar.Red, 1.5f * Scale, Dot.L + Scale, Dot.T + Scale, Dot.Width - 2 * Scale, Dot.Height - 2 * Scale);
+            else g.FillEllipse(paused ? Bar.Yellow : Bar.Red, Dot.L, Dot.T, Dot.Width, Dot.Height);
+            RectI Icon(RectI button) => button with { R = button.L + (int)(33 * Scale) };
+            Icons.Draw(g, paused ? Glyph.Play : Glyph.Pause, Icon(Pause), pauseInk, 0.8f * Scale);
+            Icons.Draw(g, Glyph.Stop, Icon(Stop), saving ? Bar.InkOff : Bar.Red, 0.8f * Scale);
+            Icons.Draw(g, Glyph.Trash, Icon(Discard), discardInk, 0.8f * Scale);
         }
         int Y(RectI r) => r.T + (r.Height - TextPainter.LineHeight(FontSize)) / 2;
         int text = (int)(29 * Scale);
-        TextPainter.Draw(s, TimeText(state, elapsed), Time.L, Y(Time), FontSize, paused ? Yellow : Ink);
-        if (NoteText != null) TextPainter.Draw(s, NoteText, Note.L, Y(Note), FontSize, Yellow);
+        TextPainter.Draw(s, TimeText(state, elapsed), Time.L, Y(Time), FontSize, paused ? Bar.Yellow : Bar.Ink);
+        if (NoteText != null) TextPainter.Draw(s, NoteText, Note.L, Y(Note), FontSize, Bar.Yellow);
         TextPainter.Draw(s, paused ? Strings.Resume : Strings.Pause, Pause.L + text, Y(Pause), FontSize, pauseInk);
-        TextPainter.Draw(s, state == RecorderState.Preparing ? Strings.Cancel : Strings.Stop, Stop.L + text, Y(Stop), FontSize, saving ? InkOff : Ink);
-    }
-
-    /// <summary>Two bars, or the triangle that means "go on".</summary>
-    private void DrawPauseIcon(in Graphics2D g, bool paused, uint ink)
-    {
-        float k = Scale, x = Pause.L + 12 * k, y = Pause.T + (Pause.Height - 10 * k) / 2, bottom = y + 10 * k;
-        if (paused)
-        {
-            g.FillPolygon(ink, new(x + k, y), new(x + 10 * k, y + 5 * k), new(x + k, bottom));
-            return;
-        }
-        foreach (float at in (ReadOnlySpan<float>)[x, x + 6.6f * k])
-            g.FillPolygon(ink, new(at, y), new(at + 3.4f * k, y), new(at + 3.4f * k, bottom), new(at, bottom));
+        TextPainter.Draw(s, state == RecorderState.Preparing ? Strings.Cancel : Strings.Stop, Stop.L + text, Y(Stop), FontSize, stopInk);
+        TextPainter.Draw(s, sure ? Strings.DiscardSure : Strings.Discard, Discard.L + text, Y(Discard), FontSize, discardInk);
     }
 }
 

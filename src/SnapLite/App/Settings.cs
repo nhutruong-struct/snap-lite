@@ -41,6 +41,9 @@ internal sealed class Settings
     /// <summary>Whether the full-screen shortcut keeps the taskbar in the picture.</summary>
     public bool IncludeTaskbar { get; set; } = true;
     public bool NotifyAfterSave { get; set; } = true;
+    /// <summary>Whether the pixels at the mouse are shown enlarged while choosing an area.</summary>
+    public bool Magnifier { get; set; } = true;
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
     public Language Language { get; set; } = Language.Vietnamese;
     public RecordingSetup Recording { get; set; } = RecordingSetup.Default;
     /// <summary>Whether Explorer shows a finished video in its folder.</summary>
@@ -75,6 +78,10 @@ internal sealed class Settings
                 case "RecordSystemAudio": if (bool.TryParse(value, out bool system)) s.Recording = s.Recording with { SystemSound = system }; break;
                 case "RecordMicrophone": if (bool.TryParse(value, out bool mic)) s.Recording = s.Recording with { Microphone = mic }; break;
                 case "RecordPointer": if (bool.TryParse(value, out bool pointer)) s.Recording = s.Recording with { Pointer = pointer }; break;
+                case "RecordClickMark": if (bool.TryParse(value, out bool marks)) s.Recording = s.Recording with { ClickMark = marks }; break;
+                case "RecordGif": if (bool.TryParse(value, out bool gif)) s.Recording = s.Recording with { Gif = gif }; break;
+                case nameof(Magnifier): if (bool.TryParse(value, out bool magnifier)) s.Magnifier = magnifier; break;
+                case nameof(Theme): if (Enum.TryParse(value, out ThemeChoice theme) && Enum.IsDefined(theme)) s.Theme = theme; break;
                 case "RecordClickSound": if (bool.TryParse(value, out bool clicks)) s.Recording = s.Recording with { ClickSound = clicks }; break;
                 case nameof(VideoFolder): if (Path.IsPathFullyQualified(value)) s.VideoFolder = value; break;
                 case nameof(ShowVideoInFolder): if (bool.TryParse(value, out bool show)) s.ShowVideoInFolder = show; break;
@@ -108,13 +115,17 @@ internal sealed class Settings
         $"{nameof(CaptureCursor)}={CaptureCursor}",
         $"{nameof(IncludeTaskbar)}={IncludeTaskbar}",
         $"{nameof(NotifyAfterSave)}={NotifyAfterSave}",
+        $"{nameof(Magnifier)}={Magnifier}",
         $"{nameof(Language)}={Language}",
+        $"{nameof(Theme)}={Theme}",
         $"RecordFps={Recording.Fps}",
         $"RecordCountdown={Recording.Countdown}",
         $"RecordSystemAudio={Recording.SystemSound}",
         $"RecordMicrophone={Recording.Microphone}",
         $"RecordPointer={Recording.Pointer}",
+        $"RecordClickMark={Recording.ClickMark}",
         $"RecordClickSound={Recording.ClickSound}",
+        $"RecordGif={Recording.Gif}",
         $"{nameof(ShowVideoInFolder)}={ShowVideoInFolder}",
         $"Color={Style.Color & 0xFFFFFF:X6}",
         $"MarkerColor={Style.MarkerColor & 0xFFFFFF:X6}",

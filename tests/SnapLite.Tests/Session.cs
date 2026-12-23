@@ -15,7 +15,7 @@ internal sealed class FakeHost : IOverlayHost
     public float Scale = 1;
     public List<RectI> Dirty = [];
     public CursorKind Cursor;
-    public RectI Copied, Saved, Recorded;
+    public RectI Copied, Saved, Recorded, Pinned;
     public bool Closed;
     public string? Clipboard;
     public RecordingSetup? Setup;
@@ -28,6 +28,8 @@ internal sealed class FakeHost : IOverlayHost
     public void FindRegions(AppWindow window, PointI p) => Asked = (window.Handle, p);
     public void Copy(RectI area) => Copied = area;
     public void Save(RectI area) => Saved = area;
+    public void Pin(RectI area) => Pinned = area;
+    public bool CopyText(string text) { Clipboard = text; return true; }
     public void SetupChanged(RecordingSetup setup) => Setup = setup;
     public void Record(RectI area) => Recorded = area;
     public void Close() => Closed = true;
@@ -40,7 +42,7 @@ internal sealed unsafe class Session : IDisposable
     public readonly DrawingStyle Style = new();
     public readonly OverlayController C;
 
-    public Session(int width = 1280, int height = 800, float scale = 1, List<RectI>? windows = null, bool record = false)
+    public Session(int width = 1280, int height = 800, float scale = 1, List<RectI>? windows = null, bool record = false, RectI last = default)
     {
         Image = new Bitmap32(width, height);
         Host.Monitor = Image.Bounds;
@@ -51,7 +53,8 @@ internal sealed unsafe class Session : IDisposable
         s.Fill(new RectI(0, 0, width, 48), 0x2B579A);
         for (int i = 0; i < 14; i++)
             TextPainter.Draw(s, $"Row {i + 1}: account jane.doe - balance 12,345,678 - sample note", 60, 80 + i * 46, 22, 0xFF202830);
-        C = new OverlayController(Image, Style, Host, windows?.Select((w, i) => new AppWindow(i + 1, w)).ToList(), record ? RecordingSetup.Default : null);
+        C = new OverlayController(Image, Style, Host, windows?.Select((w, i) => new AppWindow(i + 1, w)).ToList(),
+            record ? RecordingSetup.Default : null, last, magnify: true);
     }
 
     public void Drag(int x1, int y1, int x2, int y2, bool shift = false)
@@ -63,7 +66,7 @@ internal sealed unsafe class Session : IDisposable
 
     public void Click(ButtonId id)
     {
-        var r = (C.Start?.Buttons ?? C.Toolbars?.Buttons ?? C.RecordBar!.Buttons).RectOf(id);
+        var r = (C.Start?.Buttons ?? C.Toolbar?.Buttons ?? C.RecordBar!.Buttons).RectOf(id);
         var p = new PointI((r.L + r.R) / 2, (r.T + r.B) / 2);
         C.MouseMove(p);
         C.MouseDown(p);

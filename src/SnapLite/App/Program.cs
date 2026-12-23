@@ -35,7 +35,7 @@ internal static class Program
             Win32.OleInitialize(0);
             bool firstRun = !File.Exists(Settings.FilePath);
             var settings = Settings.Load();
-            Strings.Language = settings.Language;
+            (Strings.Language, Appearance.Choice) = (settings.Language, settings.Theme);
             if (firstRun) settings.Save();
             AutoStart.Refresh();
             MainWindow.Create(settings, firstRun);

@@ -91,6 +91,51 @@ public class MouseClickTests
     }
 }
 
+public class ClickRingTests
+{
+    private const long Ms = 10_000;
+
+    [Fact]
+    public void A_ring_starts_with_the_click_grows_and_is_gone_soon()
+    {
+        var rings = new ClickRings();
+        Span<(PointI At, int Step)> found = new (PointI, int)[8];
+        Assert.Equal(0, rings.For(1000 * Ms, found));
+        rings.Add(1000 * Ms, new PointI(10, 20));
+        rings.Add(1200 * Ms, new PointI(30, 40));
+        Assert.Equal(0, rings.For(1000 * Ms + PointerPath.Delay - 1, found)); // as late as the pointer
+        Assert.Equal(1, rings.For(1000 * Ms + PointerPath.Delay, found));
+        Assert.Equal((new PointI(10, 20), 0), found[0]);
+        Assert.Equal(2, rings.For(1200 * Ms + PointerPath.Delay, found));
+        Assert.Equal(new PointI(30, 40), found[1].At);
+        Assert.InRange(found[0].Step, 8, 14);
+        Assert.Equal(0, rings.For(1200 * Ms + PointerPath.Delay + ClickRings.Duration, found));
+        // More clicks than it remembers.
+        for (int i = 0; i < 50; i++) rings.Add((3000 + i) * Ms, new PointI(i, 0));
+        Assert.Equal(8, rings.For(3050 * Ms + PointerPath.Delay, found));
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(3f)]
+    public void Every_step_is_inside_its_picture_and_the_last_is_almost_gone(float scale)
+    {
+        int size = ClickRings.SizeOf(scale);
+        var pixels = new uint[size * size];
+        uint most = 256;
+        for (int step = 0; step < ClickRings.Steps; step++)
+        {
+            ClickRings.Draw(pixels, size, step, scale);
+            Assert.All(Enumerable.Range(0, size), i => Assert.Equal(0u, pixels[i] | pixels[i * size] | pixels[i * size + size - 1] | pixels[(size - 1) * size + i]));
+            Assert.All(pixels, p => Assert.True((p >> 16 & 255) <= p >> 24 && (p >> 8 & 255) <= p >> 24 && (p & 255) <= p >> 24)); // premultiplied
+            uint strongest = pixels.Max(p => p >> 24);
+            Assert.True(strongest <= most);
+            most = strongest;
+        }
+        Assert.InRange(most, 1u, 40u);
+    }
+}
+
 public class RecordingPauseTests
 {
     private sealed class FakeRecorder : IRecorderProcess
@@ -147,7 +192,12 @@ public class RecorderControlsTests
         Assert.Equal(RecorderButton.Stop, At(bar.Stop, RecorderState.Preparing)); // cancels
         Assert.Equal(RecorderButton.None, At(bar.Stop, RecorderState.Saving));
         Assert.Equal(RecorderButton.None, At(bar.Time, RecorderState.Recording));
-        Assert.False(bar.Pause.Intersects(bar.Stop) || bar.Time.Intersects(bar.Pause));
+        Assert.Equal(RecorderButton.None, At(bar.Discard, RecorderState.Preparing)); // there is no video yet
+        Assert.Equal(RecorderButton.Discard, At(bar.Discard, RecorderState.Recording));
+        Assert.Equal(RecorderButton.Discard, At(bar.Discard, RecorderState.Paused));
+        Assert.Equal(RecorderButton.None, At(bar.Discard, RecorderState.Saving));
+        Assert.False(bar.Pause.Intersects(bar.Stop) || bar.Time.Intersects(bar.Pause) || bar.Stop.Intersects(bar.Discard));
+        Assert.True(bar.Panel.Contains(bar.Discard));
     }
 
     [Theory]
@@ -162,18 +212,18 @@ public class RecorderControlsTests
             {
                 var bar = new RecorderBarLayout(Strings.NoMicrophone, scale);
                 var states = Enum.GetValues<RecorderState>();
-                using var all = new Bitmap32(bar.Panel.Width, bar.Panel.Height * states.Length);
+                using var all = new Bitmap32(bar.Panel.Width, bar.Panel.Height * (states.Length + 1));
                 var seen = new HashSet<string>();
-                foreach (var state in states)
+                foreach (var (state, sure) in states.Select(st => (st, false)).Append((RecorderState.Recording, true)))
                 {
                     using var one = new Bitmap32(bar.Panel.Width, bar.Panel.Height);
                     var s = one.AsSurface();
-                    s.Fill(bar.Panel, RecorderBarLayout.Background);
-                    bar.Paint(s, state, TimeSpan.FromSeconds(65), RecorderButton.None);
+                    s.Fill(bar.Panel, Bar.Fill);
+                    bar.Paint(s, state, TimeSpan.FromSeconds(65), RecorderButton.None, sure);
                     seen.Add(Shots.Hash(one));
-                    Shots.Copy(one, all, 0, (int)state * bar.Panel.Height);
+                    Shots.Copy(one, all, 0, (seen.Count - 1) * bar.Panel.Height);
                 }
-                Assert.Equal(states.Length, seen.Count);
+                Assert.Equal(states.Length + 1, seen.Count);
                 Shots.Write(all, $"recorder-bar-{language}-{scale * 100:0}");
             }
             finally { Strings.Language = Language.Vietnamese; }
@@ -203,17 +253,17 @@ public class CountdownTests
     [Fact]
     public void The_ring_empties_as_the_time_runs_out()
     {
-        int Red(float part, int number)
+        int Lit(float part, int number)
         {
-            int size = CountdownFace.SizeOf(1.5f), red = 0;
+            int size = CountdownFace.SizeOf(1.5f), lit = 0;
             using var face = new Bitmap32(size, size);
             CountdownFace.Paint(face.AsSurface(), number, part, 1.5f);
             for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++) if (Shots.Pixel(face, x, y) == (RecorderBarLayout.Red & 0xFFFFFF)) red++;
+                for (int x = 0; x < size; x++) if (Shots.Pixel(face, x, y) == (Bar.Accent & 0xFFFFFF)) lit++;
             Shots.Write(face, $"countdown-{number}");
-            return red;
+            return lit;
         }
-        int full = Red(1, 10), some = Red(0.6f, 3), little = Red(0.1f, 1);
+        int full = Lit(1, 10), some = Lit(0.6f, 3), little = Lit(0.1f, 1);
         Assert.True(full > some && some > little && little > 0, $"{full}, {some}, {little}");
     }
 }
@@ -230,6 +280,13 @@ internal static unsafe class Shots
     {
         for (int row = 0; row < from.Height; row++)
             new ReadOnlySpan<uint>(from.Bits + row * from.Width, from.Width).CopyTo(new Span<uint>(to.Bits + (y + row) * to.Width + x, from.Width));
+    }
+
+    public static void Write(uint[] pixels, int width, string name)
+    {
+        using var b = new Bitmap32(width, pixels.Length / width);
+        pixels.CopyTo(new Span<uint>(b.Bits, pixels.Length));
+        Write(b, name);
     }
 
     /// <summary>Only when SNAPLITE_SHOTS names a folder.</summary>
