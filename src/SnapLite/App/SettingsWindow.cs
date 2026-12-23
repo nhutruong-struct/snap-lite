@@ -45,6 +45,7 @@ internal static unsafe class SettingsWindow
     private static int s_page;
     private static bool s_registered;
     private static Settings s_settings = new();
+    private static RecordingSetup s_shownSetup;
     private static Action? s_onClosed;
 
     public static bool IsOpen => s_hwnd != 0;
@@ -169,7 +170,7 @@ internal static unsafe class SettingsWindow
         Switch(2, Id.Magnifier, Strings.ShowMagnifier, s_settings.Magnifier);
 
         Page(SettingsPage.Recording);
-        var setup = s_settings.Recording;
+        var setup = s_shownSetup = s_settings.Recording;
         NewCard(Strings.VideoFile, 5);
         Folder(0, Id.VideoFolder, Id.BrowseVideos, s_settings.VideoFolder);
         Choices(1, Strings.Format, 64, (Id.Mp4, "MP4", !setup.Gif), (Id.Gif, "GIF", setup.Gif));
@@ -552,10 +553,11 @@ internal static unsafe class SettingsWindow
 
         (s_settings.RegionHotkey, s_settings.ScreenHotkey, s_settings.RecordHotkey, s_settings.PauseHotkey) = (keys[0], keys[1], keys[2], keys[3]);
         s_settings.VideoFolder = videoFolder;
-        s_settings.Recording = new RecordingSetup(
+        var setup = new RecordingSetup(
             Fps: IsChecked(Id.Fps60) ? 60 : 30, countdown,
             SystemSound: IsChecked(Id.SystemSound), Microphone: IsChecked(Id.Microphone),
             Pointer: IsChecked(Id.Pointer), ClickMark: IsChecked(Id.ClickMark), ClickSound: IsChecked(Id.ClickSound), Gif: IsChecked(Id.Gif));
+        if (setup != s_shownSetup) s_settings.Recording = setup; // else keep what was chosen on the recording bar meanwhile
         s_settings.ShowVideoInFolder = IsChecked(Id.ShowVideo);
         s_settings.SaveFolder = folder;
         s_settings.Format = IsChecked(Id.Jpg) ? ImageFormat.Jpg : ImageFormat.Png;

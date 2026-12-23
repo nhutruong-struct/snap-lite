@@ -272,6 +272,12 @@ internal sealed class OverlayController : IDisposable
 
     // ---- keyboard
 
+    /// <summary>
+    /// Whether a key that is held down acts again and again. Not those that choose something: their next press has
+    /// another meaning, such as Esc, which ends a text and then closes the overlay. Letters of a text come as characters.
+    /// </summary>
+    public static bool Repeats(int vk, bool ctrl) => vk is (< 'A' or > 'Z') and not Win32.VK_ESCAPE || (ctrl && vk is 'Z' or 'Y' or 'V');
+
     /// <summary>Handles a key press; returns false when the key means nothing here.</summary>
     public bool KeyDown(int vk, bool ctrl, bool shift)
     {

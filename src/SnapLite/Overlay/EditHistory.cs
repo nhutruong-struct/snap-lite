@@ -14,11 +14,12 @@ internal sealed unsafe class EditHistory(Bitmap32 image, long maxBytes = 256L <<
     private readonly List<Entry> _done = [];
     private readonly Stack<Shape> _undone = new();
     private long _bytes;
+    private int _droppedStep;
 
     public bool CanUndo => _done.Count > 0;
     public bool CanRedo => _undone.Count > 0;
     /// <summary>The highest number drawn with the step tool so far, or 0.</summary>
-    public int LastStep => _done.Max(e => (e.Shape as StepShape)?.Number) ?? 0;
+    public int LastStep => Math.Max(_droppedStep, _done.Max(e => (e.Shape as StepShape)?.Number) ?? 0);
 
     /// <summary>Draws the shape and returns the changed area.</summary>
     public RectI Apply(Shape shape)
@@ -52,6 +53,7 @@ internal sealed unsafe class EditHistory(Bitmap32 image, long maxBytes = 256L <<
         while (_bytes > maxBytes && _done.Count > 1)
         {
             _bytes -= _done[0].Before.LongLength * 4;
+            if (_done[0].Shape is StepShape step) _droppedStep = Math.Max(_droppedStep, step.Number); // it stays in the picture
             _done.RemoveAt(0);
         }
         return area;

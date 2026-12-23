@@ -169,6 +169,8 @@ public sealed unsafe class GifTests : IDisposable
         Assert.Equal((1920, 1080), Size(bounds));
         Assert.Equal((640, 360), Size(new RectI(0, 0, 640, 360)));
         Assert.Equal((1080, 1080), Size(new RectI(0, 0, 2000, 2000)));
+        var strip = VideoPlan.For(new RectI(0, 0, 20, 1300), bounds).ForGif();
+        Assert.Equal((32, 1080, true), (strip.Width, strip.Height, strip.IsReduced));
         (int, int) Size(RectI area) => VideoPlan.For(area, bounds).ForGif() is var plan ? (plan.Width, plan.Height) : default;
     }
 }

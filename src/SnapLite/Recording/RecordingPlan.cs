@@ -11,7 +11,7 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height)
     public const int MaxWidth = 4096, MaxHeight = 2304, FullWidth = 1920, FullHeight = 1080, MinSize = 32;
 
     public bool IsEnlarged => Width > Source.Width;
-    public bool IsReduced => Width < Source.Width;
+    public bool IsReduced => Width < Source.Width || Height < Source.Height;
     /// <summary>How often the area can be halved without getting smaller than the video.</summary>
     public int Halvings
     {
