@@ -386,7 +386,7 @@ internal sealed unsafe class RecordingSession
                 if (written++ == 0)
                 {
                     // Sound starts with the first frame, on the same clock.
-                    if (_writer != null) _sound?.Start(clock, _writer);
+                    if (_writer != null) _sound?.Start(clock, _writer.WriteAudio);
                     _clock = clock;
                     Started();
                 }

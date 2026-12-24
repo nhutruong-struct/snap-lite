@@ -23,6 +23,9 @@ internal sealed unsafe class AudioCapture : IDisposable
     private static readonly Guid s_captureClient = new("C8ADBD64-E71E-48a0-A4DE-185C395CD317");
     private static readonly Guid s_ieeeFloat = new("00000003-0000-0010-8000-00aa00389b71");
 
+    /// <summary>Takes interleaved 16-bit stereo samples and the time at which they start, in 100 ns units.</summary>
+    public delegate void WriteSamples(ReadOnlySpan<short> samples, long time);
+
     private sealed class Source(int flow)
     {
         public readonly int Flow = flow;
@@ -39,7 +42,7 @@ internal sealed unsafe class AudioCapture : IDisposable
     private Thread? _thread;
     private volatile bool _stop;
     private RecordingClock _clock = null!;
-    private Mp4Writer? _writer;
+    private WriteSamples _write = null!;
 
     public RecordingIssues Issues { get; private set; }
     /// <summary>Set before the start to have the clicks heard.</summary>
@@ -125,10 +128,10 @@ internal sealed unsafe class AudioCapture : IDisposable
     }
 
     /// <summary>Starts recording, with the first video frame.</summary>
-    public void Start(RecordingClock clock, Mp4Writer writer)
+    public void Start(RecordingClock clock, WriteSamples write)
     {
         if (!HasSound || _thread != null) return;
-        (_clock, _writer, _mixer) = (clock, writer, new AudioMixer(_sources.Count + (Clicks != null ? 1 : 0)));
+        (_clock, _write, _mixer) = (clock, write, new AudioMixer(_sources.Count + (Clicks != null ? 1 : 0)));
         Clicks?.Poll(); // a button that is down already is not a click in the video
         foreach (var s in _sources) Com.Call(s.Client, 10);
         _thread = new Thread(Run, 256 * 1024) { Name = "Sound" };
@@ -142,9 +145,8 @@ internal sealed unsafe class AudioCapture : IDisposable
         _stop = true;
         _thread.Join();
         _thread = null;
-        try { Read(); }
-        catch (Exception ex) when (ex is ComException) { Issues |= RecordingIssues.AudioFailed; }
-        Write(AudioMixer.FrameAt(videoEnd));
+        Attempt(Read);
+        Attempt(() => Write(AudioMixer.FrameAt(videoEnd))); // silence at least, where reading failed
         foreach (var s in _sources) if (s.Client != 0) Com.Call(s.Client, 11);
         Trace.Mark($"sound: {string.Join(", ", _sources.Select(s => s.Packets))} packets, {_mixer.Dropped} frames dropped, {_mixer.Taken} written");
     }
@@ -152,7 +154,7 @@ internal sealed unsafe class AudioCapture : IDisposable
     private void Run()
     {
         Win32.CoInitializeEx(0, 0);
-        try
+        Attempt(() =>
         {
             while (!_stop)
             {
@@ -161,10 +163,15 @@ internal sealed unsafe class AudioCapture : IDisposable
                 Read();
                 Write(AudioMixer.FrameAt(_clock.TimeAt(RecordingClock.Now - Margin)));
             }
-        }
+        });
+    }
+
+    /// <summary>Whatever happens to the sound, the video goes on and is finished; the rest of the sound is silence.</summary>
+    private void Attempt(Action step)
+    {
+        try { step(); }
         catch (Exception ex)
         {
-            // The video goes on; the rest of the sound is silence.
             ErrorLog.Write(ex);
             Issues |= RecordingIssues.AudioFailed;
         }
@@ -260,7 +267,7 @@ internal sealed unsafe class AudioCapture : IDisposable
             long from = _mixer.Taken;
             int frames = _mixer.Take(upTo, _chunk);
             if (frames == 0) return;
-            _writer!.WriteAudio(_chunk.AsSpan(0, frames * AudioMixer.Channels), AudioMixer.TimeOf(from));
+            _write(_chunk.AsSpan(0, frames * AudioMixer.Channels), AudioMixer.TimeOf(from));
         }
     }
 
