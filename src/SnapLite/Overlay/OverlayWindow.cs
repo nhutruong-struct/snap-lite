@@ -31,7 +31,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private (AppWindow Window, PointI Point)? _firstRequest;
     private (nint Window, RectI[] Regions)? _found; // written by the thread of the finder
     private int _wheel;
-    private bool _dialogOpen, _firstPaintLogged, _releasing, _ime;
+    private bool _dialogOpen, _painted, _releasing, _ime;
     /// <summary>How often to try again to get the keyboard.</summary>
     private int _frontTries;
 
@@ -212,8 +212,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
             for (int i = 0; i < count; i++) PaintRect(dc, ((RectI*)(p + 32))[i]);
             Win32.EndPaint(_hwnd, ps);
         }
-        if (_firstPaintLogged) { Trace.Paint(started); return; }
-        _firstPaintLogged = true;
+        if (_painted) { Trace.Paint(started); return; }
+        _painted = true;
         Win32.GdiFlush();
         Trace.Mark("overlay visible");
         if (_firstRequest is { } first) FindRegions(first.Window, first.Point);
@@ -259,19 +259,6 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         record?.Invoke(null);
     }
 
-    public void SetupChanged(Recording.RecordingSetup setup) => _settings.Recording = setup;
-
-    public void Record(RectI area)
-    {
-        Remember(area);
-        var record = _record;
-        _record = null;
-        Close();
-        record?.Invoke(area.Offset(_screen.L, _screen.T));
-    }
-
-    private void Remember(RectI area) => s_last = area.Offset(_screen.L, _screen.T);
-
     // ---- IOverlayHost
 
     public void Invalidate(RectI area)
@@ -301,7 +288,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     public void FindRegions(AppWindow window, PointI p)
     {
         // Showing the overlay comes first; the work would only slow that down.
-        if (!_firstPaintLogged) { _firstRequest = (window, p); return; }
+        if (!_painted) { _firstRequest = (window, p); return; }
         _finder ??= new RegionFinder(_screen, (handle, regions) =>
         {
             lock (_controller) _found = (handle, regions);
@@ -323,6 +310,19 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         Win32.CloseClipboard();
         return text;
     }
+
+    public void SetupChanged(Recording.RecordingSetup setup) => _settings.Recording = setup;
+
+    public void Record(RectI area)
+    {
+        Remember(area);
+        var record = _record;
+        _record = null;
+        Close();
+        record?.Invoke(area.Offset(_screen.L, _screen.T));
+    }
+
+    private void Remember(RectI area) => s_last = area.Offset(_screen.L, _screen.T);
 
     /// <summary>Puts the date and time into the picture as long as the result is not disposed.</summary>
     private Stamp.Drawn Stamped(RectI area)
