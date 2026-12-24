@@ -238,8 +238,13 @@ internal sealed unsafe class RecordingSession
             _writer?.Dispose();
             FinishGif();
             Trace.Mark($"finished: 0x{hr:X8}");
-            // A file without a single frame is of no use, also when the tray app is not there to clean up.
-            if (_clock == null) TryDelete(_path);
+            // A file without a single frame is of no use, also when the tray app is not there to clean up. The end of
+            // the countdown had come, but the recording was stopped before the frame.
+            if (_clock == null)
+            {
+                TryDelete(_path);
+                if (End is RecordingEnd.Saved or RecordingEnd.DisplayChanged) End = RecordingEnd.NothingRecorded;
+            }
             // The fragments written before still play.
             if (hr < 0 && End == RecordingEnd.Saved) End = IsDiskFull(new ComException(hr, "")) ? RecordingEnd.DiskFull : RecordingEnd.CutShort;
         }

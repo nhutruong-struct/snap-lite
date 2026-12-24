@@ -53,6 +53,28 @@ public sealed class RecordingSessionTests : IDisposable
     }
 
     /// <summary>
+    /// The user stops, or the display changes, just as the countdown ends. The file without a frame is deleted, so
+    /// nobody must be told that it was saved. The moment is short: most rounds hit it, and in the others there is a file.
+    /// </summary>
+    [Theory]
+    [InlineData((int)RecordingEnd.NothingRecorded)]
+    [InlineData((int)RecordingEnd.DisplayChanged)]
+    public void A_recording_that_ends_before_its_first_frame_is_not_called_saved(int reason)
+    {
+        for (int round = 0; round < 6; round++)
+        {
+            var setup = RecordingSetup.Default with { Countdown = 0, SystemSound = false, Gif = true };
+            var session = new RecordingSession(setup, () => { }, () => { });
+            session.Begin(new RecordingRequest(new RectI(0, 0, 64, 64), setup, Path.Combine(_folder, $"{round}.gif")), startsAt: 0);
+            for (long until = Environment.TickCount64 + 30_000; session.End != RecordingEnd.Saved && Environment.TickCount64 < until;) Thread.SpinWait(1);
+            if (reason == (int)RecordingEnd.DisplayChanged) session.Stop(RecordingEnd.DisplayChanged); else session.Stop();
+            Assert.True(session.Wait(30_000));
+            Assert.Null(session.Error);
+            Assert.Equal(File.Exists(session.Path), session.End is RecordingEnd.Saved or RecordingEnd.DisplayChanged);
+        }
+    }
+
+    /// <summary>
     /// The compiler writes ToString for records, with every public property in it. One of the record's own type
     /// would be asked for its text in turn, and so on until the stack is full.
     /// </summary>
