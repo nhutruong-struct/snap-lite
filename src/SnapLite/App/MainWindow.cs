@@ -144,7 +144,7 @@ internal static unsafe class MainWindow
     private static void CaptureLater()
     {
         Win32.GetCursorPos(out var mouse);
-        var (monitor, _, scale) = ScreenCapture.MonitorAt(RectI.Spanning(mouse, mouse));
+        var (monitor, _, scale) = ScreenCapture.MonitorAt(mouse);
         long now = RecordingClock.Now;
         CountdownWindow.Show(monitor, monitor, scale, now, now + LaterSeconds * RecordingClock.Second);
         Win32.SetTimer(s_hwnd, LaterTimer, LaterSeconds * 1000, 0);

@@ -5,7 +5,7 @@ namespace SnapLite.Imaging;
 
 internal static unsafe class ScreenCapture
 {
-    private static readonly List<(RectI Bounds, RectI Work)> s_monitors = [];
+    private static readonly List<(nint Handle, RectI Bounds)> s_monitors = [];
 
     /// <summary>All monitors together, in screen coordinates.</summary>
     public static RectI VirtualScreen() => RectI.FromSize(
@@ -29,12 +29,11 @@ internal static unsafe class ScreenCapture
     }
 
     /// <summary>Removes the taskbars from a picture of the given screen area and returns the part that is left.</summary>
-    public static RectI RemoveTaskbars(Bitmap32 image, RectI screen)
+    public static RectI RemoveTaskbars(Bitmap32 image, RectI screen) => KeepWorkAreas(image, Monitors().Select(m =>
     {
-        s_monitors.Clear();
-        Win32.EnumDisplayMonitors(0, null, &AddMonitor, 0);
-        return KeepWorkAreas(image, s_monitors.Select(m => (m.Bounds.Offset(-screen.L, -screen.T), m.Work.Offset(-screen.L, -screen.T))));
-    }
+        var (bounds, work, _) = MonitorAt(m.Bounds);
+        return (bounds.Offset(-screen.L, -screen.T), work.Offset(-screen.L, -screen.T));
+    }));
 
     /// <summary>With several monitors a taskbar can lie in the middle of the picture, so it is blanked and not just cut off.</summary>
     public static RectI KeepWorkAreas(Bitmap32 image, IEnumerable<(RectI Bounds, RectI Work)> monitors)
@@ -57,28 +56,21 @@ internal static unsafe class ScreenCapture
         return (info.Monitor, info.Work, Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1);
     }
 
-    private static readonly List<(nint Handle, RectI Bounds)> s_handles = [];
+    /// <summary>The monitor with a point of the screen, such as the mouse.</summary>
+    public static (RectI Bounds, RectI Work, float Scale) MonitorAt(PointI p) => MonitorAt(RectI.Spanning(p, p));
 
     /// <summary>Every monitor with its bounds in screen pixels.</summary>
     public static List<(nint Handle, RectI Bounds)> Monitors()
     {
-        s_handles.Clear();
-        Win32.EnumDisplayMonitors(0, null, &AddHandle, 0);
-        return [.. s_handles];
-    }
-
-    [UnmanagedCallersOnly]
-    private static int AddHandle(nint monitor, nint dc, RectI* bounds, nint lp)
-    {
-        s_handles.Add((monitor, *bounds));
-        return 1;
+        s_monitors.Clear();
+        Win32.EnumDisplayMonitors(0, null, &AddMonitor, 0);
+        return [.. s_monitors];
     }
 
     [UnmanagedCallersOnly]
     private static int AddMonitor(nint monitor, nint dc, RectI* bounds, nint lp)
     {
-        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        if (Win32.GetMonitorInfoW(monitor, ref info) != 0) s_monitors.Add((info.Monitor, info.Work));
+        s_monitors.Add((monitor, *bounds));
         return 1;
     }
 

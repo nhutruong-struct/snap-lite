@@ -129,14 +129,13 @@ internal static unsafe class SettingsWindow
 
         // Created on the monitor under the mouse, then sized for that monitor's scale.
         Win32.GetCursorPos(out var mouse);
-        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        Win32.GetMonitorInfoW(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2), ref info);
-        s_hwnd = Win32.CreateWindowExW(0, ClassName, title, Style, info.Work.L, info.Work.T, 100, 100, 0, 0, Win32.GetModuleHandleW(0), 0);
+        var work = ScreenCapture.MonitorAt(mouse).Work;
+        s_hwnd = Win32.CreateWindowExW(0, ClassName, title, Style, work.L, work.T, 100, 100, 0, 0, Win32.GetModuleHandleW(0), 0);
         ApplyTheme();
         CreateControls();
         uint dpi = Win32.GetDpiForWindow(s_hwnd);
         var frame = Frame(dpi);
-        int x = (info.Work.L + info.Work.R - frame.Width) / 2, y = Math.Max(info.Work.T, (info.Work.T + info.Work.B - frame.Height) / 2);
+        int x = (work.L + work.R - frame.Width) / 2, y = Math.Max(work.T, (work.T + work.B - frame.Height) / 2);
         Win32.SetWindowPos(s_hwnd, 0, x, y, frame.Width, frame.Height, 0x4);
         ApplyDpi(dpi);
         ShowPage(s_page);

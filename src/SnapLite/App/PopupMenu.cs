@@ -16,8 +16,7 @@ internal sealed unsafe class PopupMenu : IDisposable
     public PopupMenu()
     {
         Win32.GetCursorPos(out _at);
-        nint monitor = Win32.MonitorFromRect(RectI.Spanning(_at, _at), 2);
-        _scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
+        _scale = ScreenCapture.MonitorAt(_at).Scale;
     }
 
     /// <param name="text">The key shown on the right follows after a tab.</param>
