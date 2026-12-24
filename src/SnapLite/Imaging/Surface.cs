@@ -12,12 +12,20 @@ internal sealed unsafe class Bitmap32 : IDisposable
     {
         Width = width;
         Height = height;
-        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
-        _bitmap = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
+        _bitmap = Create(width, height, out uint* bits);
         if (_bitmap == 0) throw new OutOfMemoryException(Strings.BitmapFailed(width, height));
-        Bits = (uint*)bits;
+        Bits = bits;
         Hdc = Win32.CreateCompatibleDC(0);
         _oldBitmap = Win32.SelectObject(Hdc, _bitmap);
+    }
+
+    /// <summary>Only the bitmap, for Windows to keep, such as the icon of a menu item. Returns 0 when there is no memory for it.</summary>
+    public static nint Create(int width, int height, out uint* bits)
+    {
+        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
+        nint bitmap = Win32.CreateDIBSection(0, &bi, 0, out nint pixels, 0, 0);
+        bits = (uint*)pixels;
+        return bitmap;
     }
 
     public int Width { get; }

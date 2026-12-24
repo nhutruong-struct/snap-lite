@@ -59,14 +59,13 @@ internal sealed unsafe class PopupMenu : IDisposable
             using var g = new Graphics2D(b.AsSurface(), edgeAligned: true);
             Icons.Draw(g, glyph, b.Bounds, ink, size / 20f);
         }
-        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = size, Height = -size, Planes = 1, BitCount = 32 };
-        nint bitmap = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
+        nint bitmap = Bitmap32.Create(size, size, out uint* bits);
         if (bitmap == 0) return 0;
         for (int i = 0; i < size * size; i++)
         {
             uint onBlack = black.Bits[i] & 0xFFFFFF, onWhite = white.Bits[i] & 0xFFFFFF;
             uint alpha = 255 - ((onWhite >> 8 & 255) - (onBlack >> 8 & 255));
-            ((uint*)bits)[i] = Math.Min(alpha, 255) << 24 | onBlack;
+            bits[i] = Math.Min(alpha, 255) << 24 | onBlack;
         }
         return bitmap;
     }

@@ -312,10 +312,9 @@ internal static unsafe class MainWindow
     {
         if (s_recordingIcon != 0) return s_recordingIcon;
         int size = Win32.GetSystemMetrics(49);
-        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = size, Height = -size, Planes = 1, BitCount = 32 };
-        nint color = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
+        nint color = Bitmap32.Create(size, size, out uint* bits);
         if (color == 0) return s_icon;
-        RecordingDot.Draw(new Span<uint>((void*)bits, size * size), size);
+        RecordingDot.Draw(new Span<uint>(bits, size * size), size);
         nint mask = Win32.CreateBitmap(size, size, 1, 1, null);
         s_recordingIcon = Win32.CreateIconIndirect(new IconInfo { IsIcon = 1, Mask = mask, Color = color });
         Win32.DeleteObject(mask);
