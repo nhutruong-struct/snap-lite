@@ -189,7 +189,7 @@ Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`. Nếu có `settings.i
 
 | | Đo được | Phiên bản và điều kiện |
 |---|---|---|
-| Dung lượng tệp exe | 2,3 MB | 1.5.0 |
+| Dung lượng tệp exe | 2,3 MB | 1.6.0 |
 | Bộ nhớ riêng khi chờ | 3,5 MB | 1.5.0, mở cùng Windows |
 | | 4,5–4,7 MB | 1.5.0, sau khi đóng cửa sổ hiện ra lúc mở |
 | | 5,3–5,5 MB | 1.5.0, sau một lần chụp |

@@ -189,7 +189,7 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 
 | | Measured | Version and conditions |
 |---|---|---|
-| Size of the exe | 2.3 MB | 1.5.0 |
+| Size of the exe | 2.3 MB | 1.6.0 |
 | Private memory when idle | 3.5 MB | 1.5.0, started with Windows |
 | | 4.5–4.7 MB | 1.5.0, after closing the window that opens with it |
 | | 5.3–5.5 MB | 1.5.0, after a capture |
