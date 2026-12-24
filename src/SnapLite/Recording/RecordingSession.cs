@@ -12,27 +12,29 @@ internal sealed unsafe class RecordingSession
     public static long MinFreeBytes { get; set; } = 200L << 20;
     private const int NotImplemented = unchecked((int)0x80004001); // E_NOTIMPL
 
-    /// <summary>As expected before the user has chosen, then as chosen.</summary>
-    private RecordingSetup _setup;
-    private AudioCapture? _sound;
-    private long _videoEnd;
-    private readonly Action _ended;
+    private readonly Thread _thread;
+    private readonly Action _started, _ended;
     private readonly nint _start = Win32.CreateEventW(0, 1, 0, 0), _stop = Win32.CreateEventW(0, 1, 0, 0),
         _pauseChanged = Win32.CreateEventW(0, 0, 0, 0);
+
+    /// <summary>As expected before the user has chosen, then as chosen.</summary>
+    private RecordingSetup _setup;
     private RectI _area;
     private string _path = "";
-    private nint _device, _context;
     private long _chosenAt, _startsAt;
-    private volatile RecordingClock? _clock;
+    private RecordingEnd? _stopReason;
+    private volatile bool _discard;
+
+    private nint _device, _context;
+    private Thread? _warmUp;
+    private AudioCapture? _sound;
+    private ScreenSource? _source;
     /// <summary>One of the two, for a video or for a GIF.</summary>
     private Mp4Writer? _writer;
     private GifWriter? _gif;
-    private volatile bool _discard;
-    private ScreenSource? _source;
-    private Thread? _warmUp;
-
-    private readonly Thread _thread;
-    private RecordingEnd? _stopReason;
+    /// <summary>Runs from the first frame on.</summary>
+    private volatile RecordingClock? _clock;
+    private long _videoEnd;
 
     /// <param name="expected">What the user recorded with last, to prepare for: most likely it stays the same.</param>
     /// <param name="started">Called with the first frame.</param>
@@ -40,14 +42,12 @@ internal sealed unsafe class RecordingSession
     public RecordingSession(RecordingSetup expected, Action started, Action ended)
     {
         _setup = expected.Effective();
-        Started = started;
-        _ended = ended;
+        (_started, _ended) = (started, ended);
         // In the foreground: the file must be finished even while the process is on its way out.
         _thread = new Thread(Run, 1024 * 1024) { Name = "Recording" };
         _thread.Start();
     }
 
-    private Action Started { get; }
     public RecordingEnd End { get; private set; } = RecordingEnd.NothingRecorded;
     public RecordingIssues Issues { get; private set; }
     public string Path => _path;
@@ -74,6 +74,13 @@ internal sealed unsafe class RecordingSession
 
     public void Stop() => Win32.SetEvent(_stop);
 
+    /// <summary>Stops because something outside changed; the reason is reported if the recording was going well.</summary>
+    public void Stop(RecordingEnd reason)
+    {
+        _stopReason ??= reason;
+        Stop();
+    }
+
     /// <summary>Stops and leaves no file behind.</summary>
     public void Discard()
     {
@@ -82,13 +89,6 @@ internal sealed unsafe class RecordingSession
     }
 
     private bool Stopped => Win32.WaitForSingleObject(_stop, 0) == 0;
-
-    /// <summary>Stops because something outside changed; the reason is reported if the recording was going well.</summary>
-    public void Stop(RecordingEnd reason)
-    {
-        _stopReason ??= reason;
-        Stop();
-    }
 
     /// <summary>Waits until the file is complete.</summary>
     public bool Wait(int ms) => _thread.Join(ms);
@@ -334,7 +334,7 @@ internal sealed unsafe class RecordingSession
                 nint frame = 0;
                 if (wait == 0)
                 {
-                    if (Win32.WaitForSingleObject(_stop, 0) == 0) break;
+                    if (Stopped) break;
                     source.Update();
                     if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
                     frame = _writer?.NewFrame() ?? 0;
@@ -387,7 +387,7 @@ internal sealed unsafe class RecordingSession
                     // Sound starts with the first frame, on the same clock.
                     if (_writer != null) _sound?.Start(clock, _writer.WriteAudio);
                     _clock = clock;
-                    Started();
+                    _started();
                 }
                 if (written % (_setup.Fps * 2) == 0 && FreeSpace() < MinFreeBytes) { End = RecordingEnd.DiskFull; break; }
             }
