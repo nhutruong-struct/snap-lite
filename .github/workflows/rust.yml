@@ -1,12 +1,10 @@
 # The Rust port (PLAN-RUST.md) on the three systems it is meant for.
+#
+# Never by itself: not every commit is worth a run. Started by hand once before a merge, with Actions > Rust > Run workflow or
+# `gh workflow run rust.yml --ref <branch>`.
 name: Rust
 
 on:
-  push:
-    branches: [master]
-    paths: ["rust/**", "src/SnapLite/Assets/**", ".github/workflows/rust.yml"]
-  pull_request:
-    paths: ["rust/**", "src/SnapLite/Assets/**", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
