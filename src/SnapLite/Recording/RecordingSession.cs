@@ -111,7 +111,7 @@ internal sealed unsafe class RecordingSession
             mf = true;
             // Prepared before the area is known: the overlay, and so most likely the area, is where the mouse is.
             Win32.GetCursorPos(out var mouse);
-            (_device, _context) = Direct3D.CreateDevice(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2));
+            (_device, _context) = Direct3D.CreateDevice(Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), Win32.MONITOR_DEFAULTTONEAREST));
             Trace.Mark($"ready on {Direct3D.AdapterName(_device)}");
             var expected = _setup;
             _sound = new AudioCapture(expected.SystemSound, expected.Microphone);

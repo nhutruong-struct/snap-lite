@@ -87,7 +87,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
         if (Win32.GetCursorPos(out var mouse) != 0) _controller.MouseMove(new PointI(mouse.X - _screen.L, mouse.Y - _screen.T));
         Win32.CloseOpenMenu(); // it is in the picture already
-        Win32.ShowWindow(_hwnd, 5);
+        Win32.ShowWindow(_hwnd, Win32.SW_SHOW);
         _frontTries = 2;
         ComeToFront();
         SetCursor(CursorKind.Cross);
@@ -126,7 +126,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
                 // A stuck full-screen window would lock the user out, so close it whatever went wrong.
                 ErrorLog.Write(ex);
                 self.Close();
-                Win32.MessageBoxW(0, Strings.CaptureFailed(ex.Message), "SnapLite", 0x10);
+                Win32.MessageBoxW(0, Strings.CaptureFailed(ex.Message), "SnapLite", Win32.MB_ICONERROR);
                 return 0;
             }
         }
@@ -347,7 +347,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         bool copied;
         using (Stamped(area)) copied = ImageExport.CopyToClipboard(_hwnd, _controller.Image, area);
         if (copied) Close();
-        else Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", 0x30);
+        else Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", Win32.MB_ICONWARNING);
     }
 
     public void Save(RectI area)

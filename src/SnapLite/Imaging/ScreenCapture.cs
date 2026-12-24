@@ -50,7 +50,7 @@ internal static unsafe class ScreenCapture
     /// <summary>The monitor that shows most of an area, or the nearest one. The scale is 1.5 for 150 %.</summary>
     public static (RectI Bounds, RectI Work, float Scale) MonitorAt(RectI area)
     {
-        nint monitor = Win32.MonitorFromRect(area, 2);
+        nint monitor = Win32.MonitorFromRect(area, Win32.MONITOR_DEFAULTTONEAREST);
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
         Win32.GetMonitorInfoW(monitor, ref info);
         return (info.Monitor, info.Work, Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1);

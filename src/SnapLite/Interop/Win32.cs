@@ -92,6 +92,11 @@ internal static unsafe partial class Win32
     public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
     public const uint SRCCOPY = 0x00CC0020;
     public const nint HKEY_CURRENT_USER = unchecked((int)0x80000001);
+    public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4, SW_SHOW = 5, SW_SHOWNA = 8;
+    public const nint HWND_TOPMOST = -1;
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+    public const uint MB_ICONERROR = 0x10, MB_ICONWARNING = 0x30;
+    public const uint MONITOR_DEFAULTTONEAREST = 2;
     public const int VK_BACK = 8, VK_TAB = 9, VK_RETURN = 13, VK_SHIFT = 16, VK_CONTROL = 17, VK_MENU = 18, VK_ESCAPE = 27, VK_END = 35, VK_HOME = 36,
         VK_LEFT = 37, VK_UP = 38, VK_RIGHT = 39, VK_DOWN = 40, VK_SNAPSHOT = 44, VK_DELETE = 46, VK_LWIN = 91, VK_RWIN = 92;
 

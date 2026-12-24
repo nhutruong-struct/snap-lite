@@ -33,7 +33,7 @@ internal sealed unsafe class PinWindow
         var pin = new PinWindow(settings, save, image, area, at);
         if (pin._hwnd == 0) { pin._picture.Dispose(); return; }
         s_open.Add(pin);
-        Win32.ShowWindow(pin._hwnd, 5);
+        Win32.ShowWindow(pin._hwnd, Win32.SW_SHOW);
         Win32.UpdateWindow(pin._hwnd);
     }
 
@@ -127,8 +127,7 @@ internal sealed unsafe class PinWindow
         _zoom = zoom;
         int w = (int)MathF.Round(_picture.Width * zoom), h = (int)MathF.Round(_picture.Height * zoom);
         int x = at.X - (int)((at.X - r.L) * change), y = at.Y - (int)((at.Y - r.T) * change);
-        const uint noZOrder = 0x4, noActivate = 0x10;
-        Win32.SetWindowPos(_hwnd, 0, x, y, w + 2 * Edge, h + 2 * Edge, noZOrder | noActivate);
+        Win32.SetWindowPos(_hwnd, 0, x, y, w + 2 * Edge, h + 2 * Edge, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         Win32.InvalidateRect(_hwnd, new RectI(0, 0, w + 2 * Edge, h + 2 * Edge), 0);
     }
 
@@ -144,7 +143,7 @@ internal sealed unsafe class PinWindow
 
     private void Copy()
     {
-        if (!ImageExport.CopyToClipboard(_hwnd, _picture, _picture.Bounds)) Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", 0x30);
+        if (!ImageExport.CopyToClipboard(_hwnd, _picture, _picture.Bounds)) Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", Win32.MB_ICONWARNING);
     }
 
     private void Save()

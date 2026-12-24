@@ -63,7 +63,7 @@ internal static unsafe class CountdownWindow
         Recorder.KeepOutOfCaptures(s_hwnd);
         Win32.SetLayeredWindowAttributes(s_hwnd, 0, 232, 2);
         s_buffer = new Bitmap32(r.Width, r.Height);
-        Win32.ShowWindow(s_hwnd, 4); // without activating it
+        Win32.ShowWindow(s_hwnd, Win32.SW_SHOWNOACTIVATE);
         Win32.SetTimer(s_hwnd, Tick, 33, 0);
     }
 

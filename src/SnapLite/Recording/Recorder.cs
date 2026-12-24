@@ -241,8 +241,8 @@ internal static unsafe class Recorder
         var (monitor, work, scale) = ScreenCapture.MonitorAt(s_area);
         s_layout = new RecorderBarLayout(IssueText.Short(s_issues), scale);
         var p = RecorderBarLayout.Place(s_layout.Panel, s_area, work, scale);
-        const uint noMove = 0x2, noActivate = 0x10, show = 0x40;
-        Win32.SetWindowPos(s_bar, -1, p.X, p.Y, s_layout.Panel.Width, s_layout.Panel.Height, noActivate | show | (first ? 0 : noMove));
+        Win32.SetWindowPos(s_bar, Win32.HWND_TOPMOST, p.X, p.Y, s_layout.Panel.Width, s_layout.Panel.Height,
+            Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW | (first ? 0 : Win32.SWP_NOMOVE));
         if (first) s_shownAt = Environment.TickCount64;
         else if (!s_moving) KeepInReach(); // it may have been moved to an edge, and be wider now with a note
         Repaint();
@@ -278,8 +278,7 @@ internal static unsafe class Recorder
     {
         Win32.GetWindowRect(s_bar, out var r);
         var kept = RectI.InMiddle(r, ScreenCapture.MonitorAt(r).Work, r.Width, r.Height);
-        const uint noSize = 0x1, noZOrder = 0x4, noActivate = 0x10;
-        if (kept != r) Win32.SetWindowPos(s_bar, 0, kept.L, kept.T, 0, 0, noSize | noZOrder | noActivate);
+        if (kept != r) Win32.SetWindowPos(s_bar, 0, kept.L, kept.T, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
     }
 
     private static void UpdateHover()

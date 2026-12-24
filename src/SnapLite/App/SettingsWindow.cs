@@ -136,11 +136,11 @@ internal static unsafe class SettingsWindow
         uint dpi = Win32.GetDpiForWindow(s_hwnd);
         var frame = Frame(dpi);
         int x = (work.L + work.R - frame.Width) / 2, y = Math.Max(work.T, (work.T + work.B - frame.Height) / 2);
-        Win32.SetWindowPos(s_hwnd, 0, x, y, frame.Width, frame.Height, 0x4);
+        Win32.SetWindowPos(s_hwnd, 0, x, y, frame.Width, frame.Height, Win32.SWP_NOZORDER);
         ApplyDpi(dpi);
         ShowPage(s_page);
         Win32.SendMessageW(s_hwnd, 0x127, 1 | 1 << 16, 0); // no focus frame until the keyboard is used
-        Win32.ShowWindow(s_hwnd, 5);
+        Win32.ShowWindow(s_hwnd, Win32.SW_SHOW);
         Win32.BringToFront(s_hwnd);
     }
 
@@ -175,7 +175,7 @@ internal static unsafe class SettingsWindow
             EnableForFormat();
         }
         var frame = Frame(s_dpi);
-        Win32.SetWindowPos(s_hwnd, 0, 0, 0, frame.Width, frame.Height, 0x2 | 0x4 | 0x10);
+        Win32.SetWindowPos(s_hwnd, 0, 0, 0, frame.Width, frame.Height, Win32.SWP_NOMOVE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         ApplyDpi(s_dpi);
         ShowPage(s_page);
         Win32.SendMessageW(s_hwnd, UpdateUiState, (frameHidden ? 1 : 2) | 1 << 16, 0); // new controls do not know whether the keyboard is used
@@ -398,7 +398,7 @@ internal static unsafe class SettingsWindow
     {
         s_page = page;
         for (int i = 0; i <= (int)SettingsPage.About; i++) Win32.SendMessageW(Item(Id.Nav + i), SetCheck, i == page ? 1 : 0, 0);
-        foreach (var c in s_controls) if (c.Page != Always) Win32.ShowWindow(c.Hwnd, c.Page == page ? 8 : 0); // shown without the focus
+        foreach (var c in s_controls) if (c.Page != Always) Win32.ShowWindow(c.Hwnd, c.Page == page ? Win32.SW_SHOWNA : Win32.SW_HIDE);
         Repaint(new RectI(0, 0, Width, Height));
     }
 
@@ -672,7 +672,7 @@ internal static unsafe class SettingsWindow
                 case Win32.WM_SETTINGCHANGE: ApplyTheme(); break;
                 case Win32.WM_DPICHANGED:
                     var r = *(RectI*)lp;
-                    Win32.SetWindowPos(hwnd, 0, r.L, r.T, r.Width, r.Height, 0x4 | 0x10);
+                    Win32.SetWindowPos(hwnd, 0, r.L, r.T, r.Width, r.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
                     ApplyDpi((uint)(wp & 0xFFFF));
                     return 0;
                 case RebuildMessage: Rebuild(); return 0;
@@ -693,7 +693,7 @@ internal static unsafe class SettingsWindow
         catch (Exception ex)
         {
             ErrorLog.Write(ex);
-            Win32.MessageBoxW(hwnd, ex.Message, "SnapLite", 0x10);
+            Win32.MessageBoxW(hwnd, ex.Message, "SnapLite", Win32.MB_ICONERROR);
             return 0;
         }
         return Win32.DefWindowProcW(hwnd, msg, wp, lp);
@@ -770,7 +770,7 @@ internal static unsafe class SettingsWindow
         {
             nint box = Item(id);
             if (s_controls.Find(c => c.Hwnd == box) is { } control && control.Page != s_page) ShowPage(control.Page);
-            Win32.MessageBoxW(s_hwnd, message, "SnapLite", 0x30);
+            Win32.MessageBoxW(s_hwnd, message, "SnapLite", Win32.MB_ICONWARNING);
             Win32.SetFocus(box);
             return false;
         }

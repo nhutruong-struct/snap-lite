@@ -103,7 +103,7 @@ internal static unsafe class DiscardDialog
         if (s_hwnd == 0) { answered(false); return; }
         Recorder.KeepOutOfCaptures(s_hwnd);
         s_buffer = new Bitmap32(r.Width, r.Height);
-        Win32.ShowWindow(s_hwnd, 5);
+        Win32.ShowWindow(s_hwnd, Win32.SW_SHOW);
         Win32.BringToFront(s_hwnd);
         Win32.SetTimer(s_hwnd, HoverTimer, 100, 0);
         const uint async = 0x1, noDefault = 0x2, alias = 0x10000, asSystemSound = 0x200000;

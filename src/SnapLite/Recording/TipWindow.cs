@@ -33,8 +33,7 @@ internal static unsafe class TipWindow
         }
         else if (text == s_text && place == s_place) return;
         (s_text, s_place, s_scale) = (text, place, scale);
-        const uint noActivate = 0x10, show = 0x40;
-        Win32.SetWindowPos(s_hwnd, -1, place.L, place.T, place.Width, place.Height, noActivate | show);
+        Win32.SetWindowPos(s_hwnd, Win32.HWND_TOPMOST, place.L, place.T, place.Width, place.Height, Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
         Win32.InvalidateRect(s_hwnd, new RectI(0, 0, place.Width, place.Height), 0);
     }
 
