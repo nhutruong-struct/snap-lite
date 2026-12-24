@@ -1,0 +1,793 @@
+//! Every text the user can see, in all supported languages. To add one, add a parameter to [`t`] and `tf!`.
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Language {
+    #[default]
+    Vietnamese,
+    English,
+    Japanese,
+}
+
+impl Language {
+    pub const ALL: [Language; 3] = [Language::Vietnamese, Language::English, Language::Japanese];
+
+    /// Languages are listed under their own names, so that everyone can find theirs.
+    pub fn name(self) -> &'static str {
+        match self {
+            Language::English => "English",
+            Language::Japanese => "日本語",
+            Language::Vietnamese => "Tiếng Việt",
+        }
+    }
+}
+
+#[cfg(not(test))]
+mod chosen {
+    use super::Language;
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    static LANGUAGE: AtomicU8 = AtomicU8::new(Language::Vietnamese as u8);
+
+    pub fn language() -> Language {
+        Language::ALL[LANGUAGE.load(Ordering::Relaxed) as usize]
+    }
+
+    pub fn set_language(language: Language) {
+        LANGUAGE.store(language as u8, Ordering::Relaxed);
+    }
+}
+
+pub use chosen::{language, set_language};
+
+fn t(en: &'static str, vi: &'static str, ja: &'static str) -> &'static str {
+    match language() {
+        Language::English => en,
+        Language::Japanese => ja,
+        Language::Vietnamese => vi,
+    }
+}
+
+/// The same for a text with values in it.
+macro_rules! tf {
+    ($en:literal, $vi:literal, $ja:literal) => {
+        match language() {
+            Language::English => format!($en),
+            Language::Japanese => format!($ja),
+            Language::Vietnamese => format!($vi),
+        }
+    };
+}
+
+// ---- commands, used in the tray menu and in the settings
+pub fn capture_region() -> &'static str {
+    t("Capture region or window", "Chụp vùng hoặc ứng dụng", "範囲やウィンドウをキャプチャ")
+}
+pub fn capture_later(seconds: i32) -> String {
+    tf!("Capture in {seconds} seconds", "Chụp sau {seconds} giây", "{seconds} 秒後にキャプチャ")
+}
+pub fn capture_screen() -> &'static str {
+    t("Capture full screen", "Chụp toàn màn hình", "全画面をキャプチャ")
+}
+pub fn capture_screen_no_taskbar() -> &'static str {
+    t("Capture full screen without taskbar", "Chụp toàn màn hình, không TaskBar", "タスク バーを除いて全画面をキャプチャ")
+}
+pub fn record_screen() -> &'static str {
+    t("Record the screen", "Quay video màn hình", "画面を録画")
+}
+pub fn stop_recording() -> &'static str {
+    t("Stop recording", "Dừng quay", "録画を停止")
+}
+pub fn pause_recording() -> &'static str {
+    t("Pause recording", "Tạm dừng quay", "録画を一時停止")
+}
+pub fn resume_recording() -> &'static str {
+    t("Resume recording", "Quay tiếp", "録画を再開")
+}
+pub fn open_folder() -> &'static str {
+    t("Open image folder", "Mở thư mục ảnh", "画像フォルダーを開く")
+}
+pub fn open_video_folder() -> &'static str {
+    t("Open video folder", "Mở thư mục video", "動画フォルダーを開く")
+}
+pub fn settings_menu() -> &'static str {
+    t("Settings…", "Cài đặt…", "設定…")
+}
+pub fn about() -> &'static str {
+    t("About", "Giới thiệu", "バージョン情報")
+}
+pub fn about_text() -> &'static str {
+    t("Fast, lightweight screen capture and recording", "Chụp và quay màn hình nhanh, nhẹ", "高速で軽量な画面キャプチャと録画")
+}
+pub fn privacy() -> &'static str {
+    t(
+        "Your pictures and videos stay on this computer and are never sent anywhere. The buttons below open a page in your browser.",
+        "Ảnh và video chỉ nằm trên máy bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt của bạn.",
+        "画像と動画はこのパソコンにのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。",
+    )
+}
+pub fn website() -> &'static str {
+    t("Website", "Trang web", "Web サイト")
+}
+pub fn latest_version() -> &'static str {
+    t("Latest version", "Bản mới nhất", "最新バージョン")
+}
+pub fn exit() -> &'static str {
+    t("Exit", "Thoát", "終了")
+}
+
+// ---- overlay
+pub fn start_hint() -> &'static str {
+    t(
+        "Click the lit area or drag  ·  Wheel: resize  ·  A: whole window",
+        "Bấm vùng sáng hoặc kéo để chọn  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng",
+        "クリックまたはドラッグで選択  ·  ホイール: 大きさ  ·  A: ウィンドウ全体",
+    )
+}
+pub fn record_hint() -> &'static str {
+    t(
+        "Click the lit area or drag to record  ·  Wheel: resize  ·  A: whole window",
+        "Bấm vùng sáng hoặc kéo để quay  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng",
+        "クリックまたはドラッグで録画  ·  ホイール: 大きさ  ·  A: ウィンドウ全体",
+    )
+}
+// the bar at the area to record: what is said about the icon under the mouse
+pub fn record_tip() -> &'static str {
+    t("Start recording (Enter)", "Bắt đầu quay (Enter)", "録画を開始 (Enter)")
+}
+pub fn system_sound_tip() -> &'static str {
+    t("Record the sound of the computer", "Ghi âm thanh của máy tính", "パソコンの音を録音する")
+}
+pub fn microphone_tip() -> &'static str {
+    t("Record the microphone", "Ghi âm từ micro", "マイクの音を録音する")
+}
+pub fn pointer_tip() -> &'static str {
+    t("Show the mouse pointer in the video", "Hiện con trỏ chuột trong video", "動画にマウス ポインターを表示する")
+}
+pub fn click_mark_tip() -> &'static str {
+    t("Show a ring at every mouse click", "Hiện vòng tròn ở mỗi chỗ click chuột", "クリックした場所に円を表示する")
+}
+pub fn click_sound_tip() -> &'static str {
+    t("Hear every mouse click in the video", "Thêm tiếng click chuột vào video", "動画にクリック音を入れる")
+}
+pub fn switched_on() -> &'static str {
+    t("on", "đang bật", "オン")
+}
+pub fn switched_off() -> &'static str {
+    t("off", "đang tắt", "オフ")
+}
+pub fn no_countdown() -> &'static str {
+    t("Start at once, without a countdown", "Quay ngay, không đếm ngược", "カウントダウンなしですぐに録画")
+}
+pub fn countdown_seconds(seconds: i32) -> String {
+    tf!(
+        "Count down {seconds} seconds before recording",
+        "Đếm ngược {seconds} giây trước khi quay",
+        "{seconds} 秒カウントダウンしてから録画"
+    )
+}
+pub fn frames_per_second(frames: i32) -> String {
+    tf!("{frames} frames per second", "{frames} khung hình mỗi giây", "1 秒あたり {frames} フレーム")
+}
+pub fn format_mp4() -> &'static str {
+    t("MP4 video, click for an animated GIF", "Video MP4, bấm để đổi sang ảnh động GIF", "MP4 動画。クリックで GIF に切り替え")
+}
+pub fn format_gif() -> &'static str {
+    t(
+        "Animated GIF without sound, click for an MP4 video",
+        "Ảnh động GIF không có tiếng, bấm để đổi sang video MP4",
+        "音のない GIF 画像。クリックで MP4 に切り替え",
+    )
+}
+pub fn no_sound_in_gif() -> &'static str {
+    t("A GIF has no sound", "Ảnh GIF không có tiếng", "GIF には音が入りません")
+}
+pub fn full_screen() -> &'static str {
+    t("Full screen", "Toàn màn hình", "全画面")
+}
+pub fn no_taskbar() -> &'static str {
+    t("Without taskbar", "Không TaskBar", "タスク バーなし")
+}
+pub fn last_area() -> &'static str {
+    t("Last area", "Vùng vừa chụp", "前回の範囲")
+}
+pub fn copy_color_hint() -> &'static str {
+    t("C: copy the color", "C: copy mã màu", "C: 色をコピー")
+}
+pub fn color_copied() -> &'static str {
+    t("Copied", "Đã copy", "コピーしました")
+}
+pub fn line_width(width: i32) -> String {
+    tf!("width {width}", "nét {width}", "太さ {width}")
+}
+pub fn pen() -> &'static str {
+    t("Pen (P)", "Bút vẽ (P)", "ペン (P)")
+}
+pub fn line() -> &'static str {
+    t("Line (L)", "Đường thẳng (L)", "直線 (L)")
+}
+pub fn arrow() -> &'static str {
+    t("Arrow (A)", "Mũi tên (A)", "矢印 (A)")
+}
+pub fn rectangle() -> &'static str {
+    t("Rectangle (R)", "Khung chữ nhật (R)", "四角形 (R)")
+}
+pub fn ellipse() -> &'static str {
+    t("Ellipse (E)", "Khung tròn (E)", "円 (E)")
+}
+pub fn marker() -> &'static str {
+    t("Highlighter (H)", "Tô sáng (H)", "蛍光ペン (H)")
+}
+pub fn text_tool() -> &'static str {
+    t("Text (T)", "Chữ (T)", "テキスト (T)")
+}
+pub fn step() -> &'static str {
+    t("Numbers 1, 2, 3 (N)", "Đánh số 1, 2, 3 (N)", "番号 1、2、3 (N)")
+}
+pub fn pixelate() -> &'static str {
+    t("Pixelate (B)", "Làm mờ (B)", "モザイク (B)")
+}
+pub fn color_and_width() -> &'static str {
+    t("Color and line width", "Màu và độ dày nét", "色と線の太さ")
+}
+pub fn undo() -> &'static str {
+    t("Undo (Ctrl+Z)", "Hoàn tác (Ctrl+Z)", "元に戻す (Ctrl+Z)")
+}
+pub fn redo() -> &'static str {
+    t("Redo (Ctrl+Y)", "Làm lại (Ctrl+Y)", "やり直し (Ctrl+Y)")
+}
+pub fn pin() -> &'static str {
+    t("Pin to the screen (Ctrl+P)", "Ghim lên màn hình (Ctrl+P)", "画面にピン留め (Ctrl+P)")
+}
+pub fn copy() -> &'static str {
+    t("Copy (Ctrl+C)", "Copy (Ctrl+C)", "コピー (Ctrl+C)")
+}
+pub fn copy_short() -> &'static str {
+    t("Copy", "Copy", "コピー")
+}
+pub fn save() -> &'static str {
+    t("Save (Ctrl+S)", "Lưu (Ctrl+S)", "保存 (Ctrl+S)")
+}
+pub fn save_short() -> &'static str {
+    t("Save", "Lưu", "保存")
+}
+pub fn close() -> &'static str {
+    t("Close (Esc)", "Đóng (Esc)", "閉じる (Esc)")
+}
+
+// ---- a picture pinned to the screen
+pub fn pin_full_size() -> &'static str {
+    t("Actual size", "Cỡ gốc", "実際のサイズ")
+}
+pub fn pin_opaque() -> &'static str {
+    t("Solid", "Không trong suốt", "不透明")
+}
+pub fn pin_see_through() -> &'static str {
+    t("See-through", "Trong suốt một nửa", "半透明")
+}
+pub fn pin_close() -> &'static str {
+    t("Close", "Đóng", "閉じる")
+}
+pub fn pin_close_all() -> &'static str {
+    t("Close all pinned pictures", "Đóng mọi ảnh đã ghim", "ピン留めした画像をすべて閉じる")
+}
+
+// ---- settings window
+pub fn settings_title() -> &'static str {
+    t("SnapLite settings", "Cài đặt SnapLite", "SnapLite の設定")
+}
+pub fn shortcuts() -> &'static str {
+    t("Shortcuts", "Phím tắt", "ショートカット キー")
+}
+pub fn shortcut_hint() -> &'static str {
+    t(
+        "Click a box, then press the new shortcut. Backspace clears it.",
+        "Bấm vào ô rồi nhấn tổ hợp phím mới. Backspace để bỏ trống.",
+        "欄をクリックして新しいキーを押します。Backspace で解除。",
+    )
+}
+pub fn pause_or_resume() -> &'static str {
+    t("Pause / resume recording", "Tạm dừng / quay tiếp", "録画の一時停止 / 再開")
+}
+pub fn saving_images() -> &'static str {
+    t("Images", "Chụp ảnh", "画像")
+}
+pub fn folder() -> &'static str {
+    t("Folder", "Thư mục", "フォルダー")
+}
+pub fn browse() -> &'static str {
+    t("Browse…", "Chọn…", "参照…")
+}
+pub fn format() -> &'static str {
+    t("Format", "Định dạng", "形式")
+}
+pub fn jpeg_quality() -> &'static str {
+    t("JPG quality", "Chất lượng JPG", "JPG の画質")
+}
+pub fn when_saving() -> &'static str {
+    t("Saving", "Lưu ảnh", "保存")
+}
+pub fn ask_where_to_save() -> &'static str {
+    t("Ask where to save each image", "Hỏi nơi lưu khi bấm Lưu", "保存するときに場所を確認する")
+}
+pub fn notify_after_save() -> &'static str {
+    t("Notify me after saving", "Thông báo sau khi lưu ảnh", "保存後に通知する")
+}
+pub fn add_date_and_time() -> &'static str {
+    t("Add date and time", "Thêm ngày giờ", "日時を入れる")
+}
+pub fn top_left() -> &'static str {
+    t("Top left", "Trên, bên trái", "左上")
+}
+pub fn top_middle() -> &'static str {
+    t("Top middle", "Trên, ở giữa", "中央上")
+}
+pub fn top_right() -> &'static str {
+    t("Top right", "Trên, bên phải", "右上")
+}
+pub fn bottom_left() -> &'static str {
+    t("Bottom left", "Dưới, bên trái", "左下")
+}
+pub fn bottom_middle() -> &'static str {
+    t("Bottom middle", "Dưới, ở giữa", "中央下")
+}
+pub fn bottom_right() -> &'static str {
+    t("Bottom right", "Dưới, bên phải", "右下")
+}
+/// As it is written into a picture or a video.
+pub fn date_and_time() -> &'static str {
+    t("yyyy-MM-dd  HH:mm:ss", "dd/MM/yyyy  HH:mm:ss", "yyyy/MM/dd  HH:mm:ss")
+}
+pub fn when_capturing() -> &'static str {
+    t("While capturing", "Khi chụp", "撮影時")
+}
+pub fn general() -> &'static str {
+    t("General", "Chung", "全般")
+}
+pub fn language_label() -> &'static str {
+    t("Language", "Ngôn ngữ", "言語")
+}
+pub fn theme() -> &'static str {
+    t("Appearance", "Giao diện", "外観")
+}
+pub fn theme_system() -> &'static str {
+    t("As Windows", "Theo Windows", "Windows と同じ")
+}
+pub fn theme_light() -> &'static str {
+    t("Light", "Sáng", "ライト")
+}
+pub fn theme_dark() -> &'static str {
+    t("Dark", "Tối", "ダーク")
+}
+pub fn capture_cursor() -> &'static str {
+    t("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める")
+}
+pub fn include_taskbar() -> &'static str {
+    t("Include the taskbar when capturing the full screen", "Chụp toàn màn hình gồm cả TaskBar", "全画面のキャプチャにタスク バーを含める")
+}
+pub fn show_magnifier() -> &'static str {
+    t("Magnify the pixels under the mouse", "Phóng to điểm ảnh dưới con trỏ khi chọn vùng", "選択中にマウスの位置を拡大表示する")
+}
+pub fn start_with_windows() -> &'static str {
+    t("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する")
+}
+pub fn recording() -> &'static str {
+    t("Screen recording", "Quay video", "画面の録画")
+}
+pub fn video_file() -> &'static str {
+    t("Video file", "Tệp video", "動画ファイル")
+}
+pub fn sound_and_mouse() -> &'static str {
+    t("Sound and mouse", "Âm thanh và chuột", "音とマウス")
+}
+pub fn frame_rate() -> &'static str {
+    t("Frame rate", "Khung hình", "フレーム レート")
+}
+pub fn countdown() -> &'static str {
+    t("Countdown", "Đếm ngược", "カウントダウン")
+}
+pub fn off() -> &'static str {
+    t("Off", "Không", "なし")
+}
+pub fn seconds(seconds: i32) -> String {
+    tf!("{seconds} s", "{seconds} giây", "{seconds} 秒")
+}
+pub fn show_video_in_folder() -> &'static str {
+    t("Show the video in its folder when done", "Quay xong thì mở thư mục chứa video", "録画後に保存先のフォルダーを開く")
+}
+pub fn cancel() -> &'static str {
+    t("Cancel", "Hủy", "キャンセル")
+}
+
+pub fn shortcuts_must_differ() -> &'static str {
+    t("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。")
+}
+pub fn folder_must_be_full_path() -> &'static str {
+    t(
+        "The folder must be a full path, for example D:\\Images.",
+        "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ D:\\Images.",
+        "フォルダーは完全なパスで指定してください (例: D:\\Images)。",
+    )
+}
+pub fn folder_unusable(reason: &str) -> String {
+    tf!("This folder cannot be used:\n{reason}", "Không dùng được thư mục này:\n{reason}", "このフォルダーは使用できません:\n{reason}")
+}
+pub fn quality_out_of_range() -> &'static str {
+    t("JPG quality must be between 10 and 100.", "Chất lượng JPG phải từ 10 đến 100.", "JPG の画質は 10 から 100 の間で指定してください。")
+}
+
+// ---- start window, shown when the exe is opened
+pub fn start_title() -> &'static str {
+    t("SnapLite is running", "SnapLite đang chạy", "SnapLite は起動しています")
+}
+pub fn start_keeps_running() -> &'static str {
+    t(
+        "You can close this window: SnapLite keeps running.",
+        "Đóng cửa sổ này, SnapLite vẫn chạy.",
+        "このウィンドウを閉じても SnapLite は動き続けます。",
+    )
+}
+pub fn no_shortcut() -> &'static str {
+    t("not set", "chưa đặt", "未設定")
+}
+/// The keys come last: with several of them the end is cut off.
+pub fn taken_by_other(shortcuts: &str) -> String {
+    tf!("Another app uses {shortcuts}", "Ứng dụng khác đang giữ {shortcuts}", "他のアプリが使用中: {shortcuts}")
+}
+pub fn change_shortcut() -> &'static str {
+    t("Change…", "Đổi phím…", "変更…")
+}
+pub fn where_icon() -> &'static str {
+    t("Its icon is next to the clock", "Biểu tượng nằm cạnh đồng hồ", "アイコンは時計の横にあります")
+}
+pub fn where_icon_hint() -> &'static str {
+    t(
+        "Not there? Click the ^ arrow near the clock.",
+        "Không thấy thì bấm dấu ^ gần đồng hồ.",
+        "見つからないときは、時計の近くの ^ をクリックします。",
+    )
+}
+pub fn nothing_installed() -> &'static str {
+    t(
+        "Nothing to install: opening the file is enough",
+        "Không phải cài vào máy, mở tệp là chạy",
+        "インストール不要。ファイルを開くだけです",
+    )
+}
+pub fn this_file(path: &str) -> String {
+    tf!("This file: {path}", "Tệp đang dùng: {path}", "使用中のファイル: {path}")
+}
+pub fn show_file() -> &'static str {
+    t("Show file", "Mở thư mục", "場所を開く")
+}
+pub fn show_this_window() -> &'static str {
+    t(
+        "Show this window when I start SnapLite myself",
+        "Hiện cửa sổ này khi tôi tự khởi động SnapLite",
+        "手動で起動したときにこのウィンドウを表示する",
+    )
+}
+/// Not "Cài đặt…" as in the menu: that also means to install, which this window says is not needed.
+pub fn customize() -> &'static str {
+    t("Settings…", "Tùy chỉnh…", "設定…")
+}
+pub fn try_capture() -> &'static str {
+    t("Try a capture", "Chụp thử", "撮ってみる")
+}
+
+// ---- the exe was opened while SnapLite runs
+pub fn replace_older(version: &str) -> String {
+    tf!(
+        "You opened SnapLite {version}, but an older version is still running.\n\nClose the old one and use {version}?",
+        "Bạn vừa mở SnapLite {version}, nhưng một bản cũ hơn vẫn đang chạy.\n\nTắt bản cũ và dùng bản {version}?",
+        "SnapLite {version} を開きましたが、古いバージョンがまだ動いています。\n\n古いほうを終了して {version} を使いますか?"
+    )
+}
+pub fn replace_stops_recording() -> &'static str {
+    t(
+        "It is recording: the video will be stopped and saved.",
+        "Bản cũ đang quay video: video sẽ được dừng và lưu lại.",
+        "録画中です。録画は停止され、動画は保存されます。",
+    )
+}
+pub fn older_still_runs() -> &'static str {
+    t(
+        "The old version could not be closed. Right-click its icon next to the clock (perhaps behind the ^ arrow), choose Exit, then open this file again.",
+        "Không tắt được bản cũ. Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ (có thể nằm sau dấu ^), chọn Thoát, rồi mở lại tệp này.",
+        "古いバージョンを終了できませんでした。時計の横 (^ の中にあることもあります) のアイコンを右クリックして [終了] を選び、このファイルをもう一度開いてください。",
+    )
+}
+pub fn running_out_of_reach() -> &'static str {
+    t(
+        "SnapLite is already running, but its window could not be opened. Its icon is next to the clock, perhaps behind the ^ arrow.",
+        "SnapLite đang chạy nhưng không mở được cửa sổ. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
+        "SnapLite はすでに起動していますが、ウィンドウを開けませんでした。アイコンは時計の横か、^ の中にあります。",
+    )
+}
+pub fn still_closing() -> &'static str {
+    t(
+        "Another SnapLite is still closing. Please open this file again in a moment.",
+        "Một bản SnapLite khác đang tắt dở. Bạn chờ giây lát rồi mở lại tệp này.",
+        "別の SnapLite が終了処理中です。少し待ってから、このファイルをもう一度開いてください。",
+    )
+}
+
+// ---- save dialog
+pub fn png_files() -> &'static str {
+    t("PNG image", "Ảnh PNG", "PNG 画像")
+}
+pub fn jpg_files() -> &'static str {
+    t("JPG image", "Ảnh JPG", "JPG 画像")
+}
+
+// ---- tray icon and notifications
+pub fn tray_tip(shortcut: &str) -> String {
+    if shortcut.is_empty() {
+        t("click to capture", "bấm để chụp", "クリックしてキャプチャ").to_owned()
+    } else {
+        tf!("press {shortcut} to capture", "bấm {shortcut} để chụp", "{shortcut} でキャプチャ")
+    }
+}
+pub fn ready_title() -> &'static str {
+    t("SnapLite is ready", "SnapLite đã sẵn sàng", "SnapLite の準備ができました")
+}
+pub fn ready_text(shortcut: &str) -> String {
+    if shortcut.is_empty() {
+        t(
+            "Click its icon next to the clock (perhaps behind the ^ arrow) to capture.",
+            "Bấm vào biểu tượng cạnh đồng hồ (có thể sau dấu ^) để chụp.",
+            "時計の横 (または ^ の中) のアイコンをクリックするとキャプチャできます。",
+        )
+        .to_owned()
+    } else {
+        tf!(
+            "Press {shortcut} to capture. The icon is next to the clock, perhaps behind the ^ arrow.",
+            "Bấm {shortcut} để chụp. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
+            "{shortcut} でキャプチャできます。アイコンは時計の横か、^ の中にあります。"
+        )
+    }
+}
+pub fn tray_tip_paused() -> &'static str {
+    t("recording paused, click to stop", "đang tạm dừng quay, bấm để dừng hẳn", "録画を一時停止中、クリックで停止")
+}
+pub fn tray_tip_recording() -> &'static str {
+    t("recording, click to stop", "đang quay, bấm để dừng", "録画中、クリックで停止")
+}
+pub fn saved_title() -> &'static str {
+    t("Image saved", "Đã lưu ảnh", "画像を保存しました")
+}
+pub fn saved_and_copied_title() -> &'static str {
+    t("Image saved and copied", "Đã lưu và copy ảnh", "画像を保存してコピーしました")
+}
+pub fn video_saved_title() -> &'static str {
+    t("Video saved", "Đã lưu video", "動画を保存しました")
+}
+pub fn display_changed_title() -> &'static str {
+    t("Recording stopped: the screen changed", "Đã dừng quay vì màn hình thay đổi", "画面が変わったため録画を停止しました")
+}
+pub fn disk_full_title() -> &'static str {
+    t("Recording stopped: the disk is almost full", "Đã dừng quay vì ổ đĩa sắp đầy", "ディスクの空きが少ないため録画を停止しました")
+}
+pub fn recording_failed_title() -> &'static str {
+    t("The recording failed", "Không quay được video", "録画できませんでした")
+}
+pub fn recording_failed_text() -> &'static str {
+    t(
+        "Details are in error.log in the settings folder.",
+        "Chi tiết nằm trong error.log ở thư mục cài đặt.",
+        "詳細は設定フォルダーの error.log にあります。",
+    )
+}
+pub fn recorder_lost(path: &str) -> String {
+    tf!(
+        "The recorder closed unexpectedly. What was recorded so far is in:\n{path}",
+        "Trình quay bị tắt đột ngột. Phần đã quay được lưu ở:\n{path}",
+        "録画が予期せず終了しました。録画できた部分は次の場所にあります:\n{path}"
+    )
+}
+pub fn recording_cut_short(path: &str) -> String {
+    tf!(
+        "An error stopped the recording; details are in error.log. What was recorded so far is in:\n{path}",
+        "Có lỗi nên đã dừng quay, chi tiết trong error.log. Phần đã quay được lưu ở:\n{path}",
+        "エラーのため録画を停止しました。詳細は error.log にあります。録画できた部分は次の場所にあります:\n{path}"
+    )
+}
+pub fn no_media_foundation_title() -> &'static str {
+    t("Recording needs the Media Feature Pack", "Cần Media Feature Pack để quay video", "録画には Media Feature Pack が必要です")
+}
+pub fn no_media_foundation_text() -> &'static str {
+    t(
+        "This edition of Windows comes without Media Foundation. Add Media Feature Pack under Settings > Apps > Optional features, then restart the computer.",
+        "Phiên bản Windows này không có Media Foundation. Hãy thêm Media Feature Pack trong Cài đặt > Ứng dụng > Tính năng tùy chọn, rồi khởi động lại máy.",
+        "この Windows には Media Foundation が含まれていません。[設定] > [アプリ] > [オプション機能] で Media Feature Pack を追加し、PC を再起動してください。",
+    )
+}
+pub fn recorder_failed(code: i32) -> String {
+    tf!(
+        "The recorder could not be started (code {code}).",
+        "Không mở được trình quay (mã {code}).",
+        "録画を開始できませんでした (コード {code})。"
+    )
+}
+
+pub fn video_folder_unusable(folder: &str) -> String {
+    tf!(
+        "The video folder cannot be used; choose another one in the settings:\n{folder}",
+        "Không dùng được thư mục lưu video, hãy chọn thư mục khác trong Cài đặt:\n{folder}",
+        "動画フォルダーを使用できません。設定で別のフォルダーを選んでください:\n{folder}"
+    )
+}
+
+// ---- recording bar and sound problems
+pub fn move_bar() -> &'static str {
+    t("Hold and drag to move this bar", "Giữ chuột và kéo để dời thanh này", "ドラッグしてこのバーを移動")
+}
+pub fn stop_and_save() -> &'static str {
+    t("Stop and save the video", "Dừng và lưu video", "停止して動画を保存")
+}
+pub fn cancel_recording() -> &'static str {
+    t("Cancel the recording", "Hủy, không quay nữa", "録画をキャンセル")
+}
+pub fn discard_video() -> &'static str {
+    t("Discard the video", "Bỏ video", "動画を破棄")
+}
+pub fn discard_question() -> &'static str {
+    t("Discard this video?", "Bỏ video này?", "この動画を破棄しますか?")
+}
+pub fn discard_detail(length: &str) -> String {
+    tf!(
+        "What was recorded so far ({length}) will be deleted for good.\nThe recording is paused while you decide.",
+        "Phần đã quay ({length}) sẽ bị xóa hẳn, không lấy lại được.\nVideo đang tạm dừng trong lúc bạn chọn.",
+        "ここまでの録画 ({length}) は完全に削除されます。\n選択するまで録画は一時停止しています。"
+    )
+}
+pub fn keep_video() -> &'static str {
+    t("Keep it", "Giữ lại", "残す")
+}
+pub fn pause() -> &'static str {
+    t("Pause", "Tạm dừng", "一時停止")
+}
+pub fn resume() -> &'static str {
+    t("Resume", "Quay tiếp", "再開")
+}
+pub fn saving_video() -> &'static str {
+    t("Saving…", "Đang lưu…", "保存中…")
+}
+pub fn preparing_video() -> &'static str {
+    t("Preparing…", "Đang chuẩn bị…", "準備中…")
+}
+pub fn no_speakers() -> &'static str {
+    t("no computer sound", "không có âm thanh máy", "パソコンの音なし")
+}
+pub fn no_microphone() -> &'static str {
+    t("no microphone", "không có micro", "マイクなし")
+}
+pub fn microphone_blocked() -> &'static str {
+    t("microphone blocked", "micro bị chặn", "マイクがブロックされています")
+}
+pub fn audio_failed() -> &'static str {
+    t("sound error", "lỗi âm thanh", "音声エラー")
+}
+pub fn no_speakers_text() -> &'static str {
+    t(
+        "No speakers or headphones were found, so the sound of the computer was not recorded.",
+        "Không tìm thấy loa hay tai nghe nên không ghi được âm thanh của máy tính.",
+        "スピーカーやヘッドホンが見つからないため、パソコンの音は録音されていません。",
+    )
+}
+pub fn no_microphone_text() -> &'static str {
+    t(
+        "No microphone was found, so it was not recorded.",
+        "Không tìm thấy micro nên không ghi âm từ micro.",
+        "マイクが見つからないため、マイクの音は録音されていません。",
+    )
+}
+pub fn microphone_blocked_text() -> &'static str {
+    t(
+        "Windows does not let apps use the microphone. Allow it under Settings > Privacy & security > Microphone.",
+        "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
+        "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。",
+    )
+}
+pub fn audio_failed_text() -> &'static str {
+    t("The sound could not be recorded.", "Không ghi được âm thanh.", "音を録音できませんでした。")
+}
+pub fn reduced() -> &'static str {
+    t("reduced to 4K", "thu về 4K", "4K に縮小")
+}
+pub fn reduced_text() -> &'static str {
+    t(
+        "The area is larger than video encoders accept, so the video was reduced to 4K.",
+        "Vùng lớn hơn mức bộ mã hoá video nhận được nên video đã được thu về 4K.",
+        "範囲が動画エンコーダーの上限を超えるため、動画は 4K に縮小されました。",
+    )
+}
+pub fn saved_text(path: &str) -> String {
+    tf!("{path}\nClick to open the folder.", "{path}\nBấm để mở thư mục.", "{path}\nクリックするとフォルダーを開きます。")
+}
+pub fn shortcut_taken_title(shortcuts: &str) -> String {
+    tf!("{shortcuts} is used by another app", "Phím {shortcuts} đang bị ứng dụng khác dùng", "{shortcuts} は他のアプリが使用中です")
+}
+pub fn shortcut_taken_text() -> &'static str {
+    t(
+        "Click here to change the shortcut, or close the other app and restart SnapLite.",
+        "Bấm vào đây để đổi phím, hoặc tắt ứng dụng kia rồi mở lại SnapLite.",
+        "ここをクリックしてキーを変更するか、他のアプリを終了して SnapLite を再起動してください。",
+    )
+}
+
+// ---- errors
+pub fn error_title() -> &'static str {
+    t("SnapLite ran into a problem", "SnapLite gặp lỗi", "SnapLite で問題が発生しました")
+}
+pub fn save_failed_title() -> &'static str {
+    t("The image was not saved", "Không lưu được ảnh", "画像を保存できませんでした")
+}
+/// The app ends after this.
+pub fn crashed(file: &str) -> String {
+    tf!(
+        "SnapLite ran into a problem and has to close. What happened is in this file:\n{file}",
+        "SnapLite gặp lỗi và phải đóng lại. Chi tiết nằm trong file:\n{file}",
+        "問題が発生したため、SnapLite を終了します。詳細は次のファイルにあります:\n{file}"
+    )
+}
+pub fn start_failed(reason: &str) -> String {
+    tf!("SnapLite could not start:\n{reason}", "SnapLite không khởi động được:\n{reason}", "SnapLite を起動できませんでした:\n{reason}")
+}
+pub fn capture_failed(reason: &str) -> String {
+    tf!("The capture failed:\n{reason}", "SnapLite gặp lỗi khi chụp:\n{reason}", "キャプチャに失敗しました:\n{reason}")
+}
+pub fn clipboard_busy() -> &'static str {
+    t(
+        "The image was not copied because another app is using the clipboard. Please try again.",
+        "Không copy được ảnh vì một ứng dụng khác đang giữ clipboard. Hãy thử lại.",
+        "他のアプリがクリップボードを使用しているため、コピーできませんでした。もう一度お試しください。",
+    )
+}
+pub fn screen_unreadable() -> &'static str {
+    t(
+        "Windows does not allow the screen to be captured right now.",
+        "Windows không cho chụp màn hình lúc này.",
+        "現在、Windows により画面のキャプチャが許可されていません。",
+    )
+}
+pub fn window_failed(code: i32) -> String {
+    tf!(
+        "The capture window could not be opened (code {code}).",
+        "Không mở được màn hình chụp (mã {code}).",
+        "キャプチャ画面を開けませんでした (コード {code})。"
+    )
+}
+pub fn bitmap_failed(width: i32, height: i32) -> String {
+    tf!(
+        "Could not create a {width}×{height} image.",
+        "Không tạo được ảnh {width}×{height}.",
+        "{width}×{height} の画像を作成できませんでした。"
+    )
+}
+pub fn gdi_plus_failed(code: i32) -> String {
+    tf!("GDI+ could not start (code {code}).", "GDI+ không khởi động được (mã {code}).", "GDI+ を開始できませんでした (コード {code})。")
+}
+pub fn encode_failed(code: i32) -> String {
+    tf!(
+        "The image file could not be written (GDI+ code {code}).",
+        "Không ghi được ảnh (mã GDI+ {code}).",
+        "画像ファイルを書き込めませんでした (GDI+ コード {code})。"
+    )
+}
+
+/// Tests run side by side, so each has a language of its own.
+#[cfg(test)]
+mod chosen {
+    use super::Language;
+    use std::cell::Cell;
+
+    thread_local!(static LANGUAGE: Cell<Language> = const { Cell::new(Language::Vietnamese) });
+
+    pub fn language() -> Language {
+        LANGUAGE.get()
+    }
+
+    pub fn set_language(language: Language) {
+        LANGUAGE.set(language);
+    }
+}

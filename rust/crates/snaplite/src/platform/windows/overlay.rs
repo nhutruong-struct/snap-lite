@@ -1,0 +1,510 @@
+//! The full-screen window shown while capturing. At most one exists.
+//!
+//! Many calls of Windows send messages back to the window before they return. Its state is therefore only borrowed for as long as
+//! the overlay itself works; everything else happens afterwards, in `perform`.
+
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use snaplite_core::geometry::{Point, Rect};
+use snaplite_core::input::{Cursor, Held};
+use snaplite_core::overlay::AppWindow;
+use snaplite_core::overlay::controller::{Options, Overlay, Request};
+use snaplite_core::stamp::Stamp;
+use snaplite_core::{strings, text};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, CreateRectRgn, DeleteObject, EndPaint, GetRegionData, GetUpdateRgn, HDC, InvalidateRect, PAINTSTRUCT, RGNDATAHEADER,
+    UpdateWindow,
+};
+use windows::Win32::UI::Input::Ime::{
+    CFS_POINT, COMPOSITIONFORM, HIMC, IACE_DEFAULT, ImmAssociateContext, ImmAssociateContextEx, ImmGetContext, ImmReleaseContext,
+    ImmSetCompositionWindow,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_MOUSE, ReleaseCapture, SendInput, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT,
+};
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{PCWSTR, w};
+
+use super::clipboard::{self, Content};
+use super::dib::Dib;
+use super::regions::RegionFinder;
+use super::state::settings;
+use super::{
+    crash, create_window, dialogs, is_down, keys, local_time, main_window, point_from, point_in, register_class, screen, to_win,
+    trim_memory, warn,
+};
+use crate::export::Picture;
+use crate::trace;
+
+const CLASS: PCWSTR = w!("SnapLite.Overlay");
+const TILE_ROWS: i32 = 256;
+const CARET_TIMER: usize = 1;
+const REGIONS_FOUND: u32 = WM_APP + 1;
+
+/// The window for other threads.
+static SHOWN: AtomicIsize = AtomicIsize::new(0);
+
+type Found = Arc<Mutex<Option<(isize, Vec<Rect>)>>>;
+
+struct Window {
+    hwnd: HWND,
+    /// The captured part of the screen.
+    screen: Rect,
+    overlay: Overlay,
+    /// What is painted goes through this small picture.
+    tile: Option<Dib>,
+    finder: Option<RegionFinder>,
+    found: Found,
+    /// Showing the overlay comes first; looking for regions would only slow that down.
+    first_request: Option<(AppWindow, Point)>,
+    painted: bool,
+    dialog_open: bool,
+    wheel: i32,
+    /// Whether input methods are on.
+    ime: bool,
+    /// How often to try again to get the keyboard.
+    front_tries: i32,
+    /// Letters outside the first 65,536 come in two halves.
+    first_half: Option<u16>,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Option<Window>> = const { RefCell::new(None) };
+    static HANDLE: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
+    static RELEASING: Cell<bool> = const { Cell::new(false) };
+    /// What was captured or recorded last, in screen coordinates.
+    static LAST: Cell<Rect> = const { Cell::new(Rect::new(0, 0, 0, 0)) };
+}
+
+/// `None` when there is no overlay.
+fn with<R>(use_it: impl FnOnce(&mut Window) -> R) -> Option<R> {
+    CURRENT.with(|current| {
+        let current = current.try_borrow_mut();
+        debug_assert!(current.is_ok(), "a message came while the overlay was at work");
+        current.ok()?.as_mut().map(use_it)
+    })
+}
+
+pub fn is_open() -> bool {
+    !HANDLE.get().is_invalid()
+}
+
+pub fn open() -> Result<(), String> {
+    if is_open() {
+        return Ok(());
+    }
+    trace::start("capture");
+    let area = screen::all();
+    let settings = settings(|s| s.clone());
+    let image = screen::capture(area, settings.capture_cursor)?;
+    trace::mark("captured");
+    let windows = screen::windows(area);
+    trace::mark(&format!("{} windows found", windows.len()));
+
+    let options = Options {
+        windows,
+        setup: None,
+        last: LAST.get().offset(-area.l, -area.t),
+        magnify: settings.magnifier,
+        stamp: Some(Stamp::new(settings.image_stamp, local_time())),
+    };
+    let overlay = Overlay::new(image, settings.style, screen::monitors(area), options);
+    register_class(CLASS, window_proc, HICON::default());
+    let hwnd = create_window(CLASS, "SnapLite", WS_EX_TOPMOST | WS_EX_TOOLWINDOW, area).map_err(|e| strings::window_failed(e.code().0))?;
+    let _ = unsafe { ImmAssociateContext(hwnd, HIMC::default()) };
+    let window = Window {
+        hwnd,
+        screen: area,
+        overlay,
+        tile: None,
+        finder: None,
+        found: Found::default(),
+        first_request: None,
+        painted: false,
+        dialog_open: false,
+        wheel: 0,
+        ime: false,
+        front_tries: 2,
+        first_half: None,
+    };
+    CURRENT.set(Some(window));
+    HANDLE.set(hwnd);
+    SHOWN.store(hwnd.0 as isize, Ordering::Relaxed);
+    show(hwnd, area);
+    Ok(())
+}
+
+fn show(hwnd: HWND, area: Rect) {
+    // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
+    let mut mouse = POINT::default();
+    if unsafe { GetCursorPos(&mut mouse) }.is_ok() {
+        let p = point_from(mouse);
+        act(|o| o.mouse_move(Point::new(p.x - area.l, p.y - area.t), false));
+    }
+    close_open_menu(); // it is in the picture already
+    let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
+    come_to_front(hwnd);
+    set_cursor(Cursor::Cross);
+    // SAFETY: the window is this thread's own.
+    unsafe {
+        let _ = UpdateWindow(hwnd);
+        SetTimer(Some(hwnd), CARET_TIMER, 530, None);
+    }
+}
+
+/// Closes a menu that is open in the app in front: while it is, Windows lets no other window come to the front, and keys go to
+/// the menu.
+fn close_open_menu() {
+    let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: a program that hangs is given up on after a tenth of a second.
+    unsafe {
+        let in_menu = GUI_INMENUMODE.0 | GUI_SYSTEMMENUMODE.0 | GUI_POPUPMENUMODE.0;
+        if GetGUIThreadInfo(0, &mut info).is_ok() && info.flags.0 & in_menu != 0 && !info.hwndMenuOwner.is_invalid() {
+            SendMessageTimeoutW(info.hwndMenuOwner, WM_CANCELMODE, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 100, None);
+        }
+    }
+}
+
+/// Windows lets only the process behind the latest input do this, and a press caught by the PrtSc hook does not count. An empty
+/// mouse event does.
+fn come_to_front(hwnd: HWND) {
+    let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+    let in_front = unsafe {
+        SendInput(&[nothing], size_of::<INPUT>() as i32);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(Some(hwnd));
+        GetForegroundWindow() == hwnd
+    };
+    if in_front {
+        with(|w| w.front_tries = 0);
+    }
+}
+
+/// Out of the way of a message about something that broke. Works from every thread, and touches nothing else.
+pub fn hide() {
+    let hwnd = HWND(SHOWN.load(Ordering::Relaxed) as *mut _);
+    if !hwnd.is_invalid() {
+        let _ = unsafe { ShowWindowAsync(hwnd, SW_HIDE) };
+    }
+}
+
+pub fn close() {
+    let Some(window) = CURRENT.take() else { return };
+    HANDLE.set(HWND::default());
+    SHOWN.store(0, Ordering::Relaxed);
+    trace::mark("closing");
+    settings(|s| s.style = window.overlay.style());
+    // SAFETY: the window is this thread's own, and its state is out of reach of the messages that this sends.
+    unsafe {
+        let _ = KillTimer(Some(window.hwnd), CARET_TIMER);
+        let _ = DestroyWindow(window.hwnd);
+    }
+    trace::mark("window destroyed");
+    drop(window);
+    text::release();
+    trace::mark("memory released");
+    trim_memory(); // the app now sits idle, possibly for hours
+    trace::mark("closed");
+    trace::flush();
+}
+
+// ---- what the overlay is told, and what it asks for
+
+/// Tells the overlay something, then shows what changed and does what it asks for.
+fn act<R>(tell: impl FnOnce(&mut Overlay) -> R) -> Option<R> {
+    let (result, requests, ime) = with(|w| {
+        let result = tell(&mut w.overlay);
+        for area in w.overlay.take_dirty() {
+            let _ = unsafe { InvalidateRect(Some(w.hwnd), Some(&to_win(area)), false) };
+        }
+        // Letters are text only while something is typed; before and after, an input method would swallow the shortcuts.
+        let typing = w.overlay.is_typing();
+        let ime = (w.ime != typing).then_some((w.hwnd, typing));
+        w.ime = typing;
+        (result, w.overlay.take_requests(), ime)
+    })?;
+    if let Some((hwnd, on)) = ime {
+        unsafe {
+            if on {
+                let _ = ImmAssociateContextEx(hwnd, HIMC::default(), IACE_DEFAULT);
+            } else {
+                ImmAssociateContext(hwnd, HIMC::default());
+            }
+        }
+    }
+    requests.into_iter().for_each(perform);
+    Some(result)
+}
+
+/// The same for what the user did: the pointer may look different afterwards.
+fn act_on_input<R>(tell: impl FnOnce(&mut Overlay) -> R) -> Option<R> {
+    let result = act(tell);
+    if let Some(cursor) = with(|w| w.overlay.cursor()) {
+        set_cursor(cursor);
+    }
+    result
+}
+
+fn perform(request: Request) {
+    let hwnd = HANDLE.get();
+    match request {
+        Request::FindRegions(window, p) => find_regions(window, p),
+        Request::Paste => {
+            if let Some(text) = clipboard::read_text(hwnd) {
+                act(|o| o.insert_text(&text));
+            }
+        }
+        Request::CopyColor(color) => {
+            if Content::text(&color).is_some_and(|c| c.hand_over(hwnd)) {
+                act(Overlay::color_copied);
+            }
+        }
+        Request::Copy(area) => {
+            remember(area);
+            let picture = with(|w| w.overlay.with_stamp(area, |image| Content::picture(image, area))).flatten();
+            if picture.is_some_and(|p| p.hand_over(hwnd)) {
+                close();
+            } else {
+                warn(hwnd, strings::clipboard_busy());
+            }
+        }
+        Request::Save(area) => save(hwnd, area),
+        Request::Pin(area) => remember(area),
+        Request::Record(area) => {
+            remember(area);
+            close();
+        }
+        Request::SetupChanged(setup) => settings(|s| s.recording = setup),
+        Request::Close => close(),
+    }
+}
+
+fn remember(area: Rect) {
+    if let Some(screen) = with(|w| w.screen) {
+        LAST.set(area.offset(screen.l, screen.t));
+    }
+}
+
+fn save(hwnd: HWND, area: Rect) {
+    remember(area);
+    with(|w| w.dialog_open = true);
+    let target = dialogs::image_path(hwnd, &settings(|s| s.clone()));
+    with(|w| w.dialog_open = false);
+    let Some((path, format)) = target else {
+        let _ = unsafe { SetFocus(Some(hwnd)) };
+        return;
+    };
+    let picture = with(|w| w.overlay.with_stamp(area, |image| Picture::new(image, area)));
+    close();
+    if let Some(picture) = picture {
+        main_window::save_in_background(picture, path, format, None);
+    }
+}
+
+fn find_regions(window: AppWindow, p: Point) {
+    with(|w| {
+        if !w.painted {
+            w.first_request = Some((window, p));
+            return;
+        }
+        let finder = w.finder.get_or_insert_with(|| {
+            let (found, hwnd) = (w.found.clone(), w.hwnd.0 as isize);
+            RegionFinder::new(w.screen, move |window, regions| {
+                *found.lock().unwrap_or_else(PoisonError::into_inner) = Some((window, regions));
+                // The window may be gone by now, which does no harm.
+                let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), REGIONS_FOUND, WPARAM(0), LPARAM(0)) };
+            })
+        });
+        finder.request(window, p);
+    });
+}
+
+fn set_cursor(cursor: Cursor) {
+    let id = match cursor {
+        Cursor::Arrow => IDC_ARROW,
+        Cursor::Cross => IDC_CROSS,
+        Cursor::Hand => IDC_HAND,
+        Cursor::Move => IDC_SIZEALL,
+        Cursor::SizeNS => IDC_SIZENS,
+        Cursor::SizeWE => IDC_SIZEWE,
+        Cursor::SizeNWSE => IDC_SIZENWSE,
+        Cursor::SizeNESW => IDC_SIZENESW,
+        Cursor::Text => IDC_IBEAM,
+    };
+    unsafe { SetCursor(LoadCursorW(None, id).ok()) };
+}
+
+// ---- messages
+
+unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let handled = if hwnd == HANDLE.get() && !crash::is_broken() { handle(hwnd, msg, wp, lp) } else { None };
+    handled.map_or_else(|| unsafe { DefWindowProcW(hwnd, msg, wp, lp) }, LRESULT)
+}
+
+fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
+    match msg {
+        WM_ERASEBKGND | WM_SETCURSOR => return Some(1),
+        WM_PAINT => paint(hwnd),
+        WM_LBUTTONDOWN => {
+            unsafe { SetCapture(hwnd) };
+            act_on_input(|o| o.mouse_down(point_in(lp)));
+        }
+        WM_MOUSEMOVE => _ = act_on_input(|o| o.mouse_move(point_in(lp), is_down(VK_SHIFT))),
+        WM_LBUTTONUP => {
+            // Released first: the button may open a dialog, which needs the mouse.
+            RELEASING.set(true);
+            let _ = unsafe { ReleaseCapture() };
+            RELEASING.set(false);
+            act_on_input(|o| o.mouse_up(point_in(lp), is_down(VK_SHIFT)));
+        }
+        WM_CAPTURECHANGED => {
+            if !RELEASING.get() {
+                act(Overlay::cancel_drag);
+            }
+        }
+        WM_RBUTTONUP => _ = act_on_input(Overlay::right_click),
+        WM_MOUSEWHEEL => {
+            let steps = with(|w| {
+                w.wheel += (wp.0 >> 16) as i16 as i32;
+                let steps = w.wheel / 120;
+                w.wheel %= 120;
+                steps
+            })?;
+            act_on_input(|o| o.wheel(steps));
+        }
+        WM_KEYDOWN => {
+            let key = keys::from_windows(wp.0 as u32)?;
+            // AltGr, which types letters on many keyboards, comes as Ctrl and Alt together.
+            let held = Held { command: is_down(VK_CONTROL) && !is_down(VK_MENU), shift: is_down(VK_SHIFT) };
+            let repeated = lp.0 & 0x4000_0000 != 0;
+            if !repeated || Overlay::repeats(key, held.command) {
+                return act_on_input(|o| o.key_down(key, held))?.then_some(0);
+            }
+        }
+        WM_CHAR => {
+            if let Some(letter) = with(|w| letter(&mut w.first_half, wp.0 as u16)).flatten() {
+                act(|o| o.type_text(letter.encode_utf8(&mut [0; 4])));
+            }
+        }
+        WM_IME_STARTCOMPOSITION => {
+            place_ime_window(hwnd);
+            return None;
+        }
+        REGIONS_FOUND => {
+            let found = with(|w| w.found.lock().unwrap_or_else(PoisonError::into_inner).take()).flatten();
+            if let Some((window, regions)) = found {
+                act(|o| o.regions_found(window, &regions));
+            }
+        }
+        WM_TIMER => {
+            let again = with(|w| {
+                let again = w.front_tries > 0 && !w.dialog_open;
+                w.front_tries -= again as i32;
+                again
+            })?;
+            if again {
+                come_to_front(hwnd);
+            }
+            act(Overlay::blink_caret);
+        }
+        // The capture no longer matches the screen.
+        WM_DISPLAYCHANGE => {
+            if with(|w| !w.dialog_open)? {
+                close();
+            }
+        }
+        WM_CLOSE => close(),
+        _ => return None,
+    }
+    Some(0)
+}
+
+fn letter(first_half: &mut Option<u16>, unit: u16) -> Option<char> {
+    let first = first_half.take();
+    match unit {
+        0xD800..=0xDBFF => {
+            *first_half = Some(unit);
+            None
+        }
+        _ => char::decode_utf16(first.into_iter().chain([unit])).last()?.ok(),
+    }
+}
+
+fn place_ime_window(hwnd: HWND) {
+    let Some(p) = with(|w| w.overlay.is_typing().then(|| w.overlay.caret_position())).flatten() else { return };
+    // SAFETY: the context is given back.
+    unsafe {
+        let context = ImmGetContext(hwnd);
+        if !context.is_invalid() {
+            let form = COMPOSITIONFORM { dwStyle: CFS_POINT, ptCurrentPos: POINT { x: p.x, y: p.y }, ..Default::default() };
+            let _ = ImmSetCompositionWindow(context, &form);
+            let _ = ImmReleaseContext(hwnd, context);
+        }
+    }
+}
+
+// ---- painting
+
+fn paint(hwnd: HWND) {
+    let started = Instant::now();
+    let areas = areas_to_paint(hwnd);
+    let mut about = PAINTSTRUCT::default();
+    // SAFETY: the two calls belong together.
+    let first = unsafe {
+        let dc = BeginPaint(hwnd, &mut about);
+        let first = with(|w| {
+            areas.into_iter().for_each(|area| w.paint(dc, area));
+            !std::mem::replace(&mut w.painted, true)
+        });
+        let _ = EndPaint(hwnd, &about);
+        first
+    };
+    if first != Some(true) {
+        return trace::paint(started);
+    }
+    trace::mark("overlay visible");
+    if let Some((window, p)) = with(|w| w.first_request.take()).flatten() {
+        find_regions(window, p);
+    }
+}
+
+/// The exact rectangles, not just the one around them: dragging a selection touches only thin strips.
+fn areas_to_paint(hwnd: HWND) -> Vec<Rect> {
+    // SAFETY: the buffer is as large as Windows says, begins at a multiple of four, and is a header followed by rectangles.
+    unsafe {
+        let region = CreateRectRgn(0, 0, 0, 0);
+        GetUpdateRgn(hwnd, region, false);
+        let size = GetRegionData(region, 0, None);
+        let mut data = vec![0u32; (size as usize).div_ceil(4)];
+        let written = GetRegionData(region, size, Some(data.as_mut_ptr().cast()));
+        let _ = DeleteObject(region.into());
+        const HEADER: usize = size_of::<RGNDATAHEADER>() / 4;
+        if written == 0 || data.len() < HEADER {
+            return Vec::new();
+        }
+        let numbers = |i: usize| data[i].cast_signed();
+        let count = data[2] as usize; // nCount
+        (0..count).map(|i| HEADER + i * 4).map(|at| Rect::new(numbers(at), numbers(at + 1), numbers(at + 2), numbers(at + 3))).collect()
+    }
+}
+
+impl Window {
+    /// In bands, which keeps the picture in between small even when the whole screen changes.
+    fn paint(&mut self, dc: HDC, area: Rect) {
+        for y in (area.t..area.b).step_by(TILE_ROWS as usize) {
+            let band = Rect::new(area.l, y, area.r, area.b.min(y + TILE_ROWS));
+            if self.tile.as_ref().is_none_or(|t| t.bitmap.width() < band.width()) {
+                self.tile = None; // gives its memory back first
+                self.tile = Dib::new(band.width().max(512), TILE_ROWS);
+            }
+            let Some(tile) = &mut self.tile else { return };
+            tile.finish();
+            self.overlay.paint(&mut tile.bitmap.surface_for(band));
+            tile.copy_to(dc, band);
+        }
+    }
+}
