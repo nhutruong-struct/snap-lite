@@ -34,7 +34,7 @@ internal sealed class TextEditor(PointI position, uint color, int size)
 
     public void Insert(string s)
     {
-        s = s.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\t", "    ");
+        s = s.ReplaceLineEndings("\n").Replace("\t", "    "); // all that begin a new line when the text is drawn
         Text = Text.Insert(Caret, s);
         Caret += s.Length;
     }

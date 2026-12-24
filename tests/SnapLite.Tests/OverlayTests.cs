@@ -284,6 +284,22 @@ public unsafe class OverlayTests
         Assert.Equal(before, s.Snapshot());
     }
 
+    /// <summary>Text from a document or a web page can have ends of lines that a keyboard does not have.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    [InlineData("\f")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public void The_caret_is_on_the_line_where_pasted_text_ends(string end)
+    {
+        var text = new TextEditor(new PointI(50, 40), 0xFFFF0000, 24);
+        text.Insert("first" + end + "x");
+        Assert.Equal(new PointI(50 + TextPainter.MeasureWidth("x", 24, typed: true), 40 + TextPainter.LineHeight(24, typed: true)), text.CaretPosition);
+    }
+
     [Fact]
     public void Copy_includes_text_that_is_still_being_typed()
     {
