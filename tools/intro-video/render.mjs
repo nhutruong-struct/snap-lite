@@ -30,7 +30,7 @@ const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options
 
 // Moments of the scene, see moment() there, with seconds after them.
 const POSTER = ['capture/copy', .4];
-const CHAPTERS = { choose: 'press', draw: 'capture/mark', share: 'paste', pin: 'pin', later: 'menu', record: 'key', settings: 'settings' };
+const CHAPTERS = { open: 'start', choose: 'press', draw: 'capture/mark', share: 'paste', pin: 'pin', later: 'menu', record: 'key', settings: 'settings' };
 /** Clips of the website, of the monitor only: from, to, and what is shown before they play. */
 const CLIPS = {
   choose: [['capture', 0], ['capture/mark', 0], ['capture/wheel', .2]],
@@ -39,7 +39,7 @@ const CLIPS = {
   record: [['setup', 0], ['discard', 0], ['record/rings', 2.2]],
 };
 /** The animated picture of the README: from, to, and how much faster it runs. */
-const HIGHLIGHTS = [[['press', 1.2], ['capture/whole', 0], 1.25], [['capture/mark', 0], ['capture/undo', 0], 1.9], [['pinned', .2], ['pinned', 5.8], 1.6], [['setup', 1.2], ['record/pause', 0], 1.9]];
+const HIGHLIGHTS = [[['press', .8], ['capture/whole', 0], 1.25], [['capture/mark', 0], ['capture/undo', 0], 1.9], [['pinned', .2], ['pinned', 5.8], 1.6], [['setup', 1.2], ['record/pause', 0], 1.9]];
 
 const browserPath = [
   process.env.BROWSER,

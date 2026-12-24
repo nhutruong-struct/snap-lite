@@ -23,12 +23,19 @@ internal sealed unsafe class OverlayClip : Clip, IOverlayHost
     public OverlayClip(string folder, string name, string desktop, PointI mouse, (RectI Bounds, RectI[] Regions)[] windows, bool record = false, RectI last = default, Stamp? stamp = null)
         : base(folder, name, mouse.X, mouse.Y)
     {
-        _image = new Bitmap32(Width, Height);
-        using (var file = File.OpenRead(desktop)) file.ReadExactly(new Span<byte>(_image.Bits, Width * Height * 4));
+        _image = Load(desktop);
         _windows = [.. windows.Select((w, i) => (new AppWindow(i + 1, w.Bounds), w.Regions))];
         // No wait: the scene shows a countdown in a clip of its own.
         _c = new OverlayController(_image, _style, this, [.. _windows.Select(w => w.Window)], record ? RecordingSetup.Default : null, last, magnify: true, stamp);
         _c.MouseMove(mouse);
+    }
+
+    public static Bitmap32 Load(string desktop)
+    {
+        var image = new Bitmap32(Width, Height);
+        using var file = File.OpenRead(desktop);
+        file.ReadExactly(new Span<byte>(image.Bits, Width * Height * 4));
+        return image;
     }
 
     protected override CursorKind Cursor => _cursor;
@@ -82,10 +89,16 @@ internal sealed unsafe class OverlayClip : Clip, IOverlayHost
     /// <summary>Goes to a button of the toolbar or the recording bar and clicks it.</summary>
     public void Click(ButtonId id, double seconds)
     {
-        var (x, y) = Centre((_c.Toolbar?.Buttons ?? _c.RecordBar?.Buttons ?? _c.Start!.Buttons).RectOf(id));
-        Move(x, y, seconds);
+        Point(id, seconds);
         Wait(.1);
         Click();
+    }
+
+    /// <summary>Goes to a button, which then says what it does.</summary>
+    public void Point(ButtonId id, double seconds)
+    {
+        var (x, y) = Centre((_c.Toolbar?.Buttons ?? _c.RecordBar?.Buttons ?? _c.Start!.Buttons).RectOf(id));
+        Move(x, y, seconds);
     }
 
     /// <param name="color">Its place in the palette, which has to be open.</param>

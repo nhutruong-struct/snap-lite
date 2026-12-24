@@ -70,6 +70,8 @@ var clips = new Dictionary<string, object>();
     c.Click(ButtonId.Box, .8);
     c.Move(1322, 350, .5);
     c.Drag(1456, 592, .6);
+    c.Say("arrow");
+    c.Wait(.3);
     c.Key('A');
     c.Move(vietnamese ? 1140 : 1110, 336, .45);
     c.Drag(1306, 384, .5);
@@ -87,9 +89,10 @@ var clips = new Dictionary<string, object>();
     c.Pick(5, .45);
     c.Wait(.2);
     c.Wheel(1); c.Wait(.12); c.Wheel(1); c.Wait(.25);
-    c.Say("more");
     c.Move(546, 184, .6);
     c.Drag(652, 254, .5);
+    c.Say("more");
+    c.Wait(.3);
     c.Key('L');
     c.Move(676, 250, .3);
     c.Drag(vietnamese ? 1030 : 960, 252, .45, shift: true);
@@ -166,10 +169,14 @@ RecorderClip.SaveCountdown(folder, "later", 5);
     c.Move(1100, 470, .7);
     c.Wait(.3);
     c.Click();
-    c.Say("choices");
+    c.Say("tips");
     c.Look(1.32, 1100, 640);
-    c.Wait(.9);
-    c.Key('M'); c.Wait(1);
+    c.Wait(.4);
+    c.Point(ButtonId.Microphone, .7);
+    c.Wait(1);
+    c.Click(); c.Wait(.9);
+    c.Say("choices");
+    c.Move(1100, 470, .5);
     c.Key('C'); c.Wait(1.2);
     c.Key('H'); c.Wait(1);
     c.Say("format");
@@ -219,8 +226,13 @@ RecorderClip.SaveCountdown(folder, "later", 5);
     clips["discard"] = c.Describe();
 }
 
+// ---- the clock in the finished video, one picture for each second
+clips["clock"] = RecorderClip.SaveClock(folder, report, chart, new DateTime(2026, 12, 23, 9, 41, 26), seconds: 5);
+
+// ---- the windows, and where the button of this language is in the one that opens first
+var language = Strings.Language;
+clips["start"] = Pictures.OfWindows(folder, language);
 File.WriteAllText(Path.Combine(folder, "clips.js"), $"const CLIPS = {JsonSerializer.Serialize(clips)};\n");
-Pictures.OfSettings(folder);
 Clip.Finish();
 
 internal static unsafe partial class Pictures
@@ -230,10 +242,16 @@ internal static unsafe partial class Pictures
     [LibraryImport("user32", SetLastError = true)] private static partial int SetThreadDesktop(nint desktop);
     [LibraryImport("user32")] private static partial int PrintWindow(nint hwnd, nint dc, uint flags);
     [LibraryImport("user32")] private static partial int PeekMessageW(out Msg msg, nint hwnd, uint min, uint max, uint remove);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowExW(nint parent, nint after, string? cls, string? title);
 
-    /// <summary>The pages of the settings window at 200% without its title bar, from a desktop of their own that nobody sees.</summary>
-    public static void OfSettings(string folder)
+    /// <summary>
+    /// The start window and the pages of the settings window at 200% without their title bars, from a desktop of their
+    /// own that nobody sees.
+    /// </summary>
+    /// <returns>The middle of the button that chooses the language, in the start window.</returns>
+    public static int[] OfWindows(string folder, Language chosen)
     {
+        int[] button = [];
         Exception? failure = null;
         var thread = new Thread(() =>
         {
@@ -245,19 +263,62 @@ internal static unsafe partial class Pictures
                 foreach (var language in Enum.GetValues<Language>())
                     foreach (var theme in (ThemeChoice[])[ThemeChoice.Light, ThemeChoice.Dark])
                         Settings(folder, language, theme);
+                // It opens in Vietnamese, whoever opens it.
+                button = Start(folder, Language.Vietnamese, chosen);
+                if (chosen != Language.Vietnamese) Start(folder, chosen, chosen);
             }
             catch (Exception ex) { failure = ex; }
         });
         thread.Start();
         thread.Join();
         if (failure != null) throw failure;
+        return button;
+    }
+
+    private static string Code(Language language) => language switch { Language.English => "en", Language.Japanese => "ja", _ => "vi" };
+
+    private static int[] Start(string folder, Language language, Language button)
+    {
+        (Strings.Language, Appearance.Choice) = (language, ThemeChoice.Light);
+        SettingsWindow.OpenStart(new Settings { Language = language, Theme = ThemeChoice.Light }, taken: "", () => { });
+        nint hwnd = Enlarged();
+        // It names the file that runs, which is this program in somebody's folder.
+        nint file = FindWindowExW(hwnd, 0, null, Strings.ThisFile(Environment.ProcessPath!));
+        if (file == 0) throw new InvalidOperationException("The start window does not show its file where it did");
+        Win32.SetWindowTextW(file, Strings.ThisFile(@"D:\Tools\SnapLite.exe"));
+        Pump();
+        Take(hwnd, Path.Combine(folder, $"start-{Code(language)}.png"));
+        Win32.GetWindowRect(FindWindowExW(hwnd, 0, null, Strings.NameOf(button)), out var r);
+        Win32.GetWindowRect(hwnd, out var whole);
+        Win32.GetClientRect(hwnd, out var client);
+        // The frame is as thick at the bottom as at the sides; the rest of its height is the title bar.
+        int frame = (whole.Width - client.Width) / 2, top = whole.B - frame - client.Height;
+        Win32.DestroyWindow(hwnd);
+        Pump();
+        return [(r.L + r.R) / 2 - whole.L - frame, (r.T + r.B) / 2 - top];
     }
 
     private static void Settings(string folder, Language language, ThemeChoice theme)
     {
-        const int dpi = 192, clientOnly = 1, firstPage = 220;
+        const int firstPage = 220;
         (Strings.Language, Appearance.Choice) = (language, theme);
         SettingsWindow.Open(new Settings { Language = language, Theme = theme, SaveFolder = @"D:\Pictures\SnapLite", VideoFolder = @"D:\Videos\SnapLite" }, () => { });
+        nint hwnd = Enlarged();
+        // Not the page about the app: it names a version.
+        foreach (var page in (SettingsPage[])[SettingsPage.Pictures, SettingsPage.Recording, SettingsPage.Shortcuts, SettingsPage.General])
+        {
+            Win32.SendMessageW(hwnd, Win32.WM_COMMAND, firstPage + (int)page, 0);
+            Pump();
+            Take(hwnd, Path.Combine(folder, $"settings-{Code(language)}-{theme}-{page}.png".ToLowerInvariant()));
+        }
+        Win32.DestroyWindow(hwnd);
+        Pump();
+    }
+
+    /// <summary>The window that is open, at 200%.</summary>
+    private static nint Enlarged()
+    {
+        const int dpi = 192;
         nint hwnd = (nint)typeof(SettingsWindow).GetField("s_hwnd", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
         Pump();
         uint first = Win32.GetDpiForWindow(hwnd);
@@ -265,19 +326,17 @@ internal static unsafe partial class Pictures
         Win32.GetWindowRect(hwnd, out var whole);
         var to = RectI.FromSize(0, 0, (int)(client.Width * dpi / first) + whole.Width - client.Width, (int)(client.Height * dpi / first) + whole.Height - client.Height);
         Win32.SendMessageW(hwnd, Win32.WM_DPICHANGED, dpi | dpi << 16, (nint)(&to));
-        // Not the page about the app: it names a version.
-        foreach (var page in (SettingsPage[])[SettingsPage.Pictures, SettingsPage.Recording, SettingsPage.Shortcuts, SettingsPage.General])
-        {
-            Win32.SendMessageW(hwnd, Win32.WM_COMMAND, firstPage + (int)page, 0);
-            Pump();
-            Win32.GetClientRect(hwnd, out var r);
-            using var picture = new Bitmap32(r.Width, r.Height);
-            PrintWindow(hwnd, picture.Hdc, clientOnly);
-            Win32.GdiFlush();
-            Clip.Save(picture, picture.Bounds, Path.Combine(folder, $"settings-{language switch { Language.English => "en", Language.Japanese => "ja", _ => "vi" }}-{theme}-{page}.png".ToLowerInvariant()));
-        }
-        Win32.DestroyWindow(hwnd);
-        Pump();
+        return hwnd;
+    }
+
+    private static void Take(nint hwnd, string path)
+    {
+        const int clientOnly = 1;
+        Win32.GetClientRect(hwnd, out var r);
+        using var picture = new Bitmap32(r.Width, r.Height);
+        PrintWindow(hwnd, picture.Hdc, clientOnly);
+        Win32.GdiFlush();
+        Clip.Save(picture, picture.Bounds, path);
     }
 
     private static void Pump()
