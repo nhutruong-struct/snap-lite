@@ -17,7 +17,6 @@ internal sealed record Palette(uint Page, uint Side, uint Card, uint Border, uin
 /// <summary>Light or dark: as Windows is, or as the user prefers. What floats over the screen is always dark, see <see cref="Imaging.Bar"/>.</summary>
 internal static unsafe class Appearance
 {
-    private const nint CurrentUser = unchecked((int)0x80000001);
     private const uint DarkTitleBar = 20, TitleBarColor = 35; // DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_CAPTION_COLOR
 
     public static ThemeChoice Choice { get; set; } = ThemeChoice.System;
@@ -34,7 +33,7 @@ internal static unsafe class Appearance
     {
         const uint dword = 0x10;
         int light = 1, bytes = 4;
-        return Win32.RegGetValueW(CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", dword, 0, (char*)&light, ref bytes) == 0 && light == 0;
+        return Win32.RegGetValueW(Win32.HKEY_CURRENT_USER, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", dword, 0, (char*)&light, ref bytes) == 0 && light == 0;
     }
 
     /// <param name="colorRef">The colour of the title bar on Windows 11; older versions keep their own.</param>

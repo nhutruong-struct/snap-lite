@@ -303,7 +303,8 @@ internal sealed unsafe class RecordingSession
         throw last!;
     }
 
-    private static void TryDelete(string path)
+    /// <summary>Leaves a file that cannot be deleted.</summary>
+    public static void TryDelete(string path)
     {
         try { File.Delete(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -313,9 +314,7 @@ internal sealed unsafe class RecordingSession
     {
         var slots = new FrameClock(_setup.Fps);
         var clock = new RecordingClock(RecordingClock.Now);
-        // A high-resolution timer keeps the slots even; Windows before 10 1803 only has the 15.6 ms one.
-        nint timer = Win32.CreateWaitableTimerExW(0, 0, 2, 0x1F0003);
-        if (timer == 0) timer = Win32.CreateWaitableTimerExW(0, 0, 0, 0x1F0003);
+        nint timer = Win32.CreatePreciseTimer(); // keeps the slots even
         nint* events = stackalloc nint[] { _stop, timer }, pauseEvents = stackalloc nint[] { _stop, _pauseChanged };
         long written = 0, latest = 0, busy = 0;
         try

@@ -57,7 +57,7 @@ internal static unsafe class MainWindow
         if (OverlayWindow.IsOpen) return;
         AddTrayIcon(); // the window says where it is
         if (!SettingsWindow.IsOpen) RegisterHotkeys(report: false); // the other app may be gone by now
-        SettingsWindow.OpenStart(s_settings, s_taken, onClosed: TrimMemory);
+        SettingsWindow.OpenStart(s_settings, s_taken, onClosed: Win32.TrimMemory);
     }
 
     /// <summary>The first capture of a new user, from the start window.</summary>
@@ -66,8 +66,6 @@ internal static unsafe class MainWindow
         SettingsWindow.CloseStart(atOnce: true);
         Win32.SetTimer(s_hwnd, RegionTimer, 250, 0);
     }
-
-    private static void TrimMemory() => Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
 
     [UnmanagedCallersOnly]
     private static nint WndProc(nint hwnd, uint msg, nint wp, nint lp)
@@ -202,7 +200,7 @@ internal static unsafe class MainWindow
                 s_balloonFile = result.Path;
             }
         }
-        TrimMemory();
+        Win32.TrimMemory();
     }
 
     // ---- hotkeys

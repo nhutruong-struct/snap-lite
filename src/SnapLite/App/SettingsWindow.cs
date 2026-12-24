@@ -444,15 +444,13 @@ internal static unsafe class SettingsWindow
 
     // ---- painting
 
-    private static uint ColorRef(uint argb) => (argb & 0xFF) << 16 | argb & 0xFF00 | argb >> 16 & 0xFF;
-
     /// <summary>Takes over the colours: when the window opens, when another appearance is chosen, and when Windows changes between light and dark.</summary>
     private static void ApplyTheme()
     {
         var p = Appearance.Colors;
         foreach (nint brush in (ReadOnlySpan<nint>)[s_pageBrush, s_cardBrush, s_fieldBrush]) if (brush != 0) Win32.DeleteObject(brush);
-        (s_pageBrush, s_cardBrush, s_fieldBrush) = (Win32.CreateSolidBrush(ColorRef(p.Page)), Win32.CreateSolidBrush(ColorRef(p.Card)), Win32.CreateSolidBrush(ColorRef(p.Field)));
-        Appearance.ApplyToTitleBar(s_hwnd, ColorRef(IsStart ? p.Page : p.Side));
+        (s_pageBrush, s_cardBrush, s_fieldBrush) = (Win32.CreateSolidBrush(Win32.ColorRef(p.Page)), Win32.CreateSolidBrush(Win32.ColorRef(p.Card)), Win32.CreateSolidBrush(Win32.ColorRef(p.Field)));
+        Appearance.ApplyToTitleBar(s_hwnd, Win32.ColorRef(IsStart ? p.Page : p.Side));
         Appearance.ApplyToMenus();
         foreach (var c in s_controls) Win32.InvalidateRect(c.Hwnd, new RectI(0, 0, 1 << 14, 1 << 14), 1);
         Repaint(new RectI(0, 0, Width, Height));
@@ -512,13 +510,13 @@ internal static unsafe class SettingsWindow
     {
         var p = Appearance.Colors;
         var c = s_controls.Find(c => c.Hwnd == control);
-        Win32.SetTextColor(dc, ColorRef(c?.Kind is Kind.Hint or Kind.Header ? p.TextDim : p.Text));
+        Win32.SetTextColor(dc, Win32.ColorRef(c?.Kind is Kind.Hint or Kind.Header ? p.TextDim : p.Text));
         var (color, brush) = c?.Kind switch
         {
             Kind.Field or Kind.Key => (p.Field, s_fieldBrush),
             _ => c != null && IsOnCard(c) ? (p.Card, s_cardBrush) : (p.Page, s_pageBrush),
         };
-        Win32.SetBkColor(dc, ColorRef(color));
+        Win32.SetBkColor(dc, Win32.ColorRef(color));
         return brush;
     }
 
@@ -606,7 +604,7 @@ internal static unsafe class SettingsWindow
     {
         nint old = Win32.SelectObject(dc, font);
         Win32.SetBkMode(dc, 1);
-        Win32.SetTextColor(dc, ColorRef(color));
+        Win32.SetTextColor(dc, Win32.ColorRef(color));
         fixed (char* c = text)
         {
             Win32.GetTextExtentPoint32W(dc, c, text.Length, out var size);

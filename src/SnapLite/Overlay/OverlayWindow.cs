@@ -250,7 +250,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         // The app now sits idle, possibly for hours: hand the memory back.
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         Trace.Mark("memory released");
-        Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+        Win32.TrimMemory();
         Trace.Mark("closed");
         Trace.Flush();
         // Told last, once the overlay is gone, so that it is not in the recording.

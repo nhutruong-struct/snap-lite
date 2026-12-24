@@ -160,7 +160,6 @@ internal sealed class Settings
 /// <summary>The "start with Windows" entry of the current user.</summary>
 internal static unsafe class AutoStart
 {
-    private const nint CurrentUser = unchecked((int)0x80000001);
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "SnapLite";
 
     /// <summary>Tells a start by Windows, which stays silent, from one by the user.</summary>
@@ -173,7 +172,7 @@ internal static unsafe class AutoStart
         var buffer = new char[1024];
         int bytes = buffer.Length * 2;
         fixed (char* p = buffer)
-            return Win32.RegGetValueW(CurrentUser, Key, Name, 2, 0, p, ref bytes) == 0 ? new string(p) : null;
+            return Win32.RegGetValueW(Win32.HKEY_CURRENT_USER, Key, Name, 2, 0, p, ref bytes) == 0 ? new string(p) : null;
     }
 
     public static bool Enabled
@@ -181,8 +180,8 @@ internal static unsafe class AutoStart
         get => Read() != null;
         set
         {
-            if (value) Win32.RegSetKeyValueW(CurrentUser, Key, Name, 1, Command, (Command.Length + 1) * 2);
-            else Win32.RegDeleteKeyValueW(CurrentUser, Key, Name);
+            if (value) Win32.RegSetKeyValueW(Win32.HKEY_CURRENT_USER, Key, Name, 1, Command, (Command.Length + 1) * 2);
+            else Win32.RegDeleteKeyValueW(Win32.HKEY_CURRENT_USER, Key, Name);
         }
     }
 

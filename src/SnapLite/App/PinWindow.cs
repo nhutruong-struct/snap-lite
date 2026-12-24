@@ -85,7 +85,7 @@ internal sealed unsafe class PinWindow
             case Win32.WM_DESTROY:
                 s_open.Remove(this);
                 _picture.Dispose();
-                Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+                Win32.TrimMemory();
                 return 0;
             default: return null;
         }
@@ -184,7 +184,7 @@ internal sealed unsafe class PinWindow
     {
         nint dc = Win32.BeginPaint(_hwnd, out var ps);
         Win32.GetClientRect(_hwnd, out var r);
-        nint brush = Win32.CreateSolidBrush(ColorRef(_active ? Bar.Accent : Bar.InkOff));
+        nint brush = Win32.CreateSolidBrush(Win32.ColorRef(_active ? Bar.Accent : Bar.InkOff));
         foreach (var side in (ReadOnlySpan<RectI>)[r with { B = Edge }, r with { T = r.B - Edge }, r with { R = Edge }, r with { L = r.R - Edge }]) Win32.FillRect(dc, side, brush);
         Win32.DeleteObject(brush);
         int w = r.Width - 2 * Edge, h = r.Height - 2 * Edge;
@@ -194,6 +194,4 @@ internal sealed unsafe class PinWindow
         else Win32.StretchBlt(dc, Edge, Edge, w, h, _picture.Hdc, 0, 0, _picture.Width, _picture.Height, Win32.SRCCOPY);
         Win32.EndPaint(_hwnd, ps);
     }
-
-    private static uint ColorRef(uint argb) => (argb & 0xFF) << 16 | argb & 0xFF00 | argb >> 16 & 0xFF;
 }

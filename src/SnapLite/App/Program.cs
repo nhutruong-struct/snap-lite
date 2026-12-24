@@ -38,7 +38,7 @@ internal static class Program
             return 1;
         }
 
-        Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+        Win32.TrimMemory();
         while (Win32.GetMessageW(out var msg, 0, 0, 0) > 0)
         {
             if (SettingsWindow.HandleDialogMessage(msg)) continue;
