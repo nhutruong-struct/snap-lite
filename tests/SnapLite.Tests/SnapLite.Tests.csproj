@@ -13,6 +13,7 @@
     <PackageReference Include="xunit" Version="2.*" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
     <ProjectReference Include="..\..\src\SnapLite\SnapLite.csproj" />
+    <None Update="settings.ini" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
