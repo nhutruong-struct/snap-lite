@@ -14,7 +14,7 @@ public sealed class RecordingSessionTests : IDisposable
     {
         using var started = new ManualResetEventSlim();
         using var ended = new ManualResetEventSlim();
-        var setup = RecordingSetup.Default with { Countdown = 0, SystemSound = false, ClickMark = true, ClickSound = true, Gif = gif };
+        var setup = RecordingSetup.Default with { Countdown = 0, SystemSound = false, ClickMark = true, ClickSound = true, Gif = gif, Stamp = Imaging.StampPlace.TopRight };
         var session = new RecordingSession(setup, started.Set, ended.Set);
         session.Begin(new RecordingRequest(new RectI(0, 0, 320, 240), setup, Path.Combine(_folder, name)), startsAt: 0);
         bool ok = WaitHandle.WaitAny([started.WaitHandle, ended.WaitHandle], 60_000) == 0;

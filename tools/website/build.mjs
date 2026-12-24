@@ -64,14 +64,15 @@ function page(lang) {
     [t('A whole window', 'Cả cửa sổ'), t('Point at it.', 'Trỏ vào cửa sổ.'), 'A'],
     [t('The full screen', 'Toàn màn hình'), t('With the taskbar, or without it.', 'Có hoặc không có thanh tác vụ.'), 'F W'],
     [t('The same area again', 'Lại đúng vùng cũ'), t('The one you chose last time.', 'Vùng bạn đã chọn ở lần trước.'), 'R'],
+    [t('With the date and time', 'Kèm ngày giờ'), t('In one of six places in every picture. Turn it on in the settings.', 'Ở một trong sáu vị trí trên mỗi ảnh. Bật trong Cài đặt.')],
     [t('A color', 'Mã màu'), t('Copies the code of the pixel under the mouse.', 'Copy mã màu của điểm ảnh dưới con trỏ.'), 'C'],
     [t('An open menu', 'Menu đang mở'), t('<i>Capture in 5 seconds</i> in the tray menu gives you time to open it.', 'Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ, chọn <i>Chụp sau 5 giây</i>, rồi mở menu cần chụp.')],
   ];
   const recording = [
     [t('MP4 or GIF', 'MP4 hoặc GIF'), t('MP4 at 30 or 60 frames per second, or a GIF that plays by itself in a chat or on a web page.', 'MP4 ở 30 hoặc 60 khung hình mỗi giây, hoặc ảnh động GIF tự chạy trong khung chat hay trang web.')],
     [t('Sound', 'Âm thanh'), t('The sound of the computer, your microphone, or both.', 'Tiếng của máy tính, micro của bạn, hoặc cả hai.')],
-    [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('Turn on a ring around every click, a sound, or both.', 'Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai.')],
-    [t('Pause, or start over', 'Tạm dừng, hoặc quay lại từ đầu'), t('Pauses are left out of the video. Discard leaves no file behind.', 'Đoạn tạm dừng không có trong video. Bấm Bỏ thì không để lại tệp nào.')],
+    [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('Turn on a ring around every click, a sound, or both. A clock can show the date and time.', 'Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai. Có thể thêm đồng hồ ngày giờ.')],
+    [t('Pause, or start over', 'Tạm dừng, hoặc quay lại từ đầu'), t('Pauses are left out of the video. SnapLite asks before it discards one, and leaves no file behind.', 'Đoạn tạm dừng không có trong video. SnapLite hỏi lại trước khi bỏ video, và không để lại tệp nào.')],
     [t('Sharp text', 'Chữ sắc nét'), t('Every frame has the same quality, also while you scroll. MP4 is at least Full HD where the computer has a hardware encoder.', 'Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.')],
     [t('Ready when you stop', 'Dừng là có ngay'), t('It is encoded while you record. The folder opens with the new file selected.', 'Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.')],
   ];
@@ -85,7 +86,7 @@ function page(lang) {
   const shortcuts = [
     [t('Everywhere', 'Ở bất cứ đâu'), [
       [t('Start a capture', 'Bắt đầu chụp'), kbd('PrtSc')],
-      [t('Save the full screen at once', 'Lưu ngay toàn màn hình'), kbd('Shift+PrtSc')],
+      [t('Capture the full screen at once', 'Chụp ngay toàn màn hình'), kbd('Shift+PrtSc')],
       [t('Record the screen, or stop', 'Quay màn hình, hoặc dừng quay'), kbd('Ctrl+PrtSc')],
       [t('Pause a recording, or go on', 'Tạm dừng, hoặc quay tiếp'), kbd('Ctrl+Shift+PrtSc')],
     ]],
@@ -377,7 +378,7 @@ function page(lang) {
   </div>
   <dl class="three" style="margin-top:clamp(36px,5vw,64px)">
     <div><dt>${t('Copy', 'Copy')} ${kbd('Ctrl+C')}</dt><dd>${t('Then paste it into a chat, an email or a document.', 'Rồi dán vào khung chat, email hoặc tài liệu.')}</dd></div>
-    <div><dt>${t('Save', 'Lưu')} ${kbd('Ctrl+S')}</dt><dd>${t('As PNG or JPG, in the folder you choose. <kbd>Shift+PrtSc</kbd> saves the full screen at once.', 'Thành PNG hoặc JPG, trong thư mục bạn chọn. <kbd>Shift+PrtSc</kbd> lưu ngay toàn màn hình.')}</dd></div>
+    <div><dt>${t('Save', 'Lưu')} ${kbd('Ctrl+S')}</dt><dd>${t('As PNG or JPG, in the folder you choose. <kbd>Shift+PrtSc</kbd> saves the full screen at once, and copies it too.', 'Thành PNG hoặc JPG, trong thư mục bạn chọn. <kbd>Shift+PrtSc</kbd> lưu ngay toàn màn hình, và copy luôn.')}</dd></div>
     <div><dt>${t('Pin', 'Ghim')} ${kbd('Ctrl+P')}</dt><dd>${t('Drag it, turn the wheel to zoom, <kbd>Ctrl</kbd> with the wheel to see through it, double-click to close it.', 'Kéo để dời, lăn chuột để phóng to thu nhỏ, giữ <kbd>Ctrl</kbd> và lăn để nhìn xuyên qua, bấm đúp để đóng.')}</dd></div>
   </dl>
 </div></section>

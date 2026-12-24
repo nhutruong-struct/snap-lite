@@ -5,7 +5,7 @@ namespace SnapLite.Overlay;
 
 /// <summary>
 /// The bar at an area that is about to be recorded: what goes into the video, how it starts, and the button to
-/// start. Every choice is written under its icon, so nothing has to be looked up in the settings.
+/// start. All buttons are icons of the same size; what a button does and what is chosen is said in its tooltip.
 /// </summary>
 internal sealed class RecordBar
 {
@@ -17,56 +17,55 @@ internal sealed class RecordBar
     public RectI Divider { get; }
     public UiButton[] Buttons { get; }
     public float Scale { get; }
-    public int LabelSize => (int)(11 * Scale);
-    public int ButtonTextSize => (int)(14 * Scale);
+    /// <summary>Pixels per unit of the grid that icons are drawn on.</summary>
+    public float IconScale => Bar.IconUnit * Scale;
 
-    public RecordBar(RectI selection, RectI monitor, float scale)
+    /// <param name="work">The monitor without its taskbar.</param>
+    public RecordBar(RectI selection, RectI work, float scale)
     {
         Scale = scale;
-        int pad = (int)(5 * scale), height = (int)(48 * scale);
-        var widths = new int[s_choices.Length];
-        int width = 2 * pad;
-        for (int i = 0; i < s_choices.Length; i++)
-        {
-            int label = 0;
-            foreach (string text in LabelsOf(s_choices[i])) label = Math.Max(label, TextPainter.MeasureWidth(text, LabelSize));
-            widths[i] = Math.Max((int)(52 * scale), label + (int)(14 * scale));
-            width += widths[i];
-        }
-        int divider = 2 * pad + 1, record = (int)(50 * scale) + TextPainter.MeasureWidth(Strings.Record, ButtonTextSize), close = (int)(36 * scale);
-        width += divider + record + pad + close;
-
-        Panel = UiButtons.Place(selection, monitor, (int)(10 * scale), width, height + 2 * pad);
-        int x = Panel.L + pad, y = Panel.T + pad;
+        int pad = (int)(Bar.Pad * scale), cell = (int)(Bar.Cell * scale), divider = 2 * pad + 1;
         Buttons = new UiButton[s_choices.Length + 2];
-        for (int i = 0; i < s_choices.Length; x += widths[i++]) Buttons[i] = new UiButton(s_choices[i], RectI.FromSize(x, y, widths[i], height));
-        Divider = RectI.FromSize(x + pad, y + pad, 1, height - 2 * pad);
-        x += divider;
-        Buttons[^2] = new UiButton(ButtonId.Record, RectI.FromSize(x, y, record, height));
-        Buttons[^1] = new UiButton(ButtonId.Close, RectI.FromSize(x + record + pad, y, close, height));
+        Panel = UiButtons.Place(selection, work, (int)(10 * scale), Buttons.Length * cell + divider + 2 * pad, cell + 2 * pad);
+        int x = Panel.L + pad, y = Panel.T + pad;
+        for (int i = 0; i < Buttons.Length; i++, x += cell)
+        {
+            if (i == s_choices.Length)
+            {
+                Divider = RectI.FromSize(x + pad, y + 2 * pad, 1, cell - 4 * pad);
+                x += divider;
+            }
+            var id = i < s_choices.Length ? s_choices[i] : i == s_choices.Length ? ButtonId.Record : ButtonId.Close;
+            Buttons[i] = new UiButton(id, RectI.FromSize(x, y, cell, cell));
+        }
     }
 
-    /// <summary>What stands under a choice.</summary>
-    public static string LabelOf(ButtonId id, RecordingSetup setup) => id switch
+    /// <summary>What is chosen, where a choice has more than on and off: part of its icon. Empty for all others.</summary>
+    public static string ValueOf(ButtonId id, RecordingSetup setup) => id switch
     {
-        ButtonId.SystemSound => Strings.ComputerSound,
-        ButtonId.Microphone => Strings.Microphone,
-        ButtonId.Pointer => Strings.Pointer,
-        ButtonId.ClickMark => Strings.ClickMark,
-        ButtonId.ClickSound => Strings.ClickSound,
-        ButtonId.Countdown => setup.Countdown == 0 ? Strings.NoCountdown : Strings.WaitSeconds(setup.Countdown),
-        ButtonId.FrameRate => $"{setup.Effective().Fps} fps",
-        ButtonId.Format => setup.Gif ? "GIF" : "MP4",
+        ButtonId.Countdown when setup.Countdown > 0 => $"{setup.Countdown}",
+        ButtonId.FrameRate => $"{setup.Effective().Fps}",
+        ButtonId.Format when setup.Gif => "GIF",
         _ => "",
     };
 
-    /// <summary>Every label a choice can have, so that the bar does not change its width when it is clicked.</summary>
-    private static IEnumerable<string> LabelsOf(ButtonId id) => id switch
+    /// <summary>What a choice does and how it stands, with the key that changes it.</summary>
+    public static string TipOf(ButtonId id, RecordingSetup setup)
     {
-        ButtonId.Countdown => RecordingSetup.Countdowns.Select(c => LabelOf(id, RecordingSetup.Default with { Countdown = c })),
-        ButtonId.FrameRate => [LabelOf(id, RecordingSetup.Default with { Fps = 60 })],
-        _ => [LabelOf(id, RecordingSetup.Default)],
-    };
+        if (!IsEnabled(id, setup)) return id == ButtonId.FrameRate ? Strings.FramesPerSecond(setup.Effective().Fps) : Strings.NoSoundInGif;
+        string Switch(string what) => $"{what}: {(IsOn(id, setup) ? Strings.SwitchedOn : Strings.SwitchedOff)}";
+        return id switch
+        {
+            ButtonId.SystemSound => Switch(Strings.SystemSoundTip) + " (S)",
+            ButtonId.Microphone => Switch(Strings.MicrophoneTip) + " (M)",
+            ButtonId.Pointer => Switch(Strings.PointerTip) + " (P)",
+            ButtonId.ClickMark => Switch(Strings.ClickMarkTip) + " (H)",
+            ButtonId.ClickSound => Switch(Strings.ClickSoundTip) + " (C)",
+            ButtonId.Countdown => (setup.Countdown == 0 ? Strings.NoCountdown : Strings.CountdownSeconds(setup.Countdown)) + " (T)",
+            ButtonId.FrameRate => Strings.FramesPerSecond(setup.Fps) + " (R)",
+            _ => (setup.Gif ? Strings.FormatGif : Strings.FormatMp4) + " (G)",
+        };
+    }
 
     /// <summary>Whether a choice means anything: a GIF has no sound, and a frame rate of its own.</summary>
     public static bool IsEnabled(ButtonId id, RecordingSetup setup) =>

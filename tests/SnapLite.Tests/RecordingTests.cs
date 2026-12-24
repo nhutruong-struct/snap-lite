@@ -1,5 +1,7 @@
+using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
+using SnapLite.Overlay;
 using SnapLite.Recording;
 
 namespace SnapLite.Tests;
@@ -95,10 +97,11 @@ public class FrameClockTests
     public void Slots_follow_the_clock_without_drifting()
     {
         var clock = new FrameClock(30);
-        Assert.Equal(0, clock.Due(0, out _));
-        Assert.Equal(-1, clock.Due(100_000, out long wait));
-        Assert.Equal(333_333 - 100_000, wait);
-        Assert.Equal(1, clock.Due(333_334, out _));
+        Assert.Equal(0, clock.Wait(0));
+        Assert.Equal((0, 1), clock.Take(0));
+        Assert.Equal(333_333 - 100_000, clock.Wait(100_000));
+        Assert.Equal(0, clock.Wait(333_334));
+        Assert.Equal((1, 1), clock.Take(333_334));
         // After an hour the slots still line up with real time: no rounding error adds up.
         Assert.Equal(10_000_000L * 3600, clock.TimeOf(30 * 3600));
         long total = 0;
@@ -107,19 +110,57 @@ public class FrameClockTests
     }
 
     [Fact]
-    public void A_short_hiccup_is_made_up_and_a_long_one_skipped_and_counted()
+    public void A_short_hiccup_is_made_up_for_with_every_frame()
     {
         var clock = new FrameClock(60);
-        clock.Due(0, out _);
+        clock.Take(0);
         long late = 5 * 10_000_000L / 60 + 10;
-        for (int slot = 1; slot <= 5; slot++) Assert.Equal(slot, clock.Due(late, out _));
-        Assert.Equal(-1, clock.Due(late, out _));
+        for (int slot = 1; slot <= 5; slot++) Assert.Equal((slot, 1), clock.Take(late));
+        Assert.True(clock.Wait(late) > 0);
         Assert.Equal(0, clock.Skipped);
-        Assert.Equal(100, clock.Due(100 * 10_000_000L / 60 + 10, out _));
-        Assert.Equal(94, clock.Skipped);
-        clock.Miss();
-        Assert.Equal(95, clock.Skipped);
-        Assert.Equal(101, clock.Next);
+    }
+
+    /// <summary>What the encoder did in a recording of a whole 4K screen: 43 frames were missing, and the rest came too early.</summary>
+    [Fact]
+    public void A_pause_of_the_encoder_leaves_no_hole()
+    {
+        var clock = new FrameClock(60);
+        clock.Take(0);
+        long now = 48 * 10_000_000L / 60 + 10, end = clock.Next;
+        int frames = 0;
+        for (; clock.Wait(now) == 0; now += 5_0000, frames++) // it takes a frame every 5 ms again
+        {
+            var (slot, slots) = clock.Take(now);
+            Assert.Equal(end, slot); // each starts where the one before it ends
+            Assert.InRange(slots, 1, 2);
+            end = slot + slots;
+        }
+        Assert.InRange(frames, 24, 45);
+        Assert.Equal(end, frames + 1 + clock.Skipped);
+        Assert.InRange(now, 0, 11_000_000); // caught up within 0.3 s
+        // Seconds without a frame: one stays for all of them, and the next is on time.
+        now += 5 * 10_000_000L;
+        Assert.InRange(clock.Take(now).Slots, 290, 310);
+        Assert.Equal(1, clock.Take(now).Slots);
+        Assert.True(clock.Wait(now) > 0);
+    }
+
+    [Theory]
+    [InlineData(45)]
+    [InlineData(22)]
+    [InlineData(9)]
+    public void An_encoder_that_is_too_slow_gets_fewer_frames_and_stays_close(int speed)
+    {
+        var clock = new FrameClock(60);
+        long worst = 0;
+        for (long now = 0; now < 20 * 10_000_000L; now += 10_000_000 / speed) // a frame whenever it can take one
+        {
+            if (clock.Wait(now) > 0) continue;
+            worst = Math.Max(worst, now - clock.TimeOf(clock.Next));
+            clock.Take(now);
+        }
+        Assert.InRange(worst, 0, 25_000_000L);
+        Assert.InRange(clock.Next, 20 * 60 - 150, 20 * 60 + 1);
     }
 }
 
@@ -439,6 +480,52 @@ public sealed unsafe class Mp4WriterTests : IDisposable
         Assert.Equal(Mf.FormatAac, info.AudioFormat);
         Assert.InRange(info.AudioStart, 0, 300_000);
         Assert.InRange(info.AudioEnd, 19_000_000, 20_500_000);
+    }
+
+    /// <summary>The file keeps only how long each frame is, so one before a hole has to say that it stays.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_frame_that_stays_keeps_what_follows_in_its_place(bool onGpu, bool hardware)
+    {
+        // A long hole; then short ones, as an encoder that is too slow for a while leaves them.
+        static int Slots(int slot) => slot == 40 ? 43 : slot is >= 90 and < 240 && slot % 2 == 1 ? 2 : 1;
+        string path = Path.Combine(_folder, $"stays-{onGpu}-{hardware}.mp4");
+        var starts = new List<int>();
+        var (device, context) = onGpu ? Direct3D.CreateDevice() : default;
+        try
+        {
+            using var writer = new Mp4Writer(path, 640, 360, 60, audio: true, device, hardware);
+            writer.WriteAudio(Tone(Mp4Writer.AudioRate * 5), 0);
+            for (int slot = 0; slot < 300; slot += Slots(slot))
+            {
+                starts.Add(slot);
+                nint frame;
+                while ((frame = writer.NewFrame()) == 0) Thread.Sleep(1);
+                if (!writer.OnGpu) writer.Fill(frame, (rows, pitch) => Pattern(rows, pitch, 640, 360, slot));
+                else Com.Release(writer.TextureOf(frame, out _));
+                writer.WriteFrame(frame, slot, Slots(slot));
+            }
+            Assert.Equal(0, writer.Finish());
+        }
+        finally
+        {
+            Com.Release(context);
+            Com.Release(device);
+        }
+        var info = Mp4Info.Read(path);
+        Assert.Equal(onGpu ? starts.Count : 300, info.Frames);
+        Assert.Equal(0, info.FirstFrame);
+        Assert.InRange(info.LastFrameEnd, 49_990_000, 50_010_000);
+        Assert.InRange(info.AudioEnd, 49_800_000, 50_500_000);
+        if (!onGpu) return;
+        var times = Mp4Info.FrameTimes(path);
+        Assert.Equal(starts, times.Select(t => (int)Math.Round(t * 60 / 1e7)));
+        // Seeking goes by the index: it lands on the last frame that stands for itself, not one from somewhere else.
+        long found = Mp4Info.FrameTimes(path, from: 40_000_000)[0];
+        Assert.Contains(found, times);
+        Assert.InRange(found, 0, 40_000_000);
     }
 
     private static short[] Tone(int frames)
@@ -800,6 +887,7 @@ public class RecorderBarTests
         Assert.Equal(Strings.PreparingVideo, RecorderBarLayout.TimeText(RecorderState.Preparing, default));
         Assert.Equal("00:00:05", RecorderBarLayout.TimeText(RecorderState.Recording, five));
         Assert.Equal("00:00:05", RecorderBarLayout.TimeText(RecorderState.Paused, five));
+        Assert.Equal("00:00:05", RecorderBarLayout.TimeText(RecorderState.Asking, five));
         Assert.Equal(Strings.SavingVideo, RecorderBarLayout.TimeText(RecorderState.Saving, five));
     }
 
@@ -811,16 +899,49 @@ public class RecorderBarTests
         Assert.Equal(expected, RecorderBarLayout.Elapsed(TimeSpan.FromSeconds(seconds)));
 
     [Fact]
-    public void Bar_goes_above_the_area_then_below_then_inside()
+    public void The_bar_takes_the_place_of_the_one_before_and_leaves_the_taskbar_free()
     {
         var monitor = new RectI(0, 0, 1920, 1080);
-        var panel = RectI.FromSize(0, 0, 300, 40);
-        var above = RecorderBarLayout.Place(panel, new RectI(400, 300, 1000, 800), monitor, 1);
-        Assert.True(above.Y + panel.Height <= 300);
-        var below = RecorderBarLayout.Place(panel, new RectI(400, 10, 1000, 800), monitor, 1);
-        Assert.True(below.Y >= 800);
-        var inside = RecorderBarLayout.Place(panel, monitor, monitor, 1);
-        Assert.True(monitor.Contains(RectI.FromSize(inside.X, inside.Y, panel.Width, panel.Height)));
+        var work = monitor with { B = 1032 };
+        var panel = new RecorderBarLayout(null, 1).Panel;
+        RectI At(RectI area) => panel.Offset(RecorderBarLayout.Place(panel, area, work, 1).X, RecorderBarLayout.Place(panel, area, work, 1).Y);
+        foreach (var area in new[] { new RectI(400, 300, 1000, 800), new RectI(400, 300, 1000, 1000), monitor })
+        {
+            var before = new RecordBar(area, work, 1).Panel;
+            Assert.Equal((before.T, before.B), (At(area).T, At(area).B));
+            Assert.InRange(before.L + before.R - At(area).L - At(area).R, -2, 2); // both in the middle
+        }
+        Assert.True(At(new RectI(400, 300, 1000, 800)).T >= 800);
+        Assert.True(At(new RectI(400, 300, 1000, 1000)).B <= 300);
+        Assert.True(work.Contains(At(monitor)));
+        Assert.True(work.Contains(At(new RectI(0, 960, 200, 1020))));
+    }
+
+    [Fact]
+    public void Its_buttons_are_as_large_as_those_of_the_bar_before()
+    {
+        foreach (float scale in new[] { 1, 1.25f, 1.5f, 2 })
+        {
+            var before = new RecordBar(new RectI(400, 300, 1000, 800), new RectI(0, 0, 3840, 2160), scale);
+            var bar = new RecorderBarLayout(null, scale);
+            Assert.Equal(before.Panel.Height, bar.Panel.Height);
+            foreach (var r in new[] { bar.Pause, bar.Stop, bar.Discard })
+                Assert.Equal((before.Buttons[0].Rect.Width, before.Buttons[0].Rect.Height), (r.Width, r.Height));
+        }
+    }
+
+    [Fact]
+    public void Tooltips_say_what_a_button_does_now_and_which_keys_do_the_same()
+    {
+        Hotkey stop = new(Modifiers.Ctrl, Win32.VK_SNAPSHOT), pause = new(Modifiers.Alt, 'P');
+        string Tip(RecorderButton button, RecorderState state) => RecorderBarLayout.TipOf(button, state, stop, pause);
+        Assert.Equal($"{Strings.Pause} (Alt+P)", Tip(RecorderButton.Pause, RecorderState.Recording));
+        Assert.Equal($"{Strings.Resume} (Alt+P)", Tip(RecorderButton.Pause, RecorderState.Paused));
+        Assert.Equal($"{Strings.StopAndSave} (Ctrl+PrtSc)", Tip(RecorderButton.Stop, RecorderState.Recording));
+        Assert.Equal($"{Strings.CancelRecording} (Ctrl+PrtSc)", Tip(RecorderButton.Stop, RecorderState.Preparing));
+        Assert.Equal(Strings.DiscardVideo, Tip(RecorderButton.Discard, RecorderState.Recording));
+        Assert.Equal(Strings.MoveBar, Tip(RecorderButton.Move, RecorderState.Recording));
+        Assert.Equal(Strings.Pause, RecorderBarLayout.TipOf(RecorderButton.Pause, RecorderState.Recording, stop, default));
     }
 
     [Fact]

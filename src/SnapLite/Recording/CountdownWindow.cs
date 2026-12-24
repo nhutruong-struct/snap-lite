@@ -13,14 +13,7 @@ internal static class CountdownFace
     /// <param name="left">Time left, in 100 ns units.</param>
     public static int NumberFor(long left) => (int)((left + RecordingClock.Second - 1) / RecordingClock.Second);
 
-    /// <summary>In the middle of the area, moved so that all of it is on the monitor.</summary>
-    public static RectI Place(RectI area, RectI monitor, float scale)
-    {
-        int size = SizeOf(scale);
-        int x = Math.Clamp(area.L + (area.Width - size) / 2, monitor.L, Math.Max(monitor.L, monitor.R - size));
-        int y = Math.Clamp(area.T + (area.Height - size) / 2, monitor.T, Math.Max(monitor.T, monitor.B - size));
-        return RectI.FromSize(x, y, size, size);
-    }
+    public static RectI Place(RectI area, RectI monitor, float scale) => RectI.InMiddle(area, monitor, SizeOf(scale), SizeOf(scale));
 
     /// <param name="part">How much of the whole time is left, from 1 to 0.</param>
     public static void Paint(Surface s, int number, float part, float scale)

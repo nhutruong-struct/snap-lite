@@ -4,8 +4,8 @@ using SnapLite.Interop;
 namespace SnapLite.Recording;
 
 /// <summary>
-/// Draws the latest picture into a frame of the video on the GPU, and the mouse pointer and the marks of its clicks over
-/// it: every frame has the pointer in its own place, however rarely the screen itself is refreshed.
+/// Draws the latest picture into a frame of the video on the GPU, and the mouse pointer, the marks of its clicks and
+/// the time over it: every frame has the pointer in its own place, however rarely the screen itself is refreshed.
 /// A plain copy of the picture will not do, although it looks the same: with NVIDIA's encoder, a frame that was copied
 /// showed what was drawn into the picture after the copy, in most frames of the first 200 ms.
 /// </summary>
@@ -23,6 +23,12 @@ internal sealed unsafe class FramePainter : IDisposable
     /// <summary>The ring of a click, once for every step of its way.</summary>
     private readonly List<nint> _ring = [];
     private readonly int _ringSize;
+    private readonly Stamp _stamp;
+    private readonly float _scale; // of the monitor, in the video
+    /// <summary>What to add to a moment for the time of day, in the same 100 ns units.</summary>
+    private readonly long _timeOfDay = DateTime.Now.Ticks - RecordingClock.Now;
+    private long _second;
+    private nint _stamped;
 
     /// <summary>The pointer as it looks on black and on white, once for every step of its animation.</summary>
     private readonly List<(nint OnBlack, nint OnWhite)> _steps = [];
@@ -34,9 +40,12 @@ internal sealed unsafe class FramePainter : IDisposable
     /// <param name="path">The way of the pointer, if it is to be drawn.</param>
     /// <param name="rings">The clicks, if they are to be marked.</param>
     /// <param name="screenScale">Of the monitor: 1.5 for 150 %.</param>
-    public FramePainter(nint device, VideoPlan plan, nint picture, PointerPath? path, ClickRings? rings = null, float screenScale = 1)
+    /// <param name="stamp">Where the date and time go, if at all.</param>
+    public FramePainter(nint device, VideoPlan plan, nint picture, PointerPath? path, ClickRings? rings = null, float screenScale = 1,
+        StampPlace stamp = StampPlace.None)
     {
-        (_device, _plan, _path, _rings) = (device, plan, path, rings);
+        (_device, _plan, _path, _rings, _stamp) = (device, plan, path, rings, new Stamp(stamp));
+        _scale = screenScale * ScaleX; // after the plan, which it depends on
         try
         {
             _picture = Direct3D.CreateView(device, picture);
@@ -46,14 +55,13 @@ internal sealed unsafe class FramePainter : IDisposable
             _exact = Direct3D.CreateSampler(device, smooth: false);
             _sampler = Direct3D.CreateSampler(device, smooth: plan.IsReduced);
             _context = Com.Get(device, 27, 0, "CreateDeferredContext");
-            if (rings == null) return;
             _blending = Direct3D.CreateBlending(device);
-            float scale = screenScale * ScaleX;
-            _ringSize = ClickRings.SizeOf(scale);
+            if (rings == null) return;
+            _ringSize = ClickRings.SizeOf(_scale);
             var pixels = new uint[_ringSize * _ringSize];
             for (int step = 0; step < ClickRings.Steps; step++)
             {
-                ClickRings.Draw(pixels, _ringSize, step, scale);
+                ClickRings.Draw(pixels, _ringSize, step, _scale);
                 fixed (uint* p = pixels) _ring.Add(View(p, _ringSize, _ringSize));
             }
         }
@@ -86,6 +94,7 @@ internal sealed unsafe class FramePainter : IDisposable
             }
         }
         DrawRings(target, moment);
+        DrawTime(target, moment);
         Com.Release(target);
         // As one call: Media Foundation uses the same device from its own threads and must not come between.
         nint commands = Com.Get(_context, 114, 0, "FinishCommandList");
@@ -106,6 +115,26 @@ internal sealed unsafe class FramePainter : IDisposable
             var place = RectI.FromSize((int)MathF.Round(x - _ringSize / 2f), (int)MathF.Round(y - _ringSize / 2f), _ringSize, _ringSize);
             Direct3D.DrawOver(_context, target, place, [_ring[step]], _exact, _vertex, _pixel);
         }
+        Direct3D.SetBlending(_context, 0);
+    }
+
+    /// <summary>The time of day at that moment. Its picture is made anew once a second.</summary>
+    private void DrawTime(nint target, long moment)
+    {
+        long second = (moment + _timeOfDay) / RecordingClock.Second;
+        if (second != _second)
+        {
+            _second = second;
+            _stamp.Time = new DateTime(second * RecordingClock.Second);
+            if (_stamp.Fit(new RectI(0, 0, _plan.Width, _plan.Height), _scale))
+            {
+                Com.Release(ref _stamped);
+                fixed (uint* p = _stamp.Pixels) _stamped = View(p, _stamp.Rect.Width, _stamp.Rect.Height);
+            }
+        }
+        if (_stamp.Rect.IsEmpty) return;
+        Direct3D.SetBlending(_context, _blending);
+        Direct3D.DrawOver(_context, target, _stamp.Rect, [_stamped], _exact, _vertex, _pixel);
         Direct3D.SetBlending(_context, 0);
     }
 
@@ -166,6 +195,6 @@ internal sealed unsafe class FramePainter : IDisposable
     {
         Unload();
         foreach (nint o in _ring) Com.Release(o);
-        foreach (nint o in (ReadOnlySpan<nint>)[_context, _picture, _vertex, _pixel, _pointer, _exact, _sampler, _blending]) Com.Release(o);
+        foreach (nint o in (ReadOnlySpan<nint>)[_stamped, _context, _picture, _vertex, _pixel, _pointer, _exact, _sampler, _blending]) Com.Release(o);
     }
 }

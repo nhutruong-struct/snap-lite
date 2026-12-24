@@ -42,7 +42,7 @@ internal sealed unsafe class Session : IDisposable
     public readonly DrawingStyle Style = new();
     public readonly OverlayController C;
 
-    public Session(int width = 1280, int height = 800, float scale = 1, List<RectI>? windows = null, bool record = false, RectI last = default)
+    public Session(int width = 1280, int height = 800, float scale = 1, List<RectI>? windows = null, bool record = false, RectI last = default, Stamp? stamp = null)
     {
         Image = new Bitmap32(width, height);
         Host.Monitor = Image.Bounds;
@@ -54,7 +54,7 @@ internal sealed unsafe class Session : IDisposable
         for (int i = 0; i < 14; i++)
             TextPainter.Draw(s, $"Row {i + 1}: account jane.doe - balance 12,345,678 - sample note", 60, 80 + i * 46, 22, 0xFF202830);
         C = new OverlayController(Image, Style, Host, windows?.Select((w, i) => new AppWindow(i + 1, w)).ToList(),
-            record ? RecordingSetup.Default : null, last, magnify: true);
+            record ? RecordingSetup.Default : null, last, magnify: true, stamp);
     }
 
     public void Drag(int x1, int y1, int x2, int y2, bool shift = false)

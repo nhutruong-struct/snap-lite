@@ -45,6 +45,7 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 - **Vẽ lên ảnh.** Bút vẽ, đường thẳng, mũi tên, khung chữ nhật, khung tròn, tô sáng, chữ, đánh số bước và làm mờ, có hoàn tác và làm lại.
 - **Copy, lưu hoặc ghim.** Copy vào clipboard, lưu thành PNG hoặc JPG, hoặc ghim ảnh lên màn hình trong lúc làm việc.
 - **Quay màn hình.** Thành MP4 ở 30 hoặc 60 fps, kèm âm thanh máy tính và micro, hoặc thành ảnh động GIF. Có đếm ngược, tạm dừng, vòng tròn hoặc tiếng cho mỗi cú bấm chuột.
+- **Ngày giờ, nếu bạn muốn.** Ở một trong sáu vị trí trên mỗi ảnh, và thành đồng hồ chạy trong mỗi video.
 - **Nhỏ.** Tệp exe 2,3 MB, dùng 3,5 đến 5,5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ.
 - **Riêng tư.** Không tải lên, không tài khoản, không truy cập mạng.
 - **Mang theo được.** Để `settings.ini` cạnh tệp exe rồi mang cả hai đi.
@@ -84,7 +85,7 @@ Trong lúc chọn, kính lúp cạnh con trỏ phóng to các pixel và cho bi�
 
 Bấm chuột phải để quay lại và chọn thứ khác. Những gì đã vẽ vẫn nằm trong ảnh.
 
-`Shift+PrtSc` lưu thẳng toàn màn hình thành tệp. Có gồm thanh tác vụ hay không là một tùy chọn trong Cài đặt, và menu ở khay có cả hai lựa chọn.
+`Shift+PrtSc` chụp ngay toàn màn hình: ảnh được lưu thành tệp và có luôn trong clipboard để bạn dán. Có gồm thanh tác vụ hay không là một tùy chọn trong Cài đặt, và menu ở khay có cả hai lựa chọn.
 
 ### Vẽ
 
@@ -119,7 +120,7 @@ Nhấn `Ctrl+P`, hoặc bấm biểu tượng ghim trên thanh công cụ. Ảnh
 | Thao tác | Phím |
 |---|---|
 | Bắt đầu chụp | `PrtSc`, hoặc bấm biểu tượng ở khay |
-| Lưu ngay toàn màn hình | `Shift+PrtSc` |
+| Chụp ngay toàn màn hình: vừa lưu vừa copy | `Shift+PrtSc` |
 | Quay màn hình, hoặc dừng quay | `Ctrl+PrtSc` |
 | Tạm dừng, hoặc quay tiếp | `Ctrl+Shift+PrtSc` |
 | Copy | `Ctrl+C` hoặc `Enter` |
@@ -138,7 +139,7 @@ Nhấn `Ctrl+P`, hoặc bấm biểu tượng ghim trên thanh công cụ. Ảnh
 ## Quay màn hình
 
 1. Nhấn `Ctrl+PrtSc`, hoặc chọn **Quay video màn hình** trong menu ở khay.
-2. Chọn phần cần quay [như khi chụp ảnh](#chọn-phần-cần-chụp). Một thanh hiện ra cạnh vùng chọn với những gì sẽ có trong video:
+2. Chọn phần cần quay [như khi chụp ảnh](#chọn-phần-cần-chụp). Một thanh biểu tượng hiện ra cạnh vùng chọn với những gì sẽ có trong video. Trỏ vào một biểu tượng để đọc nó làm gì và đang chọn gì; bấm vào nó, hoặc nhấn phím của nó, để đổi:
 
    | Lựa chọn | Phím | Lúc đầu |
    |---|---|---|
@@ -152,9 +153,11 @@ Nhấn `Ctrl+P`, hoặc bấm biểu tượng ghim trên thanh công cụ. Ảnh
    | Định dạng: MP4 hoặc GIF | `G` | MP4 |
 
    SnapLite nhớ lựa chọn của bạn cho lần quay sau.
-3. Bấm nút đỏ **Quay** hoặc nhấn `Enter`. Đếm ngược chạy ở giữa vùng chọn, rồi bắt đầu quay.
-4. Một thanh nhỏ cạnh vùng quay cho biết thời gian, có **Tạm dừng**, **Dừng** và **Bỏ**. Bạn kéo nó sang chỗ khác được, và nó không có trong video. `Ctrl+Shift+PrtSc` cũng tạm dừng và quay tiếp. Những gì diễn ra lúc tạm dừng không vào video, kể cả âm thanh. **Bỏ** cần bấm lần thứ hai, sau đó dừng quay mà không giữ lại tệp.
-5. Để dừng, bấm **Dừng**, bấm biểu tượng ở khay, hoặc nhấn `Ctrl+PrtSc` lần nữa. Thư mục mở ra với video mới được chọn sẵn.
+3. Bấm nút đỏ hoặc nhấn `Enter`. Đếm ngược chạy ở giữa vùng chọn, rồi bắt đầu quay.
+4. Một thanh nhỏ cạnh vùng quay cho biết thời gian, có các biểu tượng để tạm dừng, dừng và bỏ video. Nếu nó che chỗ bạn cần thao tác, nắm vào các dấu chấm ở đầu bên trái rồi kéo đi chỗ khác. Thanh này không có trong video.
+   - **Tạm dừng:** `Ctrl+Shift+PrtSc` cũng làm việc này, nhấn lần nữa để quay tiếp. Những gì diễn ra lúc tạm dừng không vào video, kể cả âm thanh.
+   - **Bỏ video:** SnapLite tạm dừng, phát tiếng cảnh báo của Windows và hỏi bạn muốn bỏ video hay quay tiếp. Cả câu hỏi lẫn tiếng cảnh báo đều không có trong video.
+5. Để dừng, bấm nút đỏ, bấm biểu tượng ở khay, hoặc nhấn `Ctrl+PrtSc` lần nữa. Thư mục mở ra với video mới được chọn sẵn.
 
 Video được mã hóa ngay trong lúc quay nên dừng là có ngay.
 
@@ -162,6 +165,7 @@ Video được mã hóa ngay trong lúc quay nên dừng là có ngay.
 - **GIF:** tự chạy trong khung chat, tài liệu và trang web. GIF không có tiếng, 15 khung hình mỗi giây, tối đa Full HD, và lặp lại từ đầu. Hợp với đoạn ngắn quay một ứng dụng; quay phim hay game thì tệp rất lớn.
 - **Độ nét:** khung hình nào cũng được mã hóa cùng một chất lượng, nên chữ vẫn nét khi cuộn trang hay chuyển cửa sổ. Khi máy có bộ mã hóa phần cứng, vùng nhỏ hơn Full HD được phóng lên ít nhất Full HD trong video MP4, bằng cách lặp lại pixel nên không bị mờ. Màn hình đứng yên tốn rất ít dung lượng, phim hay game tốn nhiều hơn hẳn.
 - **Âm thanh:** nếu không có loa hoặc micro, video vẫn được quay mà không có phần đó, và thông báo cuối cùng cho bạn biết.
+- **Ngày giờ:** chọn vị trí trong Cài đặt, một đồng hồ sẽ chạy trong video từ khung hình đầu tới khung hình cuối.
 - **Trong lúc quay:** màn hình không tắt và máy không ngủ.
 - **Nếu bị ngắt giữa chừng** vì lỗi hoặc mất điện, video vẫn phát được tới khoảng giây cuối cùng.
 - **Vùng lớn:** vùng nào lớn hơn 4096×2304, chẳng hạn nhiều màn hình cùng lúc, được thu nhỏ cho vừa, và thanh quay có báo.
@@ -173,8 +177,8 @@ Bấm chuột phải vào biểu tượng ở khay rồi chọn **Cài đặt…
 
 | Trang | Chỉnh được gì |
 |---|---|
-| **Chụp ảnh** | Thư mục, PNG hoặc JPG và chất lượng, có hỏi nơi lưu hay không, thông báo sau khi lưu, con trỏ chuột trong ảnh, thanh tác vụ trong ảnh toàn màn hình, kính lúp |
-| **Quay video** | Thư mục, có mở thư mục khi quay xong hay không, và thiết lập ban đầu cho mỗi lần quay: định dạng, khung hình, đếm ngược, âm thanh và chuột |
+| **Chụp ảnh** | Thư mục, PNG hoặc JPG và chất lượng, có hỏi nơi lưu hay không, thông báo sau khi lưu, con trỏ chuột trong ảnh, thanh tác vụ trong ảnh toàn màn hình, kính lúp, ngày giờ trong ảnh và vị trí của nó |
+| **Quay video** | Thư mục, có mở thư mục khi quay xong hay không, và thiết lập ban đầu cho mỗi lần quay: định dạng, khung hình, đếm ngược, âm thanh và chuột, ngày giờ trong video và vị trí của nó |
 | **Phím tắt** | Bốn phím tắt dùng được ở bất cứ đâu |
 | **Chung** | Ngôn ngữ, giao diện sáng hoặc tối, mở cùng Windows |
 | **Giới thiệu** | Phiên bản, trang web và bản mới nhất |

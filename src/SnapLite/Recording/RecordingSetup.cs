@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using SnapLite.Imaging;
 
 namespace SnapLite.Recording;
 
@@ -14,8 +15,10 @@ namespace SnapLite.Recording;
 /// <param name="ClickMark">Shows a circle in the video wherever the mouse is clicked.</param>
 /// <param name="ClickSound">Adds a short click to the sound for every mouse click in the area.</param>
 /// <param name="Gif">Saves an animated picture instead of a video: it plays anywhere by itself, but has no sound.</param>
+/// <param name="Stamp">Where the date and time run along in the video, if at all.</param>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly record struct RecordingSetup(int Fps, int Countdown, bool SystemSound, bool Microphone, bool Pointer, bool ClickMark, bool ClickSound, bool Gif)
+internal readonly record struct RecordingSetup(int Fps, int Countdown, bool SystemSound, bool Microphone, bool Pointer, bool ClickMark, bool ClickSound, bool Gif,
+    StampPlace Stamp = StampPlace.None)
 {
     public static readonly RecordingSetup Default = new(Fps: 30, Countdown: 3, SystemSound: true, Microphone: false, Pointer: true, ClickMark: false, ClickSound: false, Gif: false);
     public static readonly int[] Countdowns = [0, 3, 5, 10];

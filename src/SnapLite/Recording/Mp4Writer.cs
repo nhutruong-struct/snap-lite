@@ -20,7 +20,11 @@ internal sealed unsafe class Mp4Writer : IDisposable
     private nint _writer, _allocator, _manager;
     private readonly uint _video, _audio;
     private readonly FrameClock _clock;
-    private bool _finished;
+    private readonly string _path;
+    /// <summary>Frames that stay for more than one slot, where Media Foundation does not see to it.</summary>
+    private readonly List<(long Frame, int Slots)> _stays = [];
+    private long _frames;
+    private bool _finished, _complete;
 
     public int Width { get; }
     public int Height { get; }
@@ -35,7 +39,7 @@ internal sealed unsafe class Mp4Writer : IDisposable
     /// <param name="allowHardware">Whether a hardware encoder may be used.</param>
     public Mp4Writer(string path, int width, int height, int fps, bool audio, nint device, bool allowHardware)
     {
-        (Width, Height, HasAudio, _clock) = (width, height, audio, new FrameClock(fps));
+        (Width, Height, HasAudio, _clock, _path) = (width, height, audio, new FrameClock(fps), path);
         nint attributes = 0, output = 0, input = 0, encoding = 0;
         try
         {
@@ -251,12 +255,22 @@ internal sealed unsafe class Mp4Writer : IDisposable
     public delegate void FillPixels(byte* rows, int pitch);
 
     /// <summary>Writes a frame from <see cref="NewFrame"/> into a slot and releases it.</summary>
-    public void WriteFrame(nint frame, long slot)
+    /// <param name="slots">
+    /// How many slots it stays. With frames in memory, Media Foundation repeats it as often; with textures, the lengths
+    /// in the file are put right at the end.
+    /// </param>
+    public void WriteFrame(nint frame, long slot, int slots = 1)
     {
         try
         {
-            Mf.SetSampleTime(frame, _clock.TimeOf(slot), _clock.DurationOf(slot));
-            lock (_lock) if (!_finished) Com.Check(Com.Call(_writer, 6, (nint)_video, frame), "WriteSample video");
+            Mf.SetSampleTime(frame, _clock.TimeOf(slot), _clock.TimeOf(slot + slots) - _clock.TimeOf(slot));
+            lock (_lock)
+            {
+                if (_finished) return;
+                Com.Check(Com.Call(_writer, 6, (nint)_video, frame), "WriteSample video");
+                if (slots > 1 && OnGpu) _stays.Add((_frames, slots));
+                _frames++;
+            }
         }
         finally { Com.Release(frame); }
     }
@@ -295,7 +309,9 @@ internal sealed unsafe class Mp4Writer : IDisposable
         {
             if (_finished) return 0;
             _finished = true;
-            return Com.Call(_writer, 11);
+            int hr = Com.Call(_writer, 11);
+            _complete = hr >= 0;
+            return hr;
         }
     }
 
@@ -306,8 +322,12 @@ internal sealed unsafe class Mp4Writer : IDisposable
             _finished = true;
             if (_allocator != 0) Com.Call(_allocator, 4); // UninitializeSampleAllocator
             Com.Release(ref _allocator);
-            Com.Release(ref _writer);
+            Com.Release(ref _writer); // closes the file
             Com.Release(ref _manager);
+            if (!_complete || _stays.Count == 0) return;
+            _complete = false;
+            try { Mp4Lengths.Apply(_path, _video + 1, _clock.Fps, _stays); }
+            catch (Exception ex) { ErrorLog.Write(ex); } // it plays without
         }
     }
 }

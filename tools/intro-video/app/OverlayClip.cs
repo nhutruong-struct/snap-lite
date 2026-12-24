@@ -20,14 +20,14 @@ internal sealed unsafe class OverlayClip : Clip, IOverlayHost
 
     /// <param name="desktop">The desktop as rows of BGRA pixels.</param>
     /// <param name="windows">From front to back: where they are, and the parts that light up in them.</param>
-    public OverlayClip(string folder, string name, string desktop, PointI mouse, (RectI Bounds, RectI[] Regions)[] windows, bool record = false, RectI last = default)
+    public OverlayClip(string folder, string name, string desktop, PointI mouse, (RectI Bounds, RectI[] Regions)[] windows, bool record = false, RectI last = default, Stamp? stamp = null)
         : base(folder, name, mouse.X, mouse.Y)
     {
         _image = new Bitmap32(Width, Height);
         using (var file = File.OpenRead(desktop)) file.ReadExactly(new Span<byte>(_image.Bits, Width * Height * 4));
         _windows = [.. windows.Select((w, i) => (new AppWindow(i + 1, w.Bounds), w.Regions))];
         // No wait: the scene shows a countdown in a clip of its own.
-        _c = new OverlayController(_image, _style, this, [.. _windows.Select(w => w.Window)], record ? RecordingSetup.Default : null, last, magnify: true);
+        _c = new OverlayController(_image, _style, this, [.. _windows.Select(w => w.Window)], record ? RecordingSetup.Default : null, last, magnify: true, stamp);
         _c.MouseMove(mouse);
     }
 

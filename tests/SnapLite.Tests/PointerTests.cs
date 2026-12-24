@@ -26,7 +26,7 @@ public class PointerPathTests
         int seen = 0;
         for (int frame = 0; frame < 100; frame++)
         {
-            long now = 1100 * Ms + frame * RecordingClock.Second / 60;
+            long now = 1150 * Ms + frame * RecordingClock.Second / 60;
             var p = path.For(now)!.Value;
             Assert.Equal((500, 7), (p.Y, p.Cursor));
             int last = newest.FindLast(n => n.Ms * Ms <= now).X;
@@ -34,7 +34,28 @@ public class PointerPathTests
             (x, seen) = (p.X, last);
         }
         Assert.Contains(0, jerky); // the newest place alone stands still in some frames
-        Assert.All(steps, s => Assert.InRange(s, 33.3f - 0.5f, 33.3f + 0.5f));
+        Assert.All(steps, s => Assert.InRange(s, 33.3f * 0.85f, 33.3f * 1.15f));
+    }
+
+    /// <summary>
+    /// A place is heard of some milliseconds after the hand was there, never the same number of them. In a recording
+    /// over Remote Desktop, the steps of the pointer were 32 % off those around them.
+    /// </summary>
+    [Fact]
+    public void Places_that_come_early_or_late_do_not_make_it_jerk()
+    {
+        int[] gaps = [16, 31, 17, 45, 32, 30, 48, 15, 33], late = [0, 9, 3, 14, 1, 11, 6, 0, 13, 4, 8];
+        var path = new PointerPath();
+        for ((int t, int i) = (1000, 0); t < 3000; t += gaps[i++ % gaps.Length])
+            path.Add((t + late[i % late.Length]) * Ms, new PointI(t * 2, 500), cursor: 7);
+        var steps = new List<float>();
+        for (int frame = 0; frame < 100; frame++)
+        {
+            long now = 1150 * Ms + frame * RecordingClock.Second / 60;
+            steps.Add(path.For(now + RecordingClock.Second / 60)!.Value.X - path.For(now)!.Value.X);
+        }
+        Assert.All(steps, s => Assert.InRange(s, 33.3f * 0.75f, 33.3f * 1.3f)); // 15 to 53 without the mean
+        Assert.InRange(steps.Average(s => MathF.Abs(s - 33.3f)) / 33.3f, 0, 0.08f); // 0.2 without it
     }
 
     [Fact]
@@ -45,12 +66,15 @@ public class PointerPathTests
         path.Add(0, new PointI(10, 10), 7);
         path.Add(1000 * Ms, new PointI(110, 10), 7);
         float At(int ms) => path.For(ms * Ms + PointerPath.Delay)!.Value.X;
-        long lead = PointerPath.Delay / Ms;
+        int delay = (int)(PointerPath.Delay / Ms);
         Assert.Equal(10, At(500));
-        Assert.Equal(10, At((int)(1000 - lead)));
-        Assert.Equal(60, At((int)(1000 - lead / 2)), 1f);
-        Assert.Equal(110, At(1000));
+        Assert.Equal(10, At(1000 - delay - 1));
+        Assert.Equal(60, At(983), 2f); // half of the 33 ms that the next place may take to be heard of
+        Assert.Equal(110, At(1050));
         Assert.Equal(110, At(9000));
+        // It starts and stops gently instead of all at once.
+        float first = At(1000 - delay + 20) - At(1000 - delay), middle = At(993) - At(973);
+        Assert.InRange(first, 1, middle / 2);
     }
 
     [Fact]
@@ -71,8 +95,8 @@ public class PointerPathTests
     {
         var path = new PointerPath();
         for (int i = 0; i < 5000; i++) path.Add(i * 4 * Ms, new PointI(i, 0), 7);
-        Assert.Equal(4999, path.For(5000 * 4 * Ms + PointerPath.Delay)!.Value.X);
-        Assert.Equal(5000 - 256, path.For(0)!.Value.X, 1f);
+        Assert.Equal(4999, path.For(5020 * 4 * Ms + PointerPath.Delay)!.Value.X);
+        Assert.Equal(5000 - 1024, path.For(0)!.Value.X, 1f);
     }
 }
 
@@ -257,6 +281,53 @@ public sealed unsafe class FramePainterTests : IDisposable
         Assert.True(around.Average(i => (double)(marked[i] & 255)) < around.Average(i => (double)(plain[i] & 255)));
         Assert.Equal(plain, Paint(plan, at, cursor, ClickRings.Duration, rings));
         if (times == 3) Shots.Write(marked, width, "click-ring");
+    }
+
+    /// <summary>The GPU draws the same as the processor does into a picture, anew every second, and nothing around it changes.</summary>
+    [Theory]
+    [InlineData((int)StampPlace.TopRight, 640, 360)]
+    [InlineData((int)StampPlace.Bottom, 1280, 720)]
+    public void The_time_runs_along_in_the_video(int at, int width, int height)
+    {
+        nint picture = 0, frame = 0;
+        var plan = new VideoPlan(s_area, width, height);
+        using var expected = new Bitmap32(width, height);
+        void Reset() { for (int i = 0; i < width * height; i++) expected.Bits[i] = Under(i % width, i / width); }
+        try
+        {
+            Reset();
+            picture = Direct3D.CreateTexture(_device, TextureDesc.Bgra(width, height), expected.Bits, width * 4);
+            frame = Direct3D.CreateTexture(_device, TextureDesc.Bgra(width, height));
+            using var painter = new FramePainter(_device, plan, picture, null, null, 1, (StampPlace)at);
+            long now = RecordingClock.Now;
+            var texts = new HashSet<string>();
+            for (int second = 0; second < 3; second++)
+            {
+                painter.Paint(_context, frame, 0, now + second * RecordingClock.Second);
+                var pixels = PictureScalerTests.Read(_device, _context, frame, width, height);
+                // The clock of the test may be a second further than that of the painter.
+                bool same = false;
+                for (int late = -1; late <= 1 && !same; late++)
+                {
+                    var stamp = new Stamp((StampPlace)at) { Time = DateTime.Now.AddTicks(now - RecordingClock.Now + (second + late) * RecordingClock.Second) };
+                    Assert.True(stamp.Fit(expected.Bounds, width / 640f));
+                    Reset();
+                    stamp.Draw(expected.AsSurface());
+                    same = true;
+                    for (int i = 0; i < pixels.Length && same; i++)
+                        for (int shift = 0; shift < 24; shift += 8) same &= Math.Abs((int)(pixels[i] >> shift & 255) - (int)(expected.Bits[i] >> shift & 255)) <= 1;
+                    if (same) texts.Add(Stamp.TextOf(stamp.Time));
+                }
+                Assert.True(same, $"second {second} looks different");
+            }
+            Assert.Equal(3, texts.Count);
+            Shots.Write(expected, $"stamp-video-{(StampPlace)at}");
+        }
+        finally
+        {
+            Com.Release(frame);
+            Com.Release(picture);
+        }
     }
 
     [Fact]

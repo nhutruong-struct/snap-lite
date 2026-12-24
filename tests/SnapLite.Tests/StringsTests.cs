@@ -87,10 +87,11 @@ public sealed class StringsTests : IDisposable
         // The pages on the left, beside their icons.
         foreach (string name in new[] { nameof(Strings.SavingImages), nameof(Strings.Recording), nameof(Strings.Shortcuts), nameof(Strings.General), nameof(Strings.About) }) Fits(name, 118);
         // Beside a box for a shortcut, a folder or choices.
-        foreach (string name in new[] { nameof(Strings.CaptureRegion), nameof(Strings.SaveScreen), nameof(Strings.RecordScreen), nameof(Strings.PauseOrResume) }) Fits(name, 268);
+        foreach (string name in new[] { nameof(Strings.CaptureRegion), nameof(Strings.CaptureScreen), nameof(Strings.RecordScreen), nameof(Strings.PauseOrResume) }) Fits(name, 268);
         foreach (string name in new[] { nameof(Strings.LanguageLabel), nameof(Strings.Theme) }) Fits(name, 120);
         foreach (string name in new[] { nameof(Strings.Format), nameof(Strings.JpegQuality), nameof(Strings.FrameRate), nameof(Strings.Countdown) }) Fits(name, 200);
         Fits(nameof(Strings.Folder), 96);
+        Fits(nameof(Strings.AddDateAndTime), 176);
         foreach (string name in new[] { nameof(Strings.Off), nameof(Strings.Seconds) }) Fits(name, 58);
         foreach (string name in new[] { nameof(Strings.ThemeSystem), nameof(Strings.ThemeLight), nameof(Strings.ThemeDark) }) Fits(name, 108);
         // Beside a switch.

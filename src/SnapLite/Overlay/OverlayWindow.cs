@@ -23,6 +23,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private readonly RectI _screen;
     private readonly OverlayController _controller;
     private readonly Settings _settings;
+    private readonly Stamp _stamp;
     private readonly Action<PixelCopy, string, ImageFormat> _save;
     private Action<RectI?>? _record;
     private Bitmap32? _tile;
@@ -62,8 +63,9 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         _settings = settings;
         _save = save;
         _record = record;
+        _stamp = new Stamp(record == null ? settings.ImageStamp : StampPlace.None) { Time = DateTime.Now };
         _controller = new OverlayController(image, settings.Style, this, windows, record != null ? settings.Recording : null,
-            s_last.Offset(-screen.L, -screen.T), settings.Magnifier);
+            s_last.Offset(-screen.L, -screen.T), settings.Magnifier, _stamp);
         if (!s_registered)
         {
             Win32.RegisterClass(ClassName, &WndProc);
@@ -293,11 +295,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
 
     public (RectI Bounds, RectI Work, float Scale) MonitorAt(RectI area)
     {
-        nint monitor = Win32.MonitorFromRect(area.Offset(_screen.L, _screen.T), 2);
-        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        Win32.GetMonitorInfoW(monitor, ref info);
-        float scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
-        return (info.Monitor.Offset(-_screen.L, -_screen.T), info.Work.Offset(-_screen.L, -_screen.T), scale);
+        var (bounds, work, scale) = ScreenCapture.MonitorAt(area.Offset(_screen.L, _screen.T));
+        return (bounds.Offset(-_screen.L, -_screen.T), work.Offset(-_screen.L, -_screen.T), scale);
     }
 
     public void FindRegions(AppWindow window, PointI p)
@@ -326,20 +325,29 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         return text;
     }
 
+    /// <summary>Puts the date and time into the picture as long as the result is not disposed.</summary>
+    private Stamp.Drawn Stamped(RectI area)
+    {
+        _stamp.Fit(area, MonitorAt(area).Scale);
+        return _stamp.On(_controller.Image);
+    }
+
     public bool CopyText(string text) => ImageExport.CopyToClipboard(_hwnd, text);
 
     public void Pin(RectI area)
     {
         Remember(area);
         // Before the overlay goes, so that the picture does not disappear for a moment.
-        PinWindow.Open(_settings, _save, _controller.Image, area, new PointI(area.L + _screen.L, area.T + _screen.T));
+        using (Stamped(area)) PinWindow.Open(_settings, _save, _controller.Image, area, new PointI(area.L + _screen.L, area.T + _screen.T));
         Close();
     }
 
     public void Copy(RectI area)
     {
         Remember(area);
-        if (ImageExport.CopyToClipboard(_hwnd, _controller.Image, area)) Close();
+        bool copied;
+        using (Stamped(area)) copied = ImageExport.CopyToClipboard(_hwnd, _controller.Image, area);
+        if (copied) Close();
         else Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", 0x30);
     }
 
@@ -350,7 +358,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         var target = FileDialogs.ImagePath(_hwnd, _settings);
         _dialogOpen = false;
         if (target is not var (path, format)) { Win32.SetFocus(_hwnd); return; }
-        var pixels = new PixelCopy(_controller.Image, area);
+        PixelCopy pixels;
+        using (Stamped(area)) pixels = new PixelCopy(_controller.Image, area);
         Close();
         _save(pixels, path, format);
     }

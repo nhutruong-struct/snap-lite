@@ -7,16 +7,24 @@ namespace SnapLite.Recording;
 /// The way of the mouse pointer over the last moments. New places come in irregularly, over Remote Desktop only some
 /// thirty times a second, which looks jerky when each frame of the video takes the newest one. So the pointer is shown
 /// as it was <see cref="Delay"/> ago: by then the next place is known, and it can move there evenly. The delay is
-/// about the age of the picture under it, which has been through the compositor and the capture.
+/// little more than the age of the picture under it, which has been through the compositor and the capture.
+/// The moments are when a place was heard of, not when the hand was there, and the two differ by a few milliseconds
+/// each time. Straight lines between the places therefore change their speed at every one of them; the mean over
+/// <see cref="Smoothing"/> does not.
 /// </summary>
 internal sealed class PointerPath
 {
-    public const long Delay = RecordingClock.Second / 20;
+    /// <summary>How long the next place may take to be heard of. Few take longer, and the mean covers for those.</summary>
+    private const long Lead = RecordingClock.Second / 30;
+    private const long Smoothing = RecordingClock.Second / 10;
+    private const int Samples = 16;
+    public const long Delay = Lead + Smoothing / 2;
 
     private readonly record struct Place(long Moment, PointI At, nint Cursor);
 
     private readonly Lock _lock = new();
-    private readonly Place[] _places = new Place[256];
+    /// <summary>More than two seconds of a mouse that never rests: frames may be made up for that late (<see cref="FrameClock"/>).</summary>
+    private readonly Place[] _places = new Place[1024];
     private long _count;
 
     /// <param name="moment">On the clock of <see cref="RecordingClock.Now"/>; never earlier than the last one.</param>
@@ -39,17 +47,38 @@ internal sealed class PointerPath
         lock (_lock)
         {
             if (_count == 0) return null;
-            long kept = Math.Min(_count, _places.Length), back = 0;
-            while (back < kept - 1 && Last(back).Moment > moment) back++;
-            var from = Last(back);
-            if (from.Cursor == 0) return null;
-            if (back == 0) return (from.At.X, from.At.Y, from.Cursor);
-            // After a rest it did not take all that time to the next place: it left at most the delay before it.
-            var to = Last(back - 1);
-            long left = Math.Max(from.Moment, to.Moment - Delay);
-            float way = Math.Clamp((float)(moment - left) / Math.Max(1, to.Moment - left), 0, 1);
-            return (from.At.X + (to.At.X - from.At.X) * way, from.At.Y + (to.At.Y - from.At.Y) * way, from.Cursor);
+            nint cursor = Last(Before(moment)).Cursor;
+            if (cursor == 0) return null;
+            float x = 0, y = 0;
+            for (int i = 0; i < Samples; i++)
+            {
+                var (atX, atY) = Between(moment - Smoothing / 2 + Smoothing * i / (Samples - 1));
+                x += atX;
+                y += atY;
+            }
+            return (x / Samples, y / Samples, cursor);
         }
+    }
+
+    /// <summary>How many places are newer than the one it was at; the oldest one stands for all before it.</summary>
+    private long Before(long moment)
+    {
+        long kept = Math.Min(_count, _places.Length), back = 0;
+        while (back < kept - 1 && Last(back).Moment > moment) back++;
+        return back;
+    }
+
+    /// <summary>On the straight line from one place to the next.</summary>
+    private (float X, float Y) Between(long moment)
+    {
+        long back = Before(moment);
+        var from = Last(back);
+        if (back == 0) return (from.At.X, from.At.Y);
+        // After a rest it did not take all that time to the next place: it left shortly before it.
+        var to = Last(back - 1);
+        long left = Math.Max(from.Moment, to.Moment - Lead);
+        float way = Math.Clamp((float)(moment - left) / Math.Max(1, to.Moment - left), 0, 1);
+        return (from.At.X + (to.At.X - from.At.X) * way, from.At.Y + (to.At.Y - from.At.Y) * way);
     }
 }
 

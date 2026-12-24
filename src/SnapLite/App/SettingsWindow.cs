@@ -23,7 +23,8 @@ internal static unsafe class SettingsWindow
         ShowStart, ShowFile, Customize, ChangeShortcut,
         Countdown = 200, // and one for each of RecordingSetup.Countdowns
         Theme = 210,     // and one for each ThemeChoice
-        Nav = 220 }      // and one for each SettingsPage
+        Nav = 220,       // and one for each SettingsPage
+        ImageStamp = 230, VideoStamp = 240 } // and one for each StampPlace
 
     // Layout in 96-dpi pixels. A page is one or two cards; every row of a card has its text on the left and what
     // can be changed on the right, so all pages line up.
@@ -35,14 +36,15 @@ internal static unsafe class SettingsWindow
     private static int Width => Left + CardWidth + Margin;
     private static int Height => s_buttonsTop + 32 + 16;
     private const int Row = 36, Line = 28, Caption = 22, Top = 12, CardGap = 10, TextInset = 9;
-    private const int BrowseWidth = 84, ButtonWidth = 96;
+    private const int BrowseWidth = 84, ButtonWidth = 96, PlaceWidth = 38;
     private const int TallRow = 52, StartIconTop = 16, StartIconSize = 44;
 
     private enum Kind { Header, Label, Hint, Title, Paragraph, Field, Key, Button, Primary, Switch, Segment, Nav }
 
     /// <param name="Page">The page it is on, or <see cref="Always"/>.</param>
     /// <param name="First">Whether it is the first of the choices beside each other.</param>
-    private sealed record Control(nint Hwnd, RectI Rect, Kind Kind, int Page, Glyph Icon = default, bool First = false, bool Last = false, bool OwnFont = false);
+    /// <param name="Place">The place it stands for, shown as a small picture instead of its text.</param>
+    private sealed record Control(nint Hwnd, RectI Rect, Kind Kind, int Page, Glyph Icon = default, bool First = false, bool Last = false, bool OwnFont = false, StampPlace Place = default);
     private readonly record struct Card(RectI Rect, int Page, int Row);
 
     private static readonly List<Control> s_controls = [];
@@ -151,16 +153,33 @@ internal static unsafe class SettingsWindow
         return frame;
     }
 
-    /// <summary>Makes the start window anew: in another language, or with other shortcuts.</summary>
+    /// <summary>Makes the controls anew: in another language, or in the start window with other shortcuts. What was entered in the settings stays.</summary>
     private static void Rebuild()
     {
         int focus = Win32.GetDlgCtrlID(Win32.GetFocus());
+        bool frameHidden = (Win32.SendMessageW(s_hwnd, QueryUiState, 0, 0) & 1) != 0;
+        var entered = s_controls.ConvertAll(c => (Text: Win32.GetText(c.Hwnd), Check: Win32.SendMessageW(c.Hwnd, GetCheck, 0, 0), Key: s_hotkeys.GetValueOrDefault(c.Hwnd)));
+        var shownSetup = s_shownSetup;
         foreach (var c in s_controls) Win32.DestroyWindow(c.Hwnd);
         CreateControls();
+        if (!IsStart)
+        {
+            Win32.SetWindowTextW(s_hwnd, Strings.SettingsTitle);
+            for (int i = 0; i < s_controls.Count; i++) // the same ones in every language
+            {
+                nint hwnd = s_controls[i].Hwnd;
+                if (s_controls[i].Kind is Kind.Switch or Kind.Segment) Win32.SendMessageW(hwnd, SetCheck, entered[i].Check, 0);
+                if (s_controls[i].Kind == Kind.Field) Win32.SetWindowTextW(hwnd, entered[i].Text);
+                if (s_hotkeys.ContainsKey(hwnd)) s_hotkeys[hwnd] = entered[i].Key;
+            }
+            s_shownSetup = shownSetup;
+            EnableForFormat();
+        }
         var frame = Frame(s_dpi);
         Win32.SetWindowPos(s_hwnd, 0, 0, 0, frame.Width, frame.Height, 0x2 | 0x4 | 0x10);
         ApplyDpi(s_dpi);
         ShowPage(s_page);
+        Win32.SendMessageW(s_hwnd, UpdateUiState, (frameHidden ? 1 : 2) | 1 << 16, 0); // new controls do not know whether the keyboard is used
         nint again = focus != 0 ? Win32.GetDlgItem(s_hwnd, focus) : 0; // texts have the number 0
         Win32.SetFocus(again != 0 ? again : Win32.GetDlgItem(s_hwnd, Ok));
     }
@@ -179,10 +198,10 @@ internal static unsafe class SettingsWindow
         s_icons.Clear();
         s_hotkeys.Clear();
 
-        nint Add(Kind kind, string cls, string text, uint style, RectI rect, int id = 0, Glyph icon = default, bool first = false, bool last = false, bool ownFont = false)
+        nint Add(Kind kind, string cls, string text, uint style, RectI rect, int id = 0, Glyph icon = default, bool first = false, bool last = false, bool ownFont = false, StampPlace place = default)
         {
             nint hwnd = Win32.CreateWindowExW(0, cls, text, Win32.WS_CHILD | (page == Always ? Win32.WS_VISIBLE : 0) | style, 0, 0, 0, 0, s_hwnd, id, Win32.GetModuleHandleW(0), 0);
-            s_controls.Add(new Control(hwnd, rect, kind, page, icon, first, last, ownFont));
+            s_controls.Add(new Control(hwnd, rect, kind, page, icon, first, last, ownFont, place));
             return hwnd;
         }
 
@@ -214,6 +233,21 @@ internal static unsafe class SettingsWindow
                 nint hwnd = Add(Kind.Segment, "BUTTON", choices[i].Text, radio | tab | (i == 0 ? group : 0), At(row, left, left + width), (int)choices[i].Id,
                     first: i == 0, last: i == choices.Length - 1, ownFont: choices[i].Id is Id.Vietnamese or Id.English or Id.Japanese);
                 Win32.SendMessageW(hwnd, SetCheck, choices[i].On ? 1 : 0, 0);
+            }
+        }
+        void Places(int row, Id id, StampPlace chosen)
+        {
+            string[] names = [Strings.Off, Strings.TopLeft, Strings.TopMiddle, Strings.TopRight, Strings.BottomLeft, Strings.BottomMiddle, Strings.BottomRight];
+            const int offWidth = 64;
+            int left = InnerRight - offWidth - (names.Length - 1) * PlaceWidth;
+            Label(row, Strings.AddDateAndTime, left);
+            for (int i = 0; i < names.Length; i++)
+            {
+                int width = i == 0 ? offWidth : PlaceWidth;
+                nint hwnd = Add(Kind.Segment, "BUTTON", names[i], radio | tab | (i == 0 ? group : 0), At(row, left, left + width), (int)id + i,
+                    first: i == 0, last: i == names.Length - 1, place: (StampPlace)i);
+                Win32.SendMessageW(hwnd, SetCheck, (int)chosen == i ? 1 : 0, 0);
+                left += width;
             }
         }
         void Folder(int row, Id id, Id browse, string folder)
@@ -250,20 +284,22 @@ internal static unsafe class SettingsWindow
         Field(2, Id.Quality, s_settings.JpegQuality.ToString(), digitsOnly | group, InnerRight - 64, InnerRight);
         Switch(3, Id.Ask, Strings.AskWhereToSave, s_settings.AskWhereToSave);
         Switch(4, Id.Notify, Strings.NotifyAfterSave, s_settings.NotifyAfterSave);
-        NewCard(Strings.WhenCapturing, 3);
+        NewCard(Strings.WhenCapturing, 4);
         Switch(0, Id.Cursor, Strings.CaptureCursor, s_settings.CaptureCursor);
         Switch(1, Id.Taskbar, Strings.IncludeTaskbar, s_settings.IncludeTaskbar);
         Switch(2, Id.Magnifier, Strings.ShowMagnifier, s_settings.Magnifier);
+        Places(3, Id.ImageStamp, s_settings.ImageStamp);
 
         Page(SettingsPage.Recording);
         var setup = s_shownSetup = s_settings.Recording;
-        NewCard(Strings.VideoFile, 5);
+        NewCard(Strings.VideoFile, 6);
         Folder(0, Id.VideoFolder, Id.BrowseVideos, s_settings.VideoFolder);
         Choices(1, Strings.Format, 64, (Id.Mp4, "MP4", !setup.Gif), (Id.Gif, "GIF", setup.Gif));
         Choices(2, Strings.FrameRate, 64, (Id.Fps30, "30 fps", setup.Fps != 60), (Id.Fps60, "60 fps", setup.Fps == 60));
         Choices(3, Strings.Countdown, 64, Array.ConvertAll(RecordingSetup.Countdowns, seconds =>
             (Id.Countdown + Array.IndexOf(RecordingSetup.Countdowns, seconds), seconds == 0 ? Strings.Off : Strings.Seconds(seconds), setup.Countdown == seconds)));
-        Switch(4, Id.ShowVideo, Strings.ShowVideoInFolder, s_settings.ShowVideoInFolder);
+        Places(4, Id.VideoStamp, setup.Stamp);
+        Switch(5, Id.ShowVideo, Strings.ShowVideoInFolder, s_settings.ShowVideoInFolder);
         NewCard(Strings.SoundAndMouse, 5);
         Switch(0, Id.SystemSound, Strings.SystemSoundTip, setup.SystemSound);
         Switch(1, Id.Microphone, Strings.MicrophoneTip, setup.Microphone);
@@ -275,7 +311,7 @@ internal static unsafe class SettingsWindow
         Page(SettingsPage.Shortcuts);
         NewCard(Strings.Shortcuts, 4);
         HotkeyField(0, Id.Region, Strings.CaptureRegion, s_settings.RegionHotkey);
-        HotkeyField(1, Id.Screen, Strings.SaveScreen, s_settings.ScreenHotkey);
+        HotkeyField(1, Id.Screen, Strings.CaptureScreen, s_settings.ScreenHotkey);
         HotkeyField(2, Id.Record, Strings.RecordScreen, s_settings.RecordHotkey);
         HotkeyField(3, Id.Pause, Strings.PauseOrResume, s_settings.PauseHotkey);
         Add(Kind.Hint, "STATIC", Strings.ShortcutHint, 0, RectI.FromSize(Left + 2, s_cards[^1].Rect.B + 8, CardWidth - 4, 20));
@@ -298,7 +334,7 @@ internal static unsafe class SettingsWindow
         Add(Kind.Button, "BUTTON", Strings.LatestVersion, tab, RectI.FromSize(Left + 136, IconTop + 142, 128, 32), (int)Id.Releases);
 
         page = Always;
-        s_buttonsTop = Top + 2 * (Caption + 5 * Row) + CardGap + 14;
+        s_buttonsTop = Top + 2 * Caption + 11 * Row + CardGap + 14; // the tallest page
         int right = Left + CardWidth;
         Add(Kind.Primary, "BUTTON", Strings.SaveShort, 0x1 | tab | group, RectI.FromSize(right - 2 * ButtonWidth - 8, s_buttonsTop, ButtonWidth, 32), Ok);
         Add(Kind.Button, "BUTTON", Strings.Cancel, tab, RectI.FromSize(right - ButtonWidth, s_buttonsTop, ButtonWidth, 32), Cancel);
@@ -408,7 +444,7 @@ internal static unsafe class SettingsWindow
 
     private static uint ColorRef(uint argb) => (argb & 0xFF) << 16 | argb & 0xFF00 | argb >> 16 & 0xFF;
 
-    /// <summary>Takes over the colours: when the window opens, and when Windows changes between light and dark.</summary>
+    /// <summary>Takes over the colours: when the window opens, when another appearance is chosen, and when Windows changes between light and dark.</summary>
     private static void ApplyTheme()
     {
         var p = Appearance.Colors;
@@ -490,7 +526,7 @@ internal static unsafe class SettingsWindow
     {
         nint hwnd = info.Header.Hwnd;
         if (s_controls.Find(c => c.Hwnd == hwnd) is not { } c) return false;
-        const int isChecked = 1, pressed = 4, focused = 8, hot = 0x200, queryUiState = 0x129, styleIndex = -16, disabled = 0x08000000;
+        const int isChecked = 1, pressed = 4, focused = 8, hot = 0x200, styleIndex = -16, disabled = 0x08000000;
         int state = (int)Win32.SendMessageW(hwnd, 0xF2, 0, 0);
         bool on = (state & isChecked) != 0, hover = (state & (hot | pressed)) != 0, enabled = (Win32.GetWindowLongPtrW(hwnd, styleIndex) & disabled) == 0;
         var p = Appearance.Colors;
@@ -522,6 +558,7 @@ internal static unsafe class SettingsWindow
                     if (on) g.RoundRect(r.Inflate(-D(3)), D(5), enabled ? p.Accent : p.Hover);
                     else if (hover && enabled) g.RoundRect(r.Inflate(-D(3)), D(5), p.Hover);
                     if (on && enabled) ink = p.OnAccent;
+                    if (c.Place != StampPlace.None) DrawPlace(g, r, c.Place, ink);
                     break;
                 case Kind.Switch:
                     var pill = RectI.FromSize(r.R - D(40), (r.Height - D(22)) / 2, D(40), D(22));
@@ -544,13 +581,24 @@ internal static unsafe class SettingsWindow
                     break;
             }
             // Only once the keyboard is used, as everywhere in Windows.
-            if ((state & focused) != 0 && (Win32.SendMessageW(hwnd, queryUiState, 0, 0) & 1) == 0)
+            if ((state & focused) != 0 && (Win32.SendMessageW(hwnd, QueryUiState, 0, 0) & 1) == 0)
                 g.RoundFrame(c.Kind == Kind.Primary || (c.Kind == Kind.Segment && on) ? p.Text : p.Accent, D(2), D(1), D(1), r.Width - D(2), r.Height - D(2), D(5));
         }
-        DrawText(buffer.Hdc, Win32.GetText(hwnd), text, FontOf(c), ink, centred);
+        if (c.Place == StampPlace.None) DrawText(buffer.Hdc, Win32.GetText(hwnd), text, FontOf(c), ink, centred);
         Win32.GdiFlush();
         Win32.BitBlt(info.Dc, info.Rect.L, info.Rect.T, r.Width, r.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
         return true;
+    }
+
+    /// <summary>A small picture with a mark where the date and time go.</summary>
+    private static void DrawPlace(in Graphics2D g, RectI button, StampPlace place, uint ink)
+    {
+        float k = s_dpi / 96f, w = 20 * k, h = 14 * k, x = (button.Width - w) / 2, y = (button.Height - h) / 2;
+        g.RoundFrame(ink, 1.25f * k, x, y, w, h, 2.5f * k);
+        int markW = Scale(6, s_dpi), markH = Scale(3, s_dpi);
+        float inset = 2.5f * k, room = w - 2 * inset - markW;
+        float left = x + inset + ((int)place - 1) % 3 * room / 2, top = place <= StampPlace.TopRight ? y + inset : y + h - inset - markH;
+        g.RoundRect(RectI.FromSize((int)MathF.Round(left), (int)MathF.Round(top), markW, markH), Math.Max(1, k), ink);
     }
 
     /// <summary>One line in the middle of the height; at the left, or in the middle of the width too.</summary>
@@ -576,7 +624,7 @@ internal static unsafe class SettingsWindow
 
     // ---- behaviour
 
-    private const uint SetCheck = 0xF1;
+    private const uint GetCheck = 0xF0, SetCheck = 0xF1, UpdateUiState = 0x128, QueryUiState = 0x129;
 
     private static nint Item(Id id)
     {
@@ -584,7 +632,16 @@ internal static unsafe class SettingsWindow
         return 0;
     }
 
-    private static bool IsChecked(Id id) => Win32.SendMessageW(Item(id), 0xF0, 0, 0) == 1;
+    private static bool IsChecked(Id id) => Win32.SendMessageW(Item(id), GetCheck, 0, 0) == 1;
+
+    private static StampPlace ChosenPlace(Id id)
+    {
+        for (int i = 1; i <= (int)StampPlace.BottomRight; i++) if (IsChecked(id + i)) return (StampPlace)i;
+        return StampPlace.None;
+    }
+
+    private static ThemeChoice ChosenTheme() => IsChecked(Id.Theme + 1) ? ThemeChoice.Light : IsChecked(Id.Theme + 2) ? ThemeChoice.Dark : ThemeChoice.System;
+    private static Language ChosenLanguage() => IsChecked(Id.English) ? Language.English : IsChecked(Id.Japanese) ? Language.Japanese : Language.Vietnamese;
 
     /// <summary>A GIF has no sound and a frame rate of its own.</summary>
     private static void EnableForFormat()
@@ -624,6 +681,13 @@ internal static unsafe class SettingsWindow
                 case Win32.WM_CLOSE: Win32.DestroyWindow(hwnd); return 0;
                 case Win32.WM_DESTROY:
                     s_hwnd = 0;
+                    // Shown, but perhaps not saved.
+                    Strings.Language = s_settings.Language;
+                    if (Appearance.Choice != s_settings.Theme)
+                    {
+                        Appearance.Choice = s_settings.Theme;
+                        Appearance.ApplyToMenus();
+                    }
                     s_onClosed?.Invoke();
                     return 0;
             }
@@ -655,12 +719,19 @@ internal static unsafe class SettingsWindow
             case (int)Id.Vietnamese or (int)Id.English or (int)Id.Japanese:
                 var language = Array.Find(Languages, l => l.Id == (Id)id).Language;
                 if (language == s_settings.Language) break;
-                Strings.Language = s_settings.Language = language;
+                s_settings.Language = language;
                 s_settings.TrySave();
+                Speak(language);
                 MainWindow.OnSettingsSaved();
-                Win32.PostMessageW(s_hwnd, RebuildMessage, 0, 0); // not now: this comes from a button that it replaces
                 break;
         }
+    }
+
+    /// <summary>Changes the language of the window.</summary>
+    private static void Speak(Language language)
+    {
+        Strings.Language = language;
+        Win32.PostMessageW(s_hwnd, RebuildMessage, 0, 0); // not now: this comes from a button that it replaces
     }
 
     private static void OnCommand(int id)
@@ -677,6 +748,12 @@ internal static unsafe class SettingsWindow
             case (int)Id.Browse: Browse(Id.Folder); break;
             case (int)Id.BrowseVideos: Browse(Id.VideoFolder); break;
             case (int)Id.Mp4 or (int)Id.Gif: EnableForFormat(); break;
+            // These two at once, so that the user sees what they choose. Closing the window without saving takes it back.
+            case >= (int)Id.Theme and <= (int)Id.Theme + (int)ThemeChoice.Dark when ChosenTheme() != Appearance.Choice:
+                Appearance.Choice = ChosenTheme();
+                ApplyTheme();
+                break;
+            case (int)Id.Vietnamese or (int)Id.English or (int)Id.Japanese when ChosenLanguage() != Strings.Language: Speak(ChosenLanguage()); break;
             case (int)Id.Website: Explorer.OpenPage("https://nhutruong-struct.github.io/snap-lite/" + (Strings.Language == Language.Vietnamese ? "vi/" : "")); break;
             case (int)Id.Releases: Explorer.OpenPage("https://github.com/nhutruong-struct/snap-lite/releases/latest"); break;
             case >= (int)Id.Nav and <= (int)Id.Nav + (int)SettingsPage.About when id - (int)Id.Nav != s_page: ShowPage(id - (int)Id.Nav); break;
@@ -732,7 +809,8 @@ internal static unsafe class SettingsWindow
         var setup = new RecordingSetup(
             Fps: IsChecked(Id.Fps60) ? 60 : 30, countdown,
             SystemSound: IsChecked(Id.SystemSound), Microphone: IsChecked(Id.Microphone),
-            Pointer: IsChecked(Id.Pointer), ClickMark: IsChecked(Id.ClickMark), ClickSound: IsChecked(Id.ClickSound), Gif: IsChecked(Id.Gif));
+            Pointer: IsChecked(Id.Pointer), ClickMark: IsChecked(Id.ClickMark), ClickSound: IsChecked(Id.ClickSound), Gif: IsChecked(Id.Gif),
+            Stamp: ChosenPlace(Id.VideoStamp));
         if (setup != s_shownSetup) s_settings.Recording = setup; // else keep what was chosen on the recording bar meanwhile
         s_settings.ShowVideoInFolder = IsChecked(Id.ShowVideo);
         s_settings.SaveFolder = folder;
@@ -743,8 +821,9 @@ internal static unsafe class SettingsWindow
         s_settings.CaptureCursor = IsChecked(Id.Cursor);
         s_settings.IncludeTaskbar = IsChecked(Id.Taskbar);
         s_settings.Magnifier = IsChecked(Id.Magnifier);
-        s_settings.Language = IsChecked(Id.English) ? Language.English : IsChecked(Id.Japanese) ? Language.Japanese : Language.Vietnamese;
-        s_settings.Theme = IsChecked(Id.Theme + 1) ? ThemeChoice.Light : IsChecked(Id.Theme + 2) ? ThemeChoice.Dark : ThemeChoice.System;
+        s_settings.ImageStamp = ChosenPlace(Id.ImageStamp);
+        s_settings.Language = ChosenLanguage();
+        s_settings.Theme = ChosenTheme();
         (Strings.Language, Appearance.Choice) = (s_settings.Language, s_settings.Theme);
         if (IsChecked(Id.AutoStart) != AutoStart.Enabled) AutoStart.Enabled = IsChecked(Id.AutoStart);
         s_settings.Save();

@@ -5,6 +5,7 @@ namespace SnapLite.Imaging;
 /// <summary>
 /// GDI text: small, and it falls back to other fonts for characters its own font lacks.
 /// "Typed" text is what the user writes on the image: semibold, and the same font in every interface language.
+/// A recording draws the time into the video on one thread and its bar on another, so they take turns.
 /// </summary>
 internal static unsafe class TextPainter
 {
@@ -21,26 +22,35 @@ internal static unsafe class TextPainter
 
     public static void ReleaseFonts()
     {
-        foreach (nint font in s_fonts.Values) Win32.DeleteObject(font);
-        s_fonts.Clear();
+        lock (s_fonts)
+        {
+            foreach (nint font in s_fonts.Values) Win32.DeleteObject(font);
+            s_fonts.Clear();
+        }
     }
 
     public static int LineHeight(int px, bool typed = false)
     {
-        nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
-        Win32.GetTextMetricsW(s_measureDc, out var tm);
-        Win32.SelectObject(s_measureDc, old);
-        return tm.Height;
+        lock (s_fonts)
+        {
+            nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
+            Win32.GetTextMetricsW(s_measureDc, out var tm);
+            Win32.SelectObject(s_measureDc, old);
+            return tm.Height;
+        }
     }
 
     public static int MeasureWidth(ReadOnlySpan<char> text, int px, bool typed = false)
     {
         if (text.IsEmpty) return 0;
-        nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
-        SizeI size;
-        fixed (char* p = text) Win32.GetTextExtentPoint32W(s_measureDc, p, text.Length, out size);
-        Win32.SelectObject(s_measureDc, old);
-        return size.W;
+        lock (s_fonts)
+        {
+            nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
+            SizeI size;
+            fixed (char* p = text) Win32.GetTextExtentPoint32W(s_measureDc, p, text.Length, out size);
+            Win32.SelectObject(s_measureDc, old);
+            return size.W;
+        }
     }
 
     /// <summary>Size of text that may contain line breaks.</summary>
@@ -58,6 +68,11 @@ internal static unsafe class TextPainter
     public static void Draw(Surface s, string text, int x, int y, int px, uint argb, bool typed = false)
     {
         if (s.Area.IsEmpty || text.Length == 0) return;
+        lock (s_fonts) DrawLines(s, text, x, y, px, argb, typed);
+    }
+
+    private static void DrawLines(Surface s, string text, int x, int y, int px, uint argb, bool typed)
+    {
         nint dc = s.Bitmap.Hdc;
         int saved = Win32.SaveDC(dc);
         Win32.IntersectClipRect(dc, s.BitmapX, s.BitmapY, s.BitmapX + s.Area.Width, s.BitmapY + s.Area.Height);

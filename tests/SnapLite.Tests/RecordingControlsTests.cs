@@ -50,9 +50,8 @@ public class RecordingClockTests
         {
             if (ms == 1000) clock.Pause(ms * 10_000);
             if (ms == 8000) clock.Resume(ms * 10_000);
-            long slot = slots.Due(clock.TimeAt(ms * 10_000), out long wait);
-            if (slot >= 0) filled.Add(slot);
-            else Assert.True(wait > 0);
+            long time = clock.TimeAt(ms * 10_000);
+            if (slots.Wait(time) == 0) filled.Add(slots.Take(time).Slot);
         }
         Assert.Equal(Enumerable.Range(0, 60).Select(i => (long)i), filled);
         Assert.Equal(0, slots.Skipped);
@@ -196,6 +195,10 @@ public class RecorderControlsTests
         Assert.Equal(RecorderButton.Discard, At(bar.Discard, RecorderState.Recording));
         Assert.Equal(RecorderButton.Discard, At(bar.Discard, RecorderState.Paused));
         Assert.Equal(RecorderButton.None, At(bar.Discard, RecorderState.Saving));
+        Assert.All([bar.Pause, bar.Stop, bar.Discard], r => Assert.Equal(RecorderButton.None, At(r, RecorderState.Asking))); // the question comes first
+        // The bar can be moved whatever it is doing.
+        Assert.All(Enum.GetValues<RecorderState>(), state => Assert.Equal(RecorderButton.Move, At(bar.Grip, state)));
+        Assert.False(bar.Grip.Intersects(bar.Dot) || bar.Dot.Intersects(bar.Time));
         Assert.False(bar.Pause.Intersects(bar.Stop) || bar.Time.Intersects(bar.Pause) || bar.Stop.Intersects(bar.Discard));
         Assert.True(bar.Panel.Contains(bar.Discard));
     }
@@ -212,22 +215,69 @@ public class RecorderControlsTests
             {
                 var bar = new RecorderBarLayout(Strings.NoMicrophone, scale);
                 var states = Enum.GetValues<RecorderState>();
-                using var all = new Bitmap32(bar.Panel.Width, bar.Panel.Height * (states.Length + 1));
+                RecorderButton[] over = [RecorderButton.Move, RecorderButton.Pause, RecorderButton.Stop, RecorderButton.Discard];
+                using var all = new Bitmap32(bar.Panel.Width, bar.Panel.Height * (states.Length + over.Length));
                 var seen = new HashSet<string>();
-                foreach (var (state, sure) in states.Select(st => (st, false)).Append((RecorderState.Recording, true)))
+                foreach (var (state, hover) in states.Select(st => (st, RecorderButton.None)).Concat(over.Select(b => (RecorderState.Recording, b))))
                 {
                     using var one = new Bitmap32(bar.Panel.Width, bar.Panel.Height);
                     var s = one.AsSurface();
                     s.Fill(bar.Panel, Bar.Fill);
-                    bar.Paint(s, state, TimeSpan.FromSeconds(65), RecorderButton.None, sure);
+                    bar.Paint(s, state, TimeSpan.FromSeconds(65), hover);
                     seen.Add(Shots.Hash(one));
                     Shots.Copy(one, all, 0, (seen.Count - 1) * bar.Panel.Height);
                 }
-                Assert.Equal(states.Length + 1, seen.Count);
+                Assert.Equal(states.Length + over.Length, seen.Count);
                 Shots.Write(all, $"recorder-bar-{language}-{scale * 100:0}");
             }
             finally { Strings.Language = Language.Vietnamese; }
         }
+    }
+}
+
+public class DiscardDialogTests
+{
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    public void The_question_and_its_buttons_fit_in_every_language(float scale)
+    {
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            Strings.Language = language;
+            try
+            {
+                foreach (bool wasPaused in new[] { false, true })
+                {
+                    var d = new DiscardLayout("01:23:45", wasPaused, scale);
+                    Assert.True(d.Panel.Contains(d.Badge) && d.Panel.Contains(d.Discard) && d.Panel.Contains(d.Keep));
+                    Assert.False(d.Discard.Intersects(d.Keep) || d.Badge.Intersects(d.Discard));
+                    Assert.Contains("01:23:45", d.DetailText);
+                    Assert.True(d.Text.X + TextPainter.Measure(d.DetailText, (int)(13 * scale)).Width <= d.Panel.R - (int)(16 * scale));
+                    Assert.True(d.Panel.Width <= 640 * scale, $"{language}: {d.Panel.Width} wide");
+                    foreach (var (r, text) in new[] { (d.Discard, Strings.DiscardVideo), (d.Keep, d.KeepText) })
+                        Assert.True(TextPainter.MeasureWidth(text, (int)(13 * scale)) + (int)(16 * scale) <= r.Width);
+
+                    using var picture = new Bitmap32(d.Panel.Width, d.Panel.Height);
+                    var s = picture.AsSurface();
+                    s.Fill(d.Panel, Bar.Fill);
+                    d.Paint(s, wasPaused ? DiscardAnswer.Discard : DiscardAnswer.Keep, wasPaused ? DiscardAnswer.Discard : DiscardAnswer.None);
+                    Shots.Write(picture, $"discard-{language}-{scale * 100:0}{(wasPaused ? "-paused" : "")}");
+                }
+            }
+            finally { Strings.Language = Language.Vietnamese; }
+        }
+    }
+
+    [Fact]
+    public void Only_its_buttons_answer()
+    {
+        var d = new DiscardLayout("00:00:05", wasPaused: false, 1);
+        static PointI Middle(RectI r) => new((r.L + r.R) / 2, (r.T + r.B) / 2);
+        Assert.Equal(DiscardAnswer.Discard, d.ButtonAt(Middle(d.Discard)));
+        Assert.Equal(DiscardAnswer.Keep, d.ButtonAt(Middle(d.Keep)));
+        Assert.Equal(DiscardAnswer.None, d.ButtonAt(Middle(d.Badge)));
+        Assert.Equal(DiscardAnswer.None, d.ButtonAt(new PointI(1, 1)));
     }
 }
 

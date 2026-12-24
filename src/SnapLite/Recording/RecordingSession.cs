@@ -207,7 +207,7 @@ internal sealed unsafe class RecordingSession
             // Started after the encoder, which takes a while: pictures that arrive meanwhile would be stale.
             bool drawn = _setup.Pointer && PointerWatch.CanRead(monitors);
             using var pointer = drawn || _setup.ClickMark ? new PointerWatch(_setup.ClickMark ? new MouseClicks(plan.Source) : null) : null;
-            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer, drawn ? pointer?.Path : null, pointer?.Rings);
+            var source = _source = new ScreenSource(_device, _context, monitors, plan, _setup.Pointer, drawn ? pointer?.Path : null, pointer?.Rings, _setup.Stamp);
             Trace.Mark($"capture started, pointer drawn by {(drawn ? "SnapLite" : _setup.Pointer ? "Windows" : "nobody")}");
             // Wait for the end of the countdown, taking pictures meanwhile so that the pool keeps the newest. Without
             // one, give the compositor a moment from when the area was sent, so that the overlay, which closed then,
@@ -312,7 +312,7 @@ internal sealed unsafe class RecordingSession
         nint timer = Win32.CreateWaitableTimerExW(0, 0, 2, 0x1F0003);
         if (timer == 0) timer = Win32.CreateWaitableTimerExW(0, 0, 0, 0x1F0003);
         nint* events = stackalloc nint[] { _stop, timer }, pauseEvents = stackalloc nint[] { _stop, _pauseChanged };
-        long written = 0, latest = 0;
+        long written = 0, latest = 0, busy = 0;
         try
         {
             while (true)
@@ -326,19 +326,32 @@ internal sealed unsafe class RecordingSession
                     continue;
                 }
                 long now = RecordingClock.Now, time = clock.TimeAt(now);
-                long slot = slots.Due(time, out long wait);
-                if (slot < 0)
+                long wait = slots.Wait(time);
+                nint frame = 0;
+                if (wait == 0)
+                {
+                    if (Win32.WaitForSingleObject(_stop, 0) == 0) break;
+                    source.Update();
+                    if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
+                    frame = _writer?.NewFrame() ?? 0;
+                    if (frame == 0 && _writer != null)
+                    {
+                        // The encoder still holds them all. The slot stays due, to be made up for with the pointer
+                        // where it was.
+                        if (busy == 0) busy = now;
+                        wait = RecordingClock.Second / 500;
+                    }
+                }
+                if (wait > 0)
                 {
                     long due = -wait;
                     Win32.SetWaitableTimer(timer, due, 0, 0, 0, 0);
                     if (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) == 0) break;
                     continue;
                 }
-                if (Win32.WaitForSingleObject(_stop, 0) == 0) break;
-                source.Update();
-                if (source.Lost) { End = RecordingEnd.DisplayChanged; break; }
-                nint frame = _writer?.NewFrame() ?? 0;
-                if (frame == 0 && _writer != null) { slots.Miss(); continue; }
+                if (busy != 0) Trace.Mark($"encoder was busy for {(now - busy) / 10_000} ms");
+                busy = 0;
+                var (slot, stays) = slots.Take(time);
                 long late = time - slots.TimeOf(slot);
                 latest = Math.Max(latest, late);
                 try
@@ -353,7 +366,7 @@ internal sealed unsafe class RecordingSession
                         Com.Release(texture);
                     }
                     else _writer.Fill(frame, (rows, pitch) => source.PaintTo(rows, pitch, moment));
-                    _writer?.WriteFrame(frame, slot);
+                    _writer?.WriteFrame(frame, slot, stays);
                 }
                 catch (ComException ex) when (written == 0 && _writer?.OnGpu == true)
                 {
