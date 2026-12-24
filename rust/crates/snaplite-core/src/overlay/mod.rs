@@ -4,7 +4,7 @@ pub mod buttons;
 pub mod controller;
 pub mod history;
 pub mod magnifier;
-mod painter;
+pub mod painter;
 pub mod palette;
 pub mod record_bar;
 pub mod selection;

@@ -23,9 +23,7 @@ use windows::Win32::UI::Input::Ime::{
     CFS_POINT, COMPOSITIONFORM, HIMC, IACE_DEFAULT, ImmAssociateContext, ImmAssociateContextEx, ImmGetContext, ImmReleaseContext,
     ImmSetCompositionWindow,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_MOUSE, ReleaseCapture, SendInput, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -34,8 +32,8 @@ use super::dib::Dib;
 use super::regions::RegionFinder;
 use super::state::settings;
 use super::{
-    crash, create_window, dialogs, is_down, keys, local_time, main_window, point_from, point_in, register_class, screen, to_win,
-    trim_memory, warn,
+    crash, create_window, dialogs, front, is_down, keys, local_time, main_window, mouse, pin, point_in, recording, register_class, screen,
+    to_win, trim_memory, warn,
 };
 use crate::export::Picture;
 use crate::trace;
@@ -48,10 +46,19 @@ const REGIONS_FOUND: u32 = WM_APP + 1;
 /// The window for other threads.
 static SHOWN: AtomicIsize = AtomicIsize::new(0);
 
+/// What the user chooses an area for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Capture,
+    /// The recording is told what was chosen, or that the overlay closed without.
+    Record,
+}
+
 type Found = Arc<Mutex<Option<(isize, Vec<Rect>)>>>;
 
 struct Window {
     hwnd: HWND,
+    purpose: Purpose,
     /// The captured part of the screen.
     screen: Rect,
     overlay: Overlay,
@@ -93,7 +100,7 @@ pub fn is_open() -> bool {
     !HANDLE.get().is_invalid()
 }
 
-pub fn open() -> Result<(), String> {
+pub fn open(purpose: Purpose) -> Result<(), String> {
     if is_open() {
         return Ok(());
     }
@@ -107,10 +114,10 @@ pub fn open() -> Result<(), String> {
 
     let options = Options {
         windows,
-        setup: None,
+        setup: (purpose == Purpose::Record).then_some(settings.recording),
         last: LAST.get().offset(-area.l, -area.t),
         magnify: settings.magnifier,
-        stamp: Some(Stamp::new(settings.image_stamp, local_time())),
+        stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
     };
     let overlay = Overlay::new(image, settings.style, screen::monitors(area), options);
     register_class(CLASS, window_proc, HICON::default());
@@ -118,6 +125,7 @@ pub fn open() -> Result<(), String> {
     let _ = unsafe { ImmAssociateContext(hwnd, HIMC::default()) };
     let window = Window {
         hwnd,
+        purpose,
         screen: area,
         overlay,
         tile: None,
@@ -140,12 +148,9 @@ pub fn open() -> Result<(), String> {
 
 fn show(hwnd: HWND, area: Rect) {
     // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
-    let mut mouse = POINT::default();
-    if unsafe { GetCursorPos(&mut mouse) }.is_ok() {
-        let p = point_from(mouse);
-        act(|o| o.mouse_move(Point::new(p.x - area.l, p.y - area.t), false));
-    }
-    close_open_menu(); // it is in the picture already
+    let p = mouse();
+    act(|o| o.mouse_move(Point::new(p.x - area.l, p.y - area.t), false));
+    front::close_open_menu(); // it is in the picture already
     let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
     come_to_front(hwnd);
     set_cursor(Cursor::Cross);
@@ -156,26 +161,9 @@ fn show(hwnd: HWND, area: Rect) {
     }
 }
 
-/// Closes a menu that is open in the app in front: while it is, Windows lets no other window come to the front, and keys go to
-/// the menu.
-fn close_open_menu() {
-    let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-    // SAFETY: a program that hangs is given up on after a tenth of a second.
-    unsafe {
-        let in_menu = GUI_INMENUMODE.0 | GUI_SYSTEMMENUMODE.0 | GUI_POPUPMENUMODE.0;
-        if GetGUIThreadInfo(0, &mut info).is_ok() && info.flags.0 & in_menu != 0 && !info.hwndMenuOwner.is_invalid() {
-            SendMessageTimeoutW(info.hwndMenuOwner, WM_CANCELMODE, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 100, None);
-        }
-    }
-}
-
-/// Windows lets only the process behind the latest input do this, and a press caught by the PrtSc hook does not count. An empty
-/// mouse event does.
 fn come_to_front(hwnd: HWND) {
-    let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+    front::bring(hwnd);
     let in_front = unsafe {
-        SendInput(&[nothing], size_of::<INPUT>() as i32);
-        let _ = SetForegroundWindow(hwnd);
         let _ = SetFocus(Some(hwnd));
         GetForegroundWindow() == hwnd
     };
@@ -192,8 +180,17 @@ pub fn hide() {
     }
 }
 
+/// Nothing was chosen, if there was something to choose.
 pub fn close() {
-    let Some(window) = CURRENT.take() else { return };
+    if close_window() == Some(Purpose::Record) {
+        recording::control::chosen(None);
+    }
+}
+
+/// Returns what the overlay was there for. Who asked for it is told last, once it is gone, so that it is not in the recording.
+fn close_window() -> Option<Purpose> {
+    let window = CURRENT.take()?;
+    let purpose = window.purpose;
     HANDLE.set(HWND::default());
     SHOWN.store(0, Ordering::Relaxed);
     trace::mark("closing");
@@ -210,6 +207,7 @@ pub fn close() {
     trim_memory(); // the app now sits idle, possibly for hours
     trace::mark("closed");
     trace::flush();
+    Some(purpose)
 }
 
 // ---- what the overlay is told, and what it asks for
@@ -273,10 +271,18 @@ fn perform(request: Request) {
             }
         }
         Request::Save(area) => save(hwnd, area),
-        Request::Pin(area) => remember(area),
+        Request::Pin(area) => {
+            remember(area);
+            // Before the overlay goes, so that the picture does not disappear for a moment.
+            if let Some(picture) = with(|w| w.overlay.with_stamp(area, |image| pin::copy_of(image, area))).flatten() {
+                pin::open(picture, LAST.get());
+            }
+            close();
+        }
         Request::Record(area) => {
             remember(area);
-            close();
+            close_window();
+            recording::control::chosen(Some(LAST.get()));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),

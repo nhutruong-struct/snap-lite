@@ -136,6 +136,23 @@ fn cut_out(picture: &Dib, left: i32, top: i32) -> Letters {
     Letters { left: left + l, top: top + first, width: r - l, height: last - first, coverage }
 }
 
+/// The device context of the fonts goes with the thread that made it, so that this must not be the one of a test.
+#[cfg(test)]
+pub fn install_for_tests() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let (tell, installed) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            snaplite_core::text::install(Box::new(GdiText::new()));
+            tell.send(()).unwrap();
+            loop {
+                std::thread::park();
+            }
+        });
+        installed.recv().unwrap();
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,10 +162,6 @@ mod tests {
 
     fn typed(px: i32) -> Font {
         Font::typed(px)
-    }
-
-    fn ensure_installed() {
-        text::install(Box::new(GdiText::new()));
     }
 
     fn drawn(line: &str, font: Font) -> Bitmap {
@@ -164,7 +177,7 @@ mod tests {
 
     #[test]
     fn letters_of_all_languages_are_drawn_and_never_cut_off() {
-        ensure_installed();
+        install_for_tests();
         for px in [9, 13, 26, 60] {
             for line in ["Chụp ảnh màn hình ẤẾỖ", "Take a picture (gjpqy)", "画面を撮る", "f|j|Wf"] {
                 let engine = GdiText::new();
@@ -181,7 +194,7 @@ mod tests {
 
     #[test]
     fn a_label_looks_centred() {
-        ensure_installed();
+        install_for_tests();
         for px in [12, 16, 20, 26, 39] {
             for font in [typed(px), Font { px, typed: false, japanese: false }] {
                 let mut b = Bitmap::new(400, 100);
@@ -200,7 +213,7 @@ mod tests {
 
     #[test]
     fn text_in_tiles_is_the_text_in_one_piece() {
-        ensure_installed();
+        install_for_tests();
         let line = "Tiếng Việt, fjord";
         let whole = drawn(line, typed(33));
         let mut tiles = Bitmap::new(700, 160);

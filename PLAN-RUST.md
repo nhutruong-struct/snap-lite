@@ -1,6 +1,6 @@
 # SnapLite in Rust, for Windows, macOS and Linux: plan
 
-Status: approved by the owner on 2026-12-24, written against 1.6.1 (`5859757`). The shared core and the Windows overlay exist; [section 10](#10-state) says what is done and what is next.
+Status: approved by the owner on 2026-12-24, written against 1.6.1 (`5859757`). The shared core and the whole Windows app exist, to be tried by the owner; [section 10](#10-state) says what is done and what is next.
 
 Marks: **[measured]** on this machine or counted in this repository; **[estimate]** not measured yet. A link is the source of what it stands on.
 
@@ -198,6 +198,20 @@ Phase 0.1 **[measured]** on 2026-12-24: the real exe on a 3840×1906 screen over
 | PNG of a picture | 234 ms, 1,515,469 bytes | 49 ms, 1,101,692 bytes |
 | JPG at 90 of the same two | 37 and 49 ms | 68 and 63 ms |
 
+The whole Windows app **[measured]** on 2026-12-24 on the same screen. Recordings: 640×360 points made into 1080p at 30 fps with the sound of the computer, 8 s each, the two versions in turns.
+
+| | 1.6.1 | Rust |
+|---|---|---|
+| Exe | 2,387,456 bytes | 1,180,160 bytes |
+| Private memory while waiting, after start at login | 3.56–3.58 MB | 1.80–1.82 MB |
+| … after the start window was shown | – | 2.35 MB |
+| Private memory of the recorder | 209–212 MB, most of it the driver of the encoder | 204–207 MB |
+| Processor cycles of the recorder, five rounds | 167–191 million a second, median 189 | 178–223 million a second, median 191 |
+| Its share of a core as Windows samples it, seven rounds | 3.1–8.0%, median 5.3% | 6.1–10.4%, median 7.6% |
+| Frames dropped | 0 | 0 |
+
+The cycles are the better measure: Windows samples the share of a core at its clock ticks, which misses short work. Most of them go to threads of the encoder's driver; those of SnapLite itself (picture, sound, pointer) took 62 and 65 million a second in one round.
+
 ## 8. Risks
 
 | Risk | What is done about it |
@@ -225,12 +239,13 @@ Phase 0.1 **[measured]** on 2026-12-24: the real exe on a 3840×1906 screen over
 |---|---|---|
 | 0.1 | all | |
 | 0.2, 0.3 | | all |
-| 1 | `snaplite-core`: drawing, overlay, settings, shortcuts, texts, and everything about recording and GIF that needs no system. CI (`.github/workflows/rust.yml`) for the three systems | CI has not run yet. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
-| 2.1 | Settings are read; what happens after a crash | Tray, menu, shortcuts, `PrtSc` hook, single instance, settings and start window, start with Windows, saving the settings |
-| 2.2 | Overlay window, capture, window list, UI Automation, input methods, clipboard, export | Pins (the button does nothing yet), capture of the whole screen, capture after some seconds, notification after saving |
-| 2.3 | | Recorder. Of its logic, the countdown, the discard question, the click sound and the capture loop are still in C# only |
+| 1 | `snaplite-core`. CI (`.github/workflows/rust.yml`), started by hand: Windows, Linux and the licences pass for `0b74ebb` | The run on macOS was cancelled, so nothing is known about it. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
+| 2.1 to 2.3 | everything that 1.6.1 does | |
+| 2.4 | On one PC with Windows 11, one screen and an NVIDIA encoder: tests, looks, and the real exe driven by messages | Use by the owner. Windows 10, several monitors, a microphone, encoders of Intel and AMD, a real press of `PrtSc`, taking over from 1.6.1, longer recordings |
 
-Until the tray exists, `snaplite.exe` opens the overlay at once and ends with it; with `--autostart` it stays, without an icon, for scripts that post `WM_HOTKEY` to the window class `SnapLite.Dev`. It neither registers shortcuts nor writes settings, so it does not get in the way of the released app.
+The app uses the window classes, the shortcuts and the `settings.ini` of 1.6.1, so only one of the two runs at a time.
+
+One GIF of 17 showed a picture that stood still although the screen moved. It was made right after the audio service of Windows had started, and did not happen again.
 
 To compare the looks with the C# version, see `rust/crates/snaplite/src/platform/windows/looks.rs`.
 

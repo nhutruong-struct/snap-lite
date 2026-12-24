@@ -6,9 +6,11 @@ use std::path::PathBuf;
 use snaplite_core::app::settings::{ImageFormat, Settings};
 use snaplite_core::strings;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::UI::Controls::Dialogs::{
     GetSaveFileNameW, OFN_EXPLORER, OFN_HIDEREADONLY, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
+use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 
 use super::local_time;
@@ -20,6 +22,20 @@ pub fn image_path(owner: HWND, settings: &Settings) -> Option<(PathBuf, ImageFor
     let format = settings.format;
     let path = export::new_file_path(&settings.save_folder, export::extension(format), local_time());
     if settings.ask_where_to_save { ask(owner, path, format) } else { Some((path, format)) }
+}
+
+/// `None` when the user cancels.
+pub fn pick_folder(owner: HWND) -> Option<PathBuf> {
+    // SAFETY: the text is freed after it was copied.
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        dialog.Show(Some(owner)).ok()?;
+        let name = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = HSTRING::from_wide(name.as_wide()).to_os_string().into();
+        CoTaskMemFree(Some(name.0.cast()));
+        Some(path)
+    }
 }
 
 fn ask(owner: HWND, suggested: PathBuf, format: ImageFormat) -> Option<(PathBuf, ImageFormat)> {

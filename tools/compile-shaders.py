@@ -1,4 +1,5 @@
-"""Compiles src/SnapLite/Recording/Scale.hlsl into ScaleShaders.cs with fxc from the Windows SDK.
+"""Compiles src/SnapLite/Recording/Scale.hlsl into ScaleShaders.cs with fxc from the Windows SDK, and into files for the
+version in Rust.
 
 The compiled code is kept in the repository, so that building SnapLite does not need this step.
 """
@@ -24,14 +25,19 @@ def property(name, code):
     return f"    public static ReadOnlySpan<byte> {name} =>\n    [\n" + "".join(f"        {row},\n" for row in rows) + "    ];\n"
 
 
+shaders = {"Vertex": compile("Vertex", "vs_4_0"), "Pixel": compile("Pixel", "ps_4_0"), "Pointer": compile("Pointer", "ps_4_0")}
 text = f"""namespace SnapLite.Recording;
 
 /// <summary>Scale.hlsl, compiled by tools/compile-shaders.py. Do not edit.</summary>
 internal static class ScaleShaders
 {{
-{property("Vertex", compile("Vertex", "vs_4_0"))}
-{property("Pixel", compile("Pixel", "ps_4_0"))}
-{property("Pointer", compile("Pointer", "ps_4_0"))}}}
+{property("Vertex", shaders["Vertex"])}
+{property("Pixel", shaders["Pixel"])}
+{property("Pointer", shaders["Pointer"])}}}
 """
 (folder / "ScaleShaders.cs").write_text(text, encoding="utf-8", newline="\n")
-print("wrote ScaleShaders.cs")
+rust = folder.parents[2] / "rust" / "crates" / "snaplite" / "src" / "platform" / "windows" / "recording" / "shaders"
+rust.mkdir(exist_ok=True)
+for name, code in shaders.items():
+    (rust / f"{name.lower()}.bin").write_bytes(code)
+print("wrote ScaleShaders.cs and", rust)

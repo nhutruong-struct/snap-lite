@@ -1,5 +1,5 @@
 //! Puts the icon, the version and the manifest into the exe for Windows. The linker takes them as they are, so that no resource
-//! compiler and no crate for one are needed.
+//! compiler and no crate for one are needed. Tells it too which DLLs to load only once they are used.
 
 use std::path::Path;
 use std::{env, fs};
@@ -9,6 +9,10 @@ const MANIFEST: &str = "assets/app.manifest";
 /// The number that Windows has for the icon of an app.
 const ICON_ID: u16 = 32512;
 const ENGLISH: u16 = 0x409;
+/// What an app that waits in the tray does without. Some editions of Windows have no Media Foundation, and SnapLite has to start
+/// there too.
+const LOADED_LATE: [&str; 8] =
+    ["bcryptprimitives.dll", "comdlg32.dll", "d3d11.dll", "dwmapi.dll", "dxgi.dll", "mfplat.dll", "mfreadwrite.dll", "winmm.dll"];
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -26,6 +30,14 @@ fn main() {
     println!("cargo::rustc-link-arg-bins={}", resources.display());
     println!("cargo::rustc-link-arg-bins=/MANIFEST:EMBED");
     println!("cargo::rustc-link-arg-bins=/MANIFESTINPUT:{}", Path::new(&root).join(MANIFEST).display());
+    // Of the C runtime, the exe brings along only what is not a part of Windows.
+    println!("cargo::rustc-link-arg-bins=/NODEFAULTLIB:libucrt.lib");
+    println!("cargo::rustc-link-arg-bins=/DEFAULTLIB:ucrt.lib");
+    println!("cargo::rustc-link-arg-bins=delayimp.lib");
+    println!("cargo::rustc-link-arg-bins=/IGNORE:4199"); // tests do not use all of them
+    for library in LOADED_LATE {
+        println!("cargo::rustc-link-arg-bins=/DELAYLOAD:{library}");
+    }
 }
 
 fn resource(kind: u16, id: u16, language: u16, data: &[u8]) -> Vec<u8> {

@@ -41,6 +41,13 @@ pub struct Metrics {
     pub accents: i32,
 }
 
+impl Metrics {
+    /// See [`centre`].
+    pub fn centre(&self, top: i32, height: i32) -> i32 {
+        (top as f32 + height as f32 / 2.0 + (self.height - self.accents) as f32 / 3.0).round() as i32 - self.ascent
+    }
+}
+
 /// How much of every pixel a line of text covers.
 #[derive(Default)]
 pub struct Letters {
@@ -116,8 +123,7 @@ pub fn line_height(font: Font) -> i32 {
 /// accents over the capitals but hardly any under the letters. What the eye takes for their middle is a third of their size
 /// above the line they stand on: between the middle of capitals and that of words with a g or a y.
 pub fn centre(top: i32, height: i32, font: Font) -> i32 {
-    let m = engine().metrics(font);
-    (top as f32 + height as f32 / 2.0 + (m.height - m.accents) as f32 / 3.0).round() as i32 - m.ascent
+    engine().metrics(font).centre(top, height)
 }
 
 pub fn width(text: &str, font: Font) -> i32 {

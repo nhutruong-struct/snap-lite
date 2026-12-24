@@ -1,5 +1,6 @@
 //! The numbers that Windows has for keys.
 
+use snaplite_core::app::hotkey::Modifiers;
 use snaplite_core::input::Key;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
@@ -33,6 +34,19 @@ pub fn from_windows(code: u32) -> Option<Key> {
     }
 }
 
+pub fn to_windows(key: Key) -> u32 {
+    match key {
+        Key::Char(c) => c as u32,
+        Key::F(n) => 0x6F + n as u32,
+        _ => NAMED.iter().find(|n| n.0 == key).map_or(0, |n| n.1.0 as u32),
+    }
+}
+
+pub fn modifiers_to_windows(m: Modifiers) -> u32 {
+    let bit = |on: bool, bit: HOT_KEY_MODIFIERS| if on { bit.0 } else { 0 };
+    bit(m.alt, MOD_ALT) | bit(m.ctrl, MOD_CONTROL) | bit(m.shift, MOD_SHIFT) | bit(m.win, MOD_WIN)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,6 +59,9 @@ mod tests {
         assert_eq!(from_windows(VK_F24.0 as u32), Some(Key::F(24)));
         for (key, code) in NAMED {
             assert_eq!(from_windows(code.0 as u32), Some(key));
+        }
+        for code in 0..=255 {
+            assert!(from_windows(code).is_none_or(|key| to_windows(key) == code));
         }
         assert_eq!(from_windows(VK_CONTROL.0 as u32), None);
     }

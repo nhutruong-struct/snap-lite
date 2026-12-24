@@ -12,4 +12,5 @@ pub mod raster;
 pub mod recording;
 pub mod stamp;
 pub mod strings;
+pub mod taskbars;
 pub mod text;

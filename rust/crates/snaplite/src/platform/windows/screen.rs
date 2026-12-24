@@ -3,7 +3,7 @@
 use std::ffi::c_void;
 
 use snaplite_core::geometry::Rect;
-use snaplite_core::overlay::{AppWindow, Monitor};
+use snaplite_core::overlay::{self, AppWindow, Monitor};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::strings;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
@@ -28,8 +28,13 @@ pub fn all() -> Rect {
     Rect::from_size(metric(SM_XVIRTUALSCREEN), metric(SM_YVIRTUALSCREEN), metric(SM_CXVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN))
 }
 
-/// Every monitor, in the coordinates of a picture of the given part of the screen.
-pub fn monitors(screen: Rect) -> Vec<Monitor> {
+/// The monitor that shows most of a part of the screen, or the nearest one, in screen coordinates.
+pub fn monitor_at(area: Rect) -> Monitor {
+    overlay::monitor_at(&monitors(Rect::default()), area)
+}
+
+/// What Windows calls the monitors by.
+pub fn monitor_handles() -> Vec<HMONITOR> {
     unsafe extern "system" fn add(monitor: HMONITOR, _: HDC, _: *mut RECT, found: LPARAM) -> BOOL {
         // SAFETY: the list below, which waits for the last call.
         unsafe { (*(found.0 as *mut Vec<HMONITOR>)).push(monitor) };
@@ -37,7 +42,12 @@ pub fn monitors(screen: Rect) -> Vec<Monitor> {
     }
     let mut handles: Vec<HMONITOR> = Vec::new();
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut handles as isize)) };
-    let mut found: Vec<Monitor> = handles.into_iter().filter_map(|m| about(m, screen)).collect();
+    handles
+}
+
+/// Every monitor, in the coordinates of a picture of the given part of the screen.
+pub fn monitors(screen: Rect) -> Vec<Monitor> {
+    let mut found: Vec<Monitor> = monitor_handles().into_iter().filter_map(|m| about(m, screen)).collect();
     if found.is_empty() {
         let bounds = screen.offset(-screen.l, -screen.t);
         found.push(Monitor { bounds, work: bounds, scale: 1.0 });
@@ -45,7 +55,7 @@ pub fn monitors(screen: Rect) -> Vec<Monitor> {
     found
 }
 
-fn about(monitor: HMONITOR, screen: Rect) -> Option<Monitor> {
+pub fn about(monitor: HMONITOR, screen: Rect) -> Option<Monitor> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let (mut dpi, mut same) = (96, 96);
     // SAFETY: all of them are filled before the calls return.

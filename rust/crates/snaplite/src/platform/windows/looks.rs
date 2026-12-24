@@ -2,22 +2,33 @@
 //! the C# version, so that the two can be compared:
 //!
 //! `SNAPLITE_LOOKS=<folder with script.txt> cargo test -p snaplite -- --ignored looks`
+//!
+//! The windows of a recording keep out of every picture of the screen. The other test here writes what they look like to
+//! `recorder.png` in that folder.
 
 use std::path::PathBuf;
+use std::time::Duration;
 use std::{env, fs};
+
+use snaplite_core::app::settings::ImageFormat;
+use snaplite_core::bar;
 
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::input::Held;
 use snaplite_core::overlay::controller::{Options, Overlay, Request};
-use snaplite_core::overlay::{AppWindow, DrawingStyle, Monitor};
-use snaplite_core::pixels::Bitmap;
+use snaplite_core::overlay::{AppWindow, DrawingStyle, Monitor, painter};
+use snaplite_core::pixels::{Bitmap, Surface};
+use snaplite_core::recording::countdown;
+use snaplite_core::recording::discard::{Answer, DiscardLayout};
+use snaplite_core::recording::plan::RecordingIssues;
+use snaplite_core::recording::recorder_bar::{RecorderBarLayout, RecorderButton, RecorderState};
 use snaplite_core::recording::setup::RecordingSetup;
 use snaplite_core::stamp::{Moment, Stamp, StampPlace};
 use snaplite_core::strings::{self, Language};
-use snaplite_core::text;
 
 use super::keys;
-use super::text::GdiText;
+use super::text::install_for_tests;
+use crate::export::{self, Picture};
 
 const W: i32 = 1920;
 const H: i32 = 1200;
@@ -61,7 +72,7 @@ fn describe(request: Request) -> Option<String> {
 #[ignore = "writes pictures to compare with those of the C# version"]
 fn looks() {
     let folder = PathBuf::from(env::var_os("SNAPLITE_LOOKS").expect("SNAPLITE_LOOKS names a folder"));
-    text::install(Box::new(GdiText::new()));
+    install_for_tests();
     let mut log = Vec::new();
     let mut overlay = None;
     for line in fs::read_to_string(folder.join("script.txt")).unwrap().lines() {
@@ -97,4 +108,50 @@ fn looks() {
         log.extend(requests.into_iter().filter_map(describe));
     }
     fs::write(folder.join("rs.log"), log.join("\n") + "\n").unwrap();
+}
+
+#[test]
+#[ignore = "writes a picture to look at"]
+fn recorder_looks() {
+    const SCALE: f32 = 2.0;
+    let folder = PathBuf::from(env::var_os("SNAPLITE_LOOKS").expect("SNAPLITE_LOOKS names a folder"));
+    install_for_tests();
+    let mut sheet = Bitmap::new(2560, 1780);
+    sheet.fill(0x0060_7080);
+    let mut put = |x: i32, y: i32, size: Rect, paint: &dyn Fn(&mut Surface)| {
+        let mut picture = Bitmap::new(size.width(), size.height());
+        paint(&mut picture.surface());
+        for line in 0..size.height() {
+            let start = ((y + line) * sheet.width() + x) as usize;
+            sheet[start..][..size.width() as usize].copy_from_slice(picture.row(0, line, size.width()));
+        }
+    };
+    for (column, language) in Language::ALL.into_iter().enumerate() {
+        strings::set_language(language);
+        let x = 20 + 850 * column as i32;
+        // One above the other: at this scale a question is wider than a column.
+        let question = DiscardLayout::new("01:02", language == Language::English, SCALE);
+        let at = (20 + 980 * (column as i32 % 2), 690 + 340 * (column as i32 / 2));
+        put(at.0, at.1, question.panel, &|s| question.paint(s, Answer::Keep, Some(Answer::Discard)));
+        let bars = [
+            (RecorderState::Preparing, RecorderButton::Stop, RecordingIssues::NONE),
+            (RecorderState::Recording, RecorderButton::Pause, RecordingIssues::NONE),
+            (RecorderState::Paused, RecorderButton::Discard, RecordingIssues::NONE),
+            (RecorderState::Recording, RecorderButton::None, RecordingIssues::NO_MICROPHONE),
+            (RecorderState::Saving, RecorderButton::None, RecordingIssues::NONE),
+        ];
+        for (row, (state, hover, issues)) in bars.into_iter().enumerate() {
+            let bar = RecorderBarLayout::new(issues.short_text(), SCALE);
+            put(x, 20 + 130 * row as i32, bar.panel, &|s| bar.paint(s, state, Duration::from_secs(3725), hover));
+        }
+        let tip = Rect::new(0, 0, 420, 60);
+        put(x, 1400, tip, &|s| {
+            s.fill(tip, bar::FILL);
+            painter::label(s, strings::stop_and_save(), tip, SCALE);
+        });
+        let size = countdown::size_of(SCALE);
+        put(x, 1500, Rect::new(0, 0, size, size), &|s| countdown::paint(s, 3 - column as i64, 0.7, SCALE));
+    }
+    let picture = Picture::new(&sheet, sheet.bounds());
+    export::save(&picture, &folder.join("recorder.png"), ImageFormat::Png, 90).unwrap();
 }

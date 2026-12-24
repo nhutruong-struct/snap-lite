@@ -100,6 +100,19 @@ impl AudioMixer {
     }
 }
 
+/// A mouse click as it is heard in the video, as interleaved stereo samples: two short tones that die away within 25 ms, close
+/// to the switch of a mouse. Made here, so that there is no sound file to ship.
+pub fn click() -> Vec<f32> {
+    use std::f32::consts::TAU;
+    let frames = RATE as usize / 40;
+    let sample = |f: usize| {
+        let (t, end) = (f as f32 / RATE as f32, 1.0 - f as f32 / frames as f32);
+        let tone = 0.30 * (TAU * 3400.0 * t).sin() * (-t / 0.0022).exp() + 0.22 * (TAU * 1700.0 * t).sin() * (-t / 0.0050).exp();
+        [tone * end; CHANNELS]
+    };
+    (0..frames).flat_map(sample).collect()
+}
+
 /// The frame of the timeline at a time in 100 ns units.
 pub fn frame_at(time: i64) -> i64 {
     // 48000 / 10^7 = 3 / 625
@@ -124,6 +137,17 @@ mod tests {
         let mut output = vec![0; count * CHANNELS];
         assert_eq!(mixer.take(up_to, &mut output), count);
         output
+    }
+
+    #[test]
+    fn the_click_is_short_audible_and_fades_to_nothing() {
+        let sound = click();
+        let frames = (sound.len() / CHANNELS) as i64;
+        assert!((RATE / 100..RATE / 20).contains(&frames)); // 10 to 50 ms
+        let peak = sound.iter().fold(0.0, |peak: f32, s| peak.max(s.abs()));
+        assert!((0.2..0.6).contains(&peak)); // leaves room for the other sound in the mix
+        assert_eq!(sound[0], 0.0);
+        assert!(sound[sound.len() - 200..].iter().all(|s| s.abs() < 0.005)); // no second click where it ends
     }
 
     #[test]

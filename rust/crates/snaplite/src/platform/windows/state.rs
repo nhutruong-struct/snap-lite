@@ -1,8 +1,8 @@
 //! The settings, which the windows on the main thread share.
 
 use std::cell::RefCell;
-use std::fs;
 use std::path::PathBuf;
+use std::{fs, io};
 
 use snaplite_core::app::settings::{FILE_NAME, Settings};
 use snaplite_core::strings;
@@ -20,6 +20,28 @@ pub fn folder() -> PathBuf {
     beside
         .filter(|folder| folder.join(FILE_NAME).exists())
         .unwrap_or_else(|| known_folder(&FOLDERID_RoamingAppData).unwrap_or_default().join("SnapLite"))
+}
+
+pub fn is_first_run() -> bool {
+    !folder().join(FILE_NAME).exists()
+}
+
+/// Forgets what is not saved.
+pub fn read_again() {
+    SETTINGS.set(None);
+    settings(|_| ());
+}
+
+/// To a temporary file first, so that a failure does not leave half of them.
+pub fn save() -> io::Result<()> {
+    let (folder, text) = (folder(), settings(|s| s.to_text()));
+    fs::create_dir_all(&folder)?;
+    let (file, temporary) = (folder.join(FILE_NAME), folder.join(format!("{FILE_NAME}.tmp")));
+    let written = fs::write(&temporary, text).and_then(|()| fs::rename(&temporary, &file));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written
 }
 
 fn load() -> Settings {

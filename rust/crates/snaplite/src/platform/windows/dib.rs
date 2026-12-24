@@ -1,7 +1,7 @@
 //! Pictures that GDI can draw into and copy from.
 
 use std::ffi::c_void;
-use std::ptr::null_mut;
+use std::ptr::{self, null_mut};
 
 use snaplite_core::geometry::Rect;
 use snaplite_core::pixels::Bitmap;
@@ -30,29 +30,46 @@ pub struct Dib {
     dc: HDC,
 }
 
+/// A picture of `width * height` pixels, top row first, and where they are.
+fn create(width: i32, height: i32) -> Option<(HBITMAP, *mut u32)> {
+    let header = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width,
+        biHeight: -height, // top row first
+        biPlanes: 1,
+        biBitCount: 32,
+        ..Default::default()
+    };
+    let info = BITMAPINFO { bmiHeader: header, ..Default::default() };
+    let mut bits: *mut c_void = null_mut();
+    let picture = unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
+    Some((picture, bits.cast()))
+}
+
+/// A picture for Windows, such as that of an icon. The caller deletes it.
+pub fn bitmap_of(width: i32, height: i32, pixels: &[u32]) -> Option<HBITMAP> {
+    assert_eq!(pixels.len(), width as usize * height as usize);
+    let (picture, bits) = create(width, height)?;
+    if !bits.is_null() {
+        // SAFETY: there are as many pixels as asked for.
+        unsafe { ptr::copy_nonoverlapping(pixels.as_ptr(), bits, pixels.len()) };
+    }
+    Some(picture)
+}
+
 impl Dib {
     /// A black one, or `None` when there is no memory for it.
     pub fn new(width: i32, height: i32) -> Option<Self> {
-        let header = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            biHeight: -height, // top row first
-            biPlanes: 1,
-            biBitCount: 32,
-            ..Default::default()
-        };
-        let info = BITMAPINFO { bmiHeader: header, ..Default::default() };
-        let mut bits: *mut c_void = null_mut();
-        // SAFETY: Windows makes `width * height` pixels, which live as long as the handles.
+        let (picture, bits) = create(width, height)?;
+        // SAFETY: the pixels live as long as the handles.
         unsafe {
-            let picture = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
             let dc = CreateCompatibleDC(None);
             let handles = Handles { dc, picture };
             if bits.is_null() || dc.is_invalid() {
                 return None;
             }
             SelectObject(dc, picture.into());
-            Some(Self { bitmap: Bitmap::from_system(bits.cast(), width, height, Box::new(handles)), dc })
+            Some(Self { bitmap: Bitmap::from_system(bits, width, height, Box::new(handles)), dc })
         }
     }
 

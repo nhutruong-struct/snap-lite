@@ -187,6 +187,12 @@ pub enum RecordingEnd {
     NoMediaFoundation,
 }
 
+impl RecordingEnd {
+    /// In the order of their numbers.
+    pub const ALL: [Self; 7] =
+        [Self::Saved, Self::DisplayChanged, Self::DiskFull, Self::Failed, Self::NothingRecorded, Self::CutShort, Self::NoMediaFoundation];
+}
+
 /// What the user is told about a recording that goes ahead anyway: sound that could not be recorded, a smaller video.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordingIssues(u8);
@@ -198,6 +204,15 @@ impl RecordingIssues {
     pub const MICROPHONE_BLOCKED: Self = Self(4);
     pub const AUDIO_FAILED: Self = Self(8);
     pub const REDUCED: Self = Self(16);
+
+    /// To send them to another process, which makes them out of the number again.
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+
+    pub fn from_bits(bits: u8) -> Self {
+        Self(bits)
+    }
 
     pub fn is_empty(self) -> bool {
         self.0 == 0
