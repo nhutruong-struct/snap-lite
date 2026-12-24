@@ -201,8 +201,7 @@ internal static unsafe class DiscardDialog
             var s = s_buffer.AsSurface();
             s.Fill(s_layout.Panel, Bar.Fill);
             s_layout.Paint(s, s_focus, s_hover);
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, 0, 0, s_buffer.Width, s_buffer.Height, s_buffer.Hdc, 0, 0, Win32.SRCCOPY);
+            s_buffer.CopyTo(dc, s_buffer.Bounds);
         }
         Win32.EndPaint(hwnd, ps);
     }

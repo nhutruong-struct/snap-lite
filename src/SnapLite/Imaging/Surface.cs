@@ -26,6 +26,13 @@ internal sealed unsafe class Bitmap32 : IDisposable
     public nint Hdc { get; private set; }
     public RectI Bounds => new(0, 0, Width, Height);
 
+    /// <summary>Shows as much of the bitmap as fits, from its top left on, once GDI has drawn all of it.</summary>
+    public void CopyTo(nint dc, RectI to)
+    {
+        Win32.GdiFlush();
+        Win32.BitBlt(dc, to.L, to.T, to.Width, to.Height, Hdc, 0, 0, Win32.SRCCOPY);
+    }
+
     /// <summary>The whole bitmap, addressed with its own top-left at <paramref name="origin"/>.</summary>
     public Surface AsSurface(PointI origin = default) => new(this, 0, 0, RectI.FromSize(origin.X, origin.Y, Width, Height));
 

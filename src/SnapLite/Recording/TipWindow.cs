@@ -69,8 +69,7 @@ internal static unsafe class TipWindow
             var s = buffer.AsSurface();
             s.Fill(buffer.Bounds, Bar.Fill);
             OverlayPainter.Label(s, s_text, buffer.Bounds, s_scale);
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, 0, 0, buffer.Width, buffer.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
+            buffer.CopyTo(dc, buffer.Bounds);
         }
         Win32.EndPaint(hwnd, ps);
     }

@@ -231,8 +231,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
                 _tile = new Bitmap32(Math.Max(band.Width, 512), TileRows);
             }
             _controller.Paint(new Surface(_tile, 0, 0, band));
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, band.L, band.T, band.Width, band.Height, _tile.Hdc, 0, 0, Win32.SRCCOPY);
+            _tile.CopyTo(dc, band);
         }
     }
 

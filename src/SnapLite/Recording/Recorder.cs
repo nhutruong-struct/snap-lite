@@ -318,8 +318,7 @@ internal static unsafe class Recorder
             var s = s_buffer.AsSurface();
             s.Fill(panel, Bar.Fill);
             s_layout.Paint(s, State, s_session.Elapsed ?? default, s_hover);
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, 0, 0, panel.Width, panel.Height, s_buffer.Hdc, 0, 0, Win32.SRCCOPY);
+            s_buffer.CopyTo(dc, panel);
         }
         Win32.EndPaint(hwnd, ps);
     }

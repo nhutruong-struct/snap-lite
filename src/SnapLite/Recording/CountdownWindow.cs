@@ -102,8 +102,7 @@ internal static unsafe class CountdownWindow
         {
             long left = Math.Max(1, s_to - RecordingClock.Now);
             CountdownFace.Paint(s_buffer.AsSurface(), CountdownFace.NumberFor(left), (float)left / (s_to - s_from), s_scale);
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, 0, 0, s_buffer.Width, s_buffer.Height, s_buffer.Hdc, 0, 0, Win32.SRCCOPY);
+            s_buffer.CopyTo(dc, s_buffer.Bounds);
         }
         Win32.EndPaint(hwnd, ps);
     }

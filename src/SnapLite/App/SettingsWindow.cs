@@ -497,8 +497,7 @@ internal static unsafe class SettingsWindow
                 Win32.DrawIconEx(buffer.Hdc, Scale(Left, s_dpi), Scale(IsStart ? StartIconTop : IconTop, s_dpi), icon, size, size, 0, 0, 3);
                 Win32.DestroyIcon(icon);
             }
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, 0, 0, client.Width, client.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
+            buffer.CopyTo(dc, client);
         }
         Win32.EndPaint(hwnd, ps);
     }
@@ -588,8 +587,7 @@ internal static unsafe class SettingsWindow
                 g.RoundFrame(c.Kind == Kind.Primary || (c.Kind == Kind.Segment && on) ? p.Text : p.Accent, D(2), D(1), D(1), r.Width - D(2), r.Height - D(2), D(5));
         }
         if (c.Place == StampPlace.None) DrawText(buffer.Hdc, Win32.GetText(hwnd), text, FontOf(c), ink, centred);
-        Win32.GdiFlush();
-        Win32.BitBlt(info.Dc, info.Rect.L, info.Rect.T, r.Width, r.Height, buffer.Hdc, 0, 0, Win32.SRCCOPY);
+        buffer.CopyTo(info.Dc, r.Offset(info.Rect.L, info.Rect.T));
         return true;
     }
 
