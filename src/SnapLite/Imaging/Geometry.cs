@@ -42,6 +42,11 @@ internal readonly record struct RectI(int L, int T, int R, int B)
     public RectI Union(RectI o) => IsEmpty ? o : o.IsEmpty ? this
         : new RectI(Math.Min(L, o.L), Math.Min(T, o.T), Math.Max(R, o.R), Math.Max(B, o.B));
 
+    /// <summary>One of a given size in the middle of an area, moved so that all of it is within the bounds.</summary>
+    public static RectI InMiddle(RectI area, RectI bounds, int w, int h) => FromSize(
+        Math.Clamp(area.L + (area.Width - w) / 2, bounds.L, Math.Max(bounds.L, bounds.R - w)),
+        Math.Clamp(area.T + (area.Height - h) / 2, bounds.T, Math.Max(bounds.T, bounds.B - h)), w, h);
+
     /// <summary>Parts of this rectangle that <paramref name="o"/> does not cover (at most four).</summary>
     public IEnumerable<RectI> Except(RectI o)
     {

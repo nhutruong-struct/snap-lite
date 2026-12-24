@@ -152,8 +152,8 @@ internal sealed class StepShape(PointI center, int number, uint color, float rad
             g.Ellipse(ink, Math.Max(1.5f, radius / 9), Center.X - radius, Center.Y - radius, 2 * radius, 2 * radius);
         }
         string text = number.ToString();
-        int size = (int)(radius * (number < 10 ? 1.2f : 1f)), w = TextPainter.MeasureWidth(text, size, typed: true), h = TextPainter.LineHeight(size, typed: true);
-        TextPainter.Draw(s, text, Center.X - w / 2, Center.Y - h / 2, size, ink, typed: true);
+        int size = (int)(radius * (number < 10 ? 1.2f : 1f)), w = TextPainter.MeasureWidth(text, size, typed: true);
+        TextPainter.Draw(s, text, Center.X - w / 2, TextPainter.Centre(Center.Y, 0, size, typed: true), size, ink, typed: true);
     }
 }
 

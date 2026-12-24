@@ -9,7 +9,7 @@ internal enum Glyph
     // what to capture
     Region, Screen, ScreenNoTaskbar, LastArea, Timer,
     // recording
-    SystemSound, Microphone, Pointer, ClickMark, ClickSound, FrameRate, Film, Record, Stop, Pause, Play,
+    SystemSound, Microphone, Pointer, ClickMark, ClickSound, Countdown, FrameRate, Film, Gif, Record, Stop, Pause, Play, Grip,
     // windows and menus
     Image, Video, Keyboard, Sliders, Folder, Info, Exit,
 }
@@ -22,7 +22,7 @@ internal static class Icons
 {
     /// <param name="area">The icon is centred in it.</param>
     /// <param name="scale">Size of one unit of the grid in pixels.</param>
-    /// <param name="fill">The colour that <see cref="Glyph.Color"/> shows.</param>
+    /// <param name="fill">The colour that <see cref="Glyph.Color"/> shows, and that of the dot in <see cref="Glyph.Record"/>.</param>
     public static void Draw(in Graphics2D g, Glyph glyph, RectI area, uint ink, float scale, uint fill = 0)
     {
         float k = scale, ox = area.L + (area.Width - 20 * k) / 2, oy = area.T + (area.Height - 20 * k) / 2, w = 1.5f * k;
@@ -139,46 +139,52 @@ internal static class Icons
                 break;
 
             case Glyph.SystemSound:
-                g.FillPolygon(ink, P(3, 7.5f), P(6, 7.5f), P(10, 4), P(10, 16), P(6, 12.5f), P(3, 12.5f));
-                g.Arc(ink, w, X(9), Y(7), 5 * k, 6 * k, -60, 120);
-                g.Arc(ink, w, X(7), Y(4), 10.5f * k, 12 * k, -55, 110);
+                g.FillPolygon(ink, P(1.8f, 7), P(5.2f, 7), P(10, 2.8f), P(10, 17.2f), P(5.2f, 13), P(1.8f, 13));
+                g.Arc(ink, w, X(8.6f), Y(6.4f), 6 * k, 7.2f * k, -60, 120);
+                g.Arc(ink, w, X(6.2f), Y(3), 12 * k, 14 * k, -55, 110);
                 break;
             case Glyph.Microphone:
-                g.Lines(ink, 5.5f * k, P(10, 5.5f), P(10, 9.5f));
-                g.Arc(ink, w, X(4.8f), Y(4), 10.4f * k, 10.4f * k, 10, 160);
-                g.Lines(ink, w, P(10, 14.6f), P(10, 17.2f));
-                g.Lines(ink, w, P(7, 17.2f), P(13, 17.2f));
+                g.Lines(ink, 6 * k, P(10, 4.8f), P(10, 9.2f));
+                g.Arc(ink, w, X(4.2f), Y(3.2f), 11.6f * k, 11.6f * k, 10, 160);
+                g.Lines(ink, w, P(10, 14.8f), P(10, 17.8f));
+                g.Lines(ink, w, P(6.6f, 17.8f), P(13.4f, 17.8f));
                 break;
             case Glyph.Pointer:
                 g.FillPolygon(ink, P(5, 2.5f), P(5, 15.6f), P(8.3f, 12.6f), P(10.6f, 17.6f), P(13, 16.5f), P(10.7f, 11.7f), P(15, 11.4f));
                 break;
-            case Glyph.ClickMark:
-                g.Ellipse(ink, w, X(2.8f), Y(2.8f), 14.4f * k, 14.4f * k);
-                g.FillEllipse(ink & 0xFFFFFF | 0x70000000, X(5.6f), Y(5.6f), 8.8f * k, 8.8f * k);
-                g.FillEllipse(ink, X(8), Y(8), 4 * k, 4 * k);
+            case Glyph.ClickMark: // a ring around the tip of the pointer, open where the pointer is
+                g.Arc(ink, w, X(2.4f), Y(1.8f), 13.2f * k, 13.2f * k, 108, 282);
+                g.FillPolygon(ink, P(9, 8.4f), P(9, 17.6f), P(11.3f, 15.5f), P(12.9f, 19), P(14.6f, 18.2f), P(13, 14.8f), P(16, 14.6f));
                 break;
-            case Glyph.ClickSound:
-                g.FillPolygon(ink, P(8, 7), P(8, 17.4f), P(10.6f, 15), P(12.4f, 18.6f), P(14.2f, 17.8f), P(12.5f, 14.2f), P(16, 13.9f));
-                g.Lines(ink, w, P(8, 1.8f), P(8, 3.8f));
-                g.Lines(ink, w, P(2.6f, 7.2f), P(4.6f, 7.2f));
-                g.Lines(ink, w, P(4.1f, 3.3f), P(5.5f, 4.7f));
-                g.Lines(ink, w, P(11.9f, 3.3f), P(10.5f, 4.7f));
+            case Glyph.ClickSound: // the pointer, and the sound that goes out from its tip
+                g.FillPolygon(ink, P(3, 6), P(3, 17), P(5.8f, 14.5f), P(7.7f, 18.7f), P(9.7f, 17.8f), P(7.8f, 13.7f), P(11.4f, 13.4f));
+                g.Arc(ink, w, X(-4.4f), Y(-0.4f), 14.8f * k, 14.8f * k, -50, 78);
+                g.Arc(ink, w, X(-8.6f), Y(-4.6f), 23.2f * k, 23.2f * k, -38, 66);
                 break;
-            case Glyph.FrameRate:
-                g.Arc(ink, w, X(2.8f), Y(4.6f), 14.4f * k, 14.4f * k, 160, 220);
-                g.Lines(ink, w, P(10, 11.8f), P(13.4f, 8.2f));
-                g.FillEllipse(ink, X(8.6f), Y(10.4f), 2.8f * k, 2.8f * k);
+            case Glyph.Countdown: // the timer with room for the seconds
+                g.Ellipse(ink, w, X(2.8f), Y(3.8f), 14.4f * k, 14.4f * k);
+                g.Lines(ink, w, P(8, 1.4f), P(12, 1.4f));
+                break;
+            case Glyph.FrameRate: // a gauge with room for the number
+                g.Arc(ink, w, X(2.8f), Y(3.4f), 14.4f * k, 14.4f * k, 130, 280);
+                g.Lines(ink, w, P(10, 3.4f), P(10, 5.4f));
                 break;
             case Glyph.Film:
-                g.RoundFrame(ink, w, X(2.8f), Y(4), 14.4f * k, 12 * k, 2 * k);
-                g.Lines(ink, w * 0.9f, P(6.4f, 4.2f), P(6.4f, 15.8f));
-                g.Lines(ink, w * 0.9f, P(13.6f, 4.2f), P(13.6f, 15.8f));
-                g.Lines(ink, w * 0.9f, P(3, 10), P(6.2f, 10));
-                g.Lines(ink, w * 0.9f, P(13.8f, 10), P(17, 10));
+                g.RoundFrame(ink, w, X(1.8f), Y(3.4f), 16.4f * k, 13.2f * k, 2.2f * k);
+                foreach (float x in (ReadOnlySpan<float>)[1.8f, 14.2f])
+                {
+                    float inner = x < 10 ? x + 4 : x;
+                    g.Lines(ink, w * 0.9f, P(inner, 3.6f), P(inner, 16.4f));
+                    g.Lines(ink, w * 0.9f, P(x + 0.2f, 7.8f), P(x + 3.8f, 7.8f));
+                    g.Lines(ink, w * 0.9f, P(x + 0.2f, 12.2f), P(x + 3.8f, 12.2f));
+                }
+                break;
+            case Glyph.Gif: // a frame with room for the word
+                g.RoundFrame(ink, w, X(1.8f), Y(3.4f), 16.4f * k, 13.2f * k, 2.2f * k);
                 break;
             case Glyph.Record:
                 g.Ellipse(ink, w, X(3), Y(3), 14 * k, 14 * k);
-                g.FillEllipse(0xFFFF453A, X(6.4f), Y(6.4f), 7.2f * k, 7.2f * k);
+                g.FillEllipse(fill == 0 ? 0xFFFF453A : fill, X(6.4f), Y(6.4f), 7.2f * k, 7.2f * k);
                 break;
             case Glyph.Stop:
                 g.FillPolygon(ink, P(5.5f, 5.5f), P(14.5f, 5.5f), P(14.5f, 14.5f), P(5.5f, 14.5f));
@@ -187,6 +193,9 @@ internal static class Icons
             case Glyph.Pause:
                 g.Lines(ink, 2.4f * k, P(7, 5.5f), P(7, 14.5f));
                 g.Lines(ink, 2.4f * k, P(13, 5.5f), P(13, 14.5f));
+                break;
+            case Glyph.Grip:
+                for (int i = 0; i < 6; i++) g.FillEllipse(ink, X(i % 2 * 5 + 6.4f), Y(i / 2 * 5 + 3.9f), 2.2f * k, 2.2f * k);
                 break;
             case Glyph.Play:
                 g.FillPolygon(ink, P(7, 5), P(15, 10), P(7, 15));

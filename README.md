@@ -45,6 +45,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 - **Draw on the picture.** Pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps and pixelate, with undo and redo.
 - **Copy, save or pin.** Copy to the clipboard, save as PNG or JPG, or pin the picture to the screen while you work.
 - **Record the screen.** To MP4 at 30 or 60 fps with the sound of the computer and the microphone, or to an animated GIF. With a countdown, pauses, and a ring or a sound for every click.
+- **Date and time, if you want them.** In one of six places in every picture, and as a running clock in every video.
 - **Small.** A 2.3 MB exe that uses 3.5 to 5.5 MB of private memory and no CPU while it waits.
 - **Private.** No upload, no account, no network access.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
@@ -84,7 +85,7 @@ While you choose, a magnifier next to the mouse shows the pixels under it and th
 
 Right-click to go back and choose something else. What you have drawn stays in the picture.
 
-`Shift+PrtSc` saves the full screen straight to a file. Whether that includes the taskbar is an option in the settings, and the tray menu offers both.
+`Shift+PrtSc` captures the full screen at once: the picture is saved to a file and is on the clipboard too, ready to paste. Whether that includes the taskbar is an option in the settings, and the tray menu offers both.
 
 ### Draw
 
@@ -119,7 +120,7 @@ Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all
 | Action | Keys |
 |---|---|
 | Start a capture | `PrtSc`, or click the tray icon |
-| Save the full screen immediately | `Shift+PrtSc` |
+| Capture the full screen at once: save and copy it | `Shift+PrtSc` |
 | Record the screen, or stop recording | `Ctrl+PrtSc` |
 | Pause a recording, or go on | `Ctrl+Shift+PrtSc` |
 | Copy | `Ctrl+C` or `Enter` |
@@ -138,7 +139,7 @@ Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all
 ## Screen recording
 
 1. Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu.
-2. Choose what to record [as for a picture](#choose-what-to-capture). A bar appears at the area with what goes into the video:
+2. Choose what to record [as for a picture](#choose-what-to-capture). A bar of icons appears at the area with what goes into the video. Point at an icon to read what it does and what is chosen; click it, or press its key, to change it:
 
    | Choice | Key | At first |
    |---|---|---|
@@ -152,9 +153,11 @@ Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all
    | Format: MP4 or GIF | `G` | MP4 |
 
    SnapLite remembers your choices for the next recording.
-3. Click the red **Quay** (Record) button or press `Enter`. The countdown runs in the middle of the area, then recording begins.
-4. A small bar next to the area shows the time, with **Pause**, **Stop** and **Discard**. You can drag it out of the way; it is not in the video. `Ctrl+Shift+PrtSc` pauses and goes on too. What happens during a pause is left out, sound included. **Discard** asks for a second click, then ends the recording without keeping a file.
-5. To stop, click **Stop**, click the tray icon, or press `Ctrl+PrtSc` again. The folder opens with the new video selected.
+3. Click the red button or press `Enter`. The countdown runs in the middle of the area, then recording begins.
+4. A small bar next to the area shows the time, with icons to pause, to stop and to discard. If it is in your way, drag it somewhere else by the dots at its left end. It is not in the video.
+   - **Pause:** `Ctrl+Shift+PrtSc` does the same, and goes on again. What happens during a pause is left out, sound included.
+   - **Discard:** SnapLite pauses, plays the warning sound of Windows and asks whether to discard the video or to go on. Neither the question nor its sound is in the video.
+5. To stop, click the red button, click the tray icon, or press `Ctrl+PrtSc` again. The folder opens with the new video selected.
 
 The video is encoded while you record, so it is ready as soon as you stop.
 
@@ -162,6 +165,7 @@ The video is encoded while you record, so it is ready as soon as you stop.
 - **GIF:** plays by itself in chats, documents and on web pages. It has no sound, 15 frames per second, at most Full HD, and starts again at the end. Use it for short clips of an app; a film or a game makes a very large file.
 - **Sharpness:** every picture is encoded at the same quality, so text stays sharp while you scroll or switch windows. Where the computer has a hardware encoder, areas smaller than Full HD are enlarged to at least that in an MP4, by repeating pixels, which does not blur them. A still screen takes little space, a film or a game much more.
 - **Sound:** if the speakers or the microphone are not available, the video is recorded without them and the notification at the end says so.
+- **Date and time:** choose a place for them in the settings, and a clock runs in the video from its first frame to its last.
 - **While recording:** the screen does not turn off and the computer does not sleep.
 - **If it is cut short** by a crash or a power cut, the video still plays up to the last second or so.
 - **Large areas:** anything larger than 4096×2304, such as several monitors together, is reduced to fit that size, and the bar says so.
@@ -173,8 +177,8 @@ Right-click the tray icon and choose **Cài đặt…** (Settings).
 
 | Page | What you can change |
 |---|---|
-| **Chụp ảnh** (Images) | Folder, PNG or JPG and its quality, whether to ask where to save, the notification after saving, the mouse pointer in pictures, the taskbar in full-screen ones, the magnifier |
-| **Quay video** (Screen recording) | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse |
+| **Chụp ảnh** (Images) | Folder, PNG or JPG and its quality, whether to ask where to save, the notification after saving, the mouse pointer in pictures, the taskbar in full-screen ones, the magnifier, the date and time in pictures and where they go |
+| **Quay video** (Screen recording) | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse, the date and time in videos and where they go |
 | **Phím tắt** (Shortcuts) | The four shortcuts that work everywhere |
 | **Chung** (General) | Language, light or dark appearance, start with Windows |
 | **Giới thiệu** (About) | Version, website and latest release |

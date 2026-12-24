@@ -53,7 +53,7 @@ internal static class OverlayPainter
 
     private static bool Shows(Surface s, RectI panel, float scale) => panel.Inflate(Bar.Reach(scale)).Intersects(s.Area);
 
-    private static int Middle(RectI r, int font) => r.T + (r.Height - TextPainter.LineHeight(font)) / 2;
+    private static int Middle(RectI r, int font) => TextPainter.Centre(r.T, r.Height, font);
 
     public static void Start(Surface s, StartBar bar, ButtonId hover)
     {
@@ -86,11 +86,20 @@ internal static class OverlayPainter
         return RectI.FromSize(x, y, TextPainter.MeasureWidth(text, px) + 2 * padX, TextPainter.LineHeight(px) + 2 * padY);
     }
 
+    /// <summary>Where the tooltip of a button goes: under the bar that the button is on, or over it where there is no room.</summary>
+    public static RectI TipRect(string text, RectI button, RectI bar, RectI monitor, float scale)
+    {
+        var r = LabelRect(text, 0, 0, scale);
+        int gap = (int)(8 * scale), x = Math.Max(monitor.L, Math.Min(button.L + (button.Width - r.Width) / 2, monitor.R - r.Width)), y = bar.B + gap;
+        return r.Offset(x, y + r.Height > monitor.B ? bar.T - gap - r.Height : y);
+    }
+
     public static void Label(Surface s, string text, RectI r, float scale)
     {
         if (!r.Intersects(s.Area)) return;
         using (var g = new Graphics2D(s, edgeAligned: true)) g.RoundRect(r, 6 * scale, Bar.Fill, Bar.Border);
-        TextPainter.Draw(s, text, r.L + (int)(9 * scale), r.T + (int)(4 * scale), (int)(12 * scale), Bar.Ink);
+        int px = (int)(12 * scale);
+        TextPainter.Draw(s, text, r.L + (int)(9 * scale), Middle(r, px), px, Bar.Ink);
     }
 
     public static void Toolbar(Surface s, ToolbarLayout ui, ButtonId active, ButtonId hover, uint color, bool canUndo, bool canRedo)
@@ -141,18 +150,18 @@ internal static class OverlayPainter
         ButtonId.Pointer => Glyph.Pointer,
         ButtonId.ClickMark => Glyph.ClickMark,
         ButtonId.ClickSound => Glyph.ClickSound,
-        ButtonId.Countdown => Glyph.Timer,
+        ButtonId.Countdown => Glyph.Countdown,
         ButtonId.FrameRate => Glyph.FrameRate,
         ButtonId.Format => Glyph.Film,
         _ => Glyph.Close,
     };
 
-    /// <summary>What is on is lit in the accent colour; what is off is dim and struck through.</summary>
+    /// <summary>What is on is lit in the accent colour; what is off is dim and struck through. Values stand inside their icons.</summary>
     public static void RecordBar(Surface s, RecordBar bar, RecordingSetup setup, ButtonId hover)
     {
         if (!Shows(s, bar.Panel, bar.Scale)) return;
         float k = bar.Scale;
-        int text = TextPainter.LineHeight(bar.LabelSize);
+        uint InkOf(ButtonId id) => id == ButtonId.Close ? Bar.Ink : Overlay.RecordBar.IsOn(id, setup) && Overlay.RecordBar.IsEnabled(id, setup) ? Bar.Accent : Bar.InkOff;
         using (var g = new Graphics2D(s, edgeAligned: true))
         {
             Bar.Panel(g, bar.Panel, 12, k);
@@ -160,41 +169,37 @@ internal static class OverlayPainter
             {
                 if (id == ButtonId.Record)
                 {
-                    g.RoundRect(rect.Inflate(-(int)(4 * k)), 8 * k, id == hover ? Bar.RedHover : Bar.RedFill);
-                    float dot = 10 * k;
-                    g.FillEllipse(White, rect.L + 16 * k, rect.T + (rect.Height - dot) / 2, dot, dot);
+                    Bar.Tile(g, rect, k, id == hover ? Bar.RedHover : Bar.RedFill);
+                    Icons.Draw(g, Glyph.Record, rect, White, bar.IconScale, White);
                     continue;
                 }
                 bool choice = id != ButtonId.Close, enabled = Overlay.RecordBar.IsEnabled(id, setup), on = Overlay.RecordBar.IsOn(id, setup);
-                var tile = rect.Inflate(-(int)k);
-                if (choice && on && enabled) g.RoundRect(tile, 8 * k, Bar.AccentTint);
-                if (id == hover && enabled) g.RoundRect(tile, 8 * k, on && choice ? Bar.AccentTint : Bar.Hover);
-                var icon = choice ? rect with { B = rect.B - text - (int)(3 * k) } : rect;
-                Icons.Draw(g, GlyphOf(id), icon, !choice ? Bar.Ink : on && enabled ? Bar.Accent : Bar.InkOff, k);
-                if (!on) Strike(g, icon, k);
+                if (choice && on && enabled) Bar.Tile(g, rect, k, Bar.AccentTint);
+                if (id == hover && enabled) Bar.Tile(g, rect, k, on && choice ? Bar.AccentTint : Bar.Hover);
+                var glyph = id == ButtonId.Countdown && !on ? Glyph.Timer : id == ButtonId.Format && setup.Gif ? Glyph.Gif : GlyphOf(id);
+                Icons.Draw(g, glyph, rect, InkOf(id), bar.IconScale);
+                if (!on) Strike(g, rect, id == hover && enabled ? Bar.Hover : Bar.Fill, bar.IconScale);
             }
         }
         s.Fill(bar.Divider, Bar.Border);
         foreach (var (id, rect) in bar.Buttons)
         {
-            if (id == ButtonId.Close) continue;
-            if (id == ButtonId.Record)
-            {
-                TextPainter.Draw(s, Strings.Record, rect.L + (int)(34 * k), Middle(rect, bar.ButtonTextSize), bar.ButtonTextSize, White);
-                continue;
-            }
-            string label = Overlay.RecordBar.LabelOf(id, setup);
-            bool lit = Overlay.RecordBar.IsOn(id, setup) && Overlay.RecordBar.IsEnabled(id, setup);
-            TextPainter.Draw(s, label, rect.L + (rect.Width - TextPainter.MeasureWidth(label, bar.LabelSize)) / 2, rect.B - text - (int)(5 * k), bar.LabelSize,
-                lit ? Bar.Ink : Bar.InkOff);
+            if (Overlay.RecordBar.ValueOf(id, setup) is not { Length: > 0 } value) continue;
+            // Three letters have to fit where otherwise two digits are.
+            int size = (int)((value.Length > 2 ? 6.8f : 7.6f) * bar.IconScale);
+            // The middle of the ring, the gauge and the frame on the grid of the icons.
+            float middle = (id == ButtonId.Format ? 0 : 1) * bar.IconScale;
+            int x = rect.L + (rect.Width - TextPainter.MeasureWidth(value, size, typed: true) + 1) / 2;
+            int y = rect.T + (int)MathF.Round((rect.Height - TextPainter.LineHeight(size, typed: true)) / 2f + middle);
+            TextPainter.Draw(s, value, x, y, size, InkOf(id), typed: true);
         }
     }
 
-    /// <summary>A line across an icon, with a gap in the colour of the bar so that it stands out from the icon.</summary>
-    private static void Strike(in Graphics2D g, RectI icon, float k)
+    /// <summary>A line across an icon, with a gap in the colour behind it so that it stands out from the icon.</summary>
+    private static void Strike(in Graphics2D g, RectI icon, uint behind, float k)
     {
         float x = (icon.L + icon.R) / 2f, y = (icon.T + icon.B) / 2f, d = 7.5f * k, off = 1.4f * k;
-        g.Lines(Bar.Fill, 1.8f * k, new PointF(x - d + off, y - d), new PointF(x + d + off, y + d));
+        g.Lines(behind, 1.8f * k, new PointF(x - d + off, y - d), new PointF(x + d + off, y + d));
         g.Lines(Bar.InkOff, 1.6f * k, new PointF(x - d, y - d), new PointF(x + d, y + d));
     }
 

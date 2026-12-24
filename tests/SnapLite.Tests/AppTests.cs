@@ -44,9 +44,9 @@ public class SettingsTests
         var s = new Settings
         {
             RegionHotkey = new Hotkey(Modifiers.Ctrl | Modifiers.Shift, 'X'), ScreenHotkey = default, SaveFolder = @"D:\Screenshots\2026 = ảnh 画像",
-            Format = ImageFormat.Jpg, JpegQuality = 75, AskWhereToSave = false, CaptureCursor = true, IncludeTaskbar = false, NotifyAfterSave = false, Magnifier = false, Language = Language.Japanese, Theme = ThemeChoice.Dark,
+            Format = ImageFormat.Jpg, JpegQuality = 75, AskWhereToSave = false, CaptureCursor = true, IncludeTaskbar = false, NotifyAfterSave = false, Magnifier = false, ImageStamp = StampPlace.BottomLeft, Language = Language.Japanese, Theme = ThemeChoice.Dark,
             RecordHotkey = new Hotkey(Modifiers.Alt, 'R'), PauseHotkey = new Hotkey(Modifiers.Alt, 'P'), VideoFolder = @"E:\Video = 動画", ShowVideoInFolder = false,
-            Recording = new RecordingSetup(Fps: 60, Countdown: 10, SystemSound: false, Microphone: true, Pointer: false, ClickMark: true, ClickSound: true, Gif: true),
+            Recording = new RecordingSetup(Fps: 60, Countdown: 10, SystemSound: false, Microphone: true, Pointer: false, ClickMark: true, ClickSound: true, Gif: true, Stamp: StampPlace.Top),
         };
         s.Style.Color = 0xFF0A84FF;
         s.Style.Width = 8;
@@ -54,7 +54,7 @@ public class SettingsTests
         Assert.Equal(s.ToLines(), back.ToLines());
         Assert.Equal((s.RecordHotkey, s.PauseHotkey, s.Recording), (back.RecordHotkey, back.PauseHotkey, back.Recording));
         Assert.Equal((s.SaveFolder, s.VideoFolder, false), (back.SaveFolder, back.VideoFolder, back.ShowVideoInFolder));
-        Assert.Equal((false, ThemeChoice.Dark), (back.Magnifier, back.Theme));
+        Assert.Equal((false, ThemeChoice.Dark, StampPlace.BottomLeft), (back.Magnifier, back.Theme, back.ImageStamp));
     }
 
     [Fact]
@@ -79,12 +79,13 @@ public class SettingsTests
     [Fact]
     public void Damaged_settings_fall_back_to_defaults()
     {
-        var s = Settings.Parse(["", "garbage", "=x", "RegionHotkey=A", "JpegQuality=abc", "SaveFolder=relative", "Color=zz", "LineWidth=999", "Language=Klingon", "Theme=7", "Magnifier=perhaps"]);
+        var s = Settings.Parse(["", "garbage", "=x", "RegionHotkey=A", "JpegQuality=abc", "SaveFolder=relative", "Color=zz", "LineWidth=999", "Language=Klingon", "Theme=7", "Magnifier=perhaps", "ImageStamp=Middle", "RecordStamp=9"]);
         Assert.Equal(new Hotkey(Modifiers.None, Win32.VK_SNAPSHOT), s.RegionHotkey);
         Assert.Equal(90, s.JpegQuality);
         Assert.Equal(Settings.DefaultSaveFolder, s.SaveFolder);
         Assert.Equal(20, s.Style.Width);
         Assert.Equal((ThemeChoice.System, true), (s.Theme, s.Magnifier));
+        Assert.Equal((StampPlace.None, StampPlace.None), (s.ImageStamp, s.Recording.Stamp));
         Assert.Equal(Language.Vietnamese, s.Language);
     }
 

@@ -65,43 +65,44 @@ internal readonly record struct VideoPlan(RectI Source, int Width, int Height)
 
 /// <summary>
 /// Gives each frame its slot on a constant frame rate. Times are in 100 ns units since the recording started.
-/// A slot whose time has passed before it could be filled is skipped and counted.
+/// Slots that are late are made up for. When there are many, the frames before those left out stay for longer, so that
+/// what follows is in its place: a file with a hole in it would play everything after the hole too early.
 /// </summary>
 internal sealed class FrameClock(int fps)
 {
+    private int _late;
+
     public int Fps { get; } = fps;
     /// <summary>The next slot to fill.</summary>
     public long Next { get; private set; }
+    /// <summary>How many slots got no frame of their own.</summary>
     public long Skipped { get; private set; }
-    /// <summary>How many slots late the clock may be and still fill them all, each with the newest picture.</summary>
-    public int CatchUp => Math.Max(1, Fps / 2);
+    /// <summary>How many slots late the clock may be and still fill them all.</summary>
+    private int Few => Math.Max(1, Fps / 10);
+    /// <summary>How many slots late it may be and still fill some of them.</summary>
+    private int Many => Fps * 2;
 
     public long TimeOf(long slot) => slot * 10_000_000 / Fps;
     public long DurationOf(long slot) => TimeOf(slot + 1) - TimeOf(slot);
 
-    /// <summary>
-    /// The slot to fill now, or -1 with the time to wait when it is too early. A short hiccup is made up by
-    /// filling the late slots at once; after a long one the video jumps ahead to now.
-    /// </summary>
-    public long Due(long elapsed, out long wait)
-    {
-        long current = elapsed * Fps / 10_000_000;
-        wait = 0;
-        if (current < Next)
-        {
-            wait = TimeOf(Next) - elapsed;
-            return -1;
-        }
-        if (current - Next > CatchUp)
-        {
-            Skipped += current - Next;
-            Next = current;
-        }
-        return Next++;
-    }
+    /// <summary>How long it is until the next slot is due; zero when it is.</summary>
+    public long Wait(long elapsed) => elapsed * Fps / 10_000_000 >= Next ? 0 : TimeOf(Next) - elapsed;
 
-    /// <summary>A slot that could not be filled although it was due, for example because the encoder was busy.</summary>
-    public void Miss() => Skipped++;
+    /// <summary>
+    /// The slot to fill now that one is due, and how many slots its frame stays. A few late ones are all filled. Of
+    /// more, every other one is, and fewer still when that does not help for a while, because the encoder is too slow
+    /// for all of them. After seconds without a single frame, one stays for all that time.
+    /// </summary>
+    public (long Slot, int Slots) Take(long elapsed)
+    {
+        long slot = Next, behind = elapsed * Fps / 10_000_000 - slot;
+        int slots = 1;
+        if (behind <= Few) _late = 0;
+        else slots = (int)Math.Min(behind, behind > Many ? behind : 2 + _late++ / (1 + Fps / 2));
+        Next += slots;
+        Skipped += slots - 1;
+        return (slot, slots);
+    }
 }
 
 /// <summary>

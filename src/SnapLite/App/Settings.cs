@@ -38,6 +38,8 @@ internal sealed class Settings
     public int JpegQuality { get; set; } = 90;
     public bool AskWhereToSave { get; set; } = true;
     public bool CaptureCursor { get; set; }
+    /// <summary>Where the date and time go in a picture that is copied, saved or pinned. For videos see <see cref="RecordingSetup.Stamp"/>.</summary>
+    public StampPlace ImageStamp { get; set; }
     /// <summary>Whether the full-screen shortcut keeps the taskbar in the picture.</summary>
     public bool IncludeTaskbar { get; set; } = true;
     public bool NotifyAfterSave { get; set; } = true;
@@ -88,6 +90,8 @@ internal sealed class Settings
                 case "RecordMicrophone": if (bool.TryParse(value, out bool mic)) s.Recording = s.Recording with { Microphone = mic }; break;
                 case "RecordPointer": if (bool.TryParse(value, out bool pointer)) s.Recording = s.Recording with { Pointer = pointer }; break;
                 case "RecordClickMark": if (bool.TryParse(value, out bool marks)) s.Recording = s.Recording with { ClickMark = marks }; break;
+                case "RecordStamp": if (Enum.TryParse(value, out StampPlace video) && Enum.IsDefined(video)) s.Recording = s.Recording with { Stamp = video }; break;
+                case nameof(ImageStamp): if (Enum.TryParse(value, out StampPlace image) && Enum.IsDefined(image)) s.ImageStamp = image; break;
                 case "RecordGif": if (bool.TryParse(value, out bool gif)) s.Recording = s.Recording with { Gif = gif }; break;
                 case nameof(Magnifier): if (bool.TryParse(value, out bool magnifier)) s.Magnifier = magnifier; break;
                 case nameof(Theme): if (Enum.TryParse(value, out ThemeChoice theme) && Enum.IsDefined(theme)) s.Theme = theme; break;
@@ -123,6 +127,7 @@ internal sealed class Settings
         $"{nameof(JpegQuality)}={JpegQuality}",
         $"{nameof(AskWhereToSave)}={AskWhereToSave}",
         $"{nameof(CaptureCursor)}={CaptureCursor}",
+        $"{nameof(ImageStamp)}={ImageStamp}",
         $"{nameof(IncludeTaskbar)}={IncludeTaskbar}",
         $"{nameof(NotifyAfterSave)}={NotifyAfterSave}",
         $"{nameof(Magnifier)}={Magnifier}",
@@ -136,6 +141,7 @@ internal sealed class Settings
         $"RecordClickMark={Recording.ClickMark}",
         $"RecordClickSound={Recording.ClickSound}",
         $"RecordGif={Recording.Gif}",
+        $"RecordStamp={Recording.Stamp}",
         $"{nameof(ShowVideoInFolder)}={ShowVideoInFolder}",
         $"{nameof(ShowStartWindow)}={ShowStartWindow}",
         $"Color={Style.Color & 0xFFFFFF:X6}",

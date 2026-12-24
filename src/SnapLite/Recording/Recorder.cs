@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using SnapLite.App;
 using SnapLite.Imaging;
 using SnapLite.Interop;
+using SnapLite.Overlay;
 
 namespace SnapLite.Recording;
 
@@ -25,7 +26,7 @@ internal static unsafe class Recorder
     public readonly record struct StartHeader(RectI Area, RecordingSetup Setup);
 
     private const uint BeganMessage = Win32.WM_APP + 2, EndedMessage = Win32.WM_APP + 3;
-    private const nuint Tick = 1;
+    private const nuint Tick = 1, HoverTick = 2;
     private const uint ExcludeFromCapture = 0x11;
 
     private static nint s_main, s_parent, s_bar;
@@ -33,15 +34,17 @@ internal static unsafe class Recorder
     private static RecorderBarLayout? s_layout;
     private static RectI s_area;
     private static RecorderButton s_hover, s_pressed;
-    private static bool s_stopping, s_ended;
-    /// <summary>Until when a second press discards the video, in ms of the system's clock.</summary>
-    private static long s_sureUntil;
-    private const int SureTime = 4000, DoubleClickTime = 700;
+    private static bool s_stopping, s_ended, s_moving;
+    private static long s_shownAt;
+    /// <summary>Whether the recording was paused already when the user was asked about discarding it.</summary>
+    private static bool s_wasPaused;
+    private static Settings s_settings = new();
     private static RecordingIssues s_issues;
     private static Bitmap32? s_buffer;
 
     private static RecorderState State =>
         s_stopping ? RecorderState.Saving
+        : DiscardDialog.IsOpen ? RecorderState.Asking
         : s_session.Elapsed == null ? RecorderState.Preparing
         : s_session.IsPaused ? RecorderState.Paused : RecorderState.Recording;
 
@@ -53,14 +56,14 @@ internal static unsafe class Recorder
         const uint synchronize = 0x100000;
         s_parent = Win32.OpenProcess(synchronize, 0, pid);
         if (s_parent == 0) return 3;
-        var settings = Settings.Load();
-        Strings.Language = settings.Language;
+        s_settings = Settings.Load();
+        Strings.Language = s_settings.Language;
 
         Win32.RegisterClass(BarClass, &WndProc);
         s_bar = Win32.CreateWindowExW(Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, BarClass, "SnapLite", Win32.WS_POPUP, 0, 0, 0, 0, 0, 0, Win32.GetModuleHandleW(0), 0);
         if (s_bar == 0) return 4;
         KeepOutOfCaptures(s_bar);
-        s_session = new RecordingSession(expected: settings.Recording,
+        s_session = new RecordingSession(expected: s_settings.Recording,
             started: () => Win32.PostMessageW(s_bar, BeganMessage, 0, 0),
             ended: () => Win32.PostMessageW(s_bar, EndedMessage, 0, 0));
         Win32.SetTimer(s_bar, Tick, 500, 0);
@@ -99,6 +102,7 @@ internal static unsafe class Recorder
 
     private static nint? Handle(nint hwnd, uint msg, nint wp, nint lp)
     {
+        const uint beginsToMove = 0x231, endsToMove = 0x232; // WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE
         switch (msg)
         {
             case Win32.WM_COPYDATA: return Begin((CopyData*)lp);
@@ -109,12 +113,16 @@ internal static unsafe class Recorder
                 return 0;
             case EndedMessage: Ended(); return 0;
             case StopMessage: Stop(); return 0;
+            case PauseMessage when DiscardDialog.IsOpen: // going on is an answer too, also for a recording that was paused before
+                s_wasPaused = false;
+                DiscardDialog.Answer(DiscardAnswer.Keep);
+                return 0;
             case PauseMessage: TogglePause(); return 0;
             case Win32.WM_CLOSE: Stop(); return 0;
+            case Win32.WM_TIMER when (nuint)wp == HoverTick: UpdateHover(); return 0; // the mouse may have left the bar without another message
             case Win32.WM_TIMER:
                 // The tray app is gone (killed, or it exited without waiting): finish the file anyway.
                 if (Win32.WaitForSingleObject(s_parent, 0) == 0) Stop();
-                UpdateHover(); // the mouse may have left the bar without another message
                 Repaint();
                 return 0;
             case Win32.WM_DISPLAYCHANGE: s_session.Stop(RecordingEnd.DisplayChanged); return 0;
@@ -130,19 +138,32 @@ internal static unsafe class Recorder
             // Everything but the buttons moves the bar when dragged, as the title of a window does.
             case Win32.WM_NCHITTEST:
                 const int client = 1, caption = 2;
-                return ButtonAt(ToBar(Win32.PointFrom(lp))) != RecorderButton.None ? client : caption;
+                return Moves(ButtonAt(ToBar(Win32.PointFrom(lp)))) ? caption : client;
             case Win32.WM_SETCURSOR:
-                Win32.SetCursor(Win32.LoadCursorW(0, s_hover != RecorderButton.None ? 32649 : 32512));
+                const int hand = 32649, fourArrows = 32646;
+                Win32.SetCursor(Win32.LoadCursorW(0, Moves(s_hover) ? fourArrows : hand));
                 return 1;
+            case beginsToMove:
+                s_moving = true;
+                TipWindow.Hide();
+                return 0;
+            case endsToMove:
+                s_moving = false;
+                KeepInReach();
+                Repaint();
+                return 0;
             case Win32.WM_MOUSEMOVE or Win32.WM_NCMOUSEMOVE: UpdateHover(); return 0;
-            case Win32.WM_LBUTTONDOWN: s_pressed = ButtonAt(Win32.PointFrom(lp)); return 0;
+            case Win32.WM_LBUTTONDOWN:
+                // The bar comes where the button that began the recording was: the second half of a double-click there must not cancel it.
+                s_pressed = Environment.TickCount64 - s_shownAt < DiscardDialog.DoubleClickTime ? RecorderButton.None : ButtonAt(Win32.PointFrom(lp));
+                return 0;
             case Win32.WM_LBUTTONUP:
                 var button = ButtonAt(Win32.PointFrom(lp));
-                if (button == s_pressed && button == RecorderButton.Discard) Discard();
-                else s_sureUntil = 0;
-                if (button == s_pressed && button == RecorderButton.Stop) Stop();
-                else if (button == s_pressed && button == RecorderButton.Pause) TogglePause();
+                if (button != s_pressed) button = RecorderButton.None;
                 s_pressed = RecorderButton.None;
+                if (button == RecorderButton.Stop) Stop();
+                else if (button == RecorderButton.Pause) TogglePause();
+                else if (button == RecorderButton.Discard) AskToDiscard();
                 return 0;
             case Win32.WM_DESTROY: Win32.PostQuitMessage(0); return 0;
         }
@@ -174,23 +195,34 @@ internal static unsafe class Recorder
         if (s_stopping) return;
         s_stopping = true;
         CountdownWindow.Close();
+        DiscardDialog.Close();
         s_session.Stop();
         UpdateHover();
         Repaint();
     }
 
-    private static bool IsSure => Environment.TickCount64 < s_sureUntil;
-
-    /// <summary>The first press only asks, so that a slip of the mouse does not cost a video.</summary>
-    private static void Discard()
+    /// <summary>
+    /// A slip of the mouse must not cost a video, so the user is asked. The recording is paused meanwhile: the time that
+    /// takes and the sound that comes with the question do not belong in it.
+    /// </summary>
+    private static void AskToDiscard()
     {
-        if (s_stopping || Environment.TickCount64 < s_sureUntil - SureTime + DoubleClickTime) return; // the second half of a double-click is no answer
-        if (IsSure)
+        s_wasPaused = s_session.IsPaused;
+        if (!s_wasPaused) TogglePause();
+        if (!s_session.IsPaused) return; // it has just ended
+        var (_, work, scale) = ScreenCapture.MonitorAt(s_area);
+        DiscardDialog.Show(s_area, work, scale, RecorderBarLayout.Elapsed(s_session.Elapsed ?? default), s_wasPaused, discard =>
         {
-            s_session.Discard();
-            Stop();
-        }
-        else s_sureUntil = Environment.TickCount64 + SureTime;
+            if (discard)
+            {
+                s_session.Discard();
+                Stop();
+            }
+            else if (!s_wasPaused) TogglePause();
+            UpdateHover();
+            Repaint();
+        });
+        UpdateHover();
         Repaint();
     }
 
@@ -206,16 +238,15 @@ internal static unsafe class Recorder
     {
         bool first = s_layout == null;
         s_issues = s_session.Issues;
-        nint monitor = Win32.MonitorFromRect(s_area, 2);
-        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        Win32.GetMonitorInfoW(monitor, ref info);
-        float scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
+        var (monitor, work, scale) = ScreenCapture.MonitorAt(s_area);
         s_layout = new RecorderBarLayout(IssueText.Short(s_issues), scale);
-        var p = RecorderBarLayout.Place(s_layout.Panel, s_area, info.Monitor, scale);
+        var p = RecorderBarLayout.Place(s_layout.Panel, s_area, work, scale);
         const uint noMove = 0x2, noActivate = 0x10, show = 0x40;
         Win32.SetWindowPos(s_bar, -1, p.X, p.Y, s_layout.Panel.Width, s_layout.Panel.Height, noActivate | show | (first ? 0 : noMove));
+        if (first) s_shownAt = Environment.TickCount64;
+        else if (!s_moving) KeepInReach(); // it may have been moved to an edge, and be wider now with a note
         Repaint();
-        return (info.Monitor, scale);
+        return (monitor, scale);
     }
 
     private static void Ended()
@@ -223,6 +254,8 @@ internal static unsafe class Recorder
         if (s_ended) return;
         s_ended = true;
         CountdownWindow.Close();
+        DiscardDialog.Close();
+        TipWindow.Hide();
         Win32.SetThreadExecutionState(0x80000000); // the screen may turn off again
         Win32.PostMessageW(s_main, FinishedMessage, (nint)s_session.End, (nint)s_session.Issues);
         Win32.DestroyWindow(s_bar);
@@ -238,18 +271,37 @@ internal static unsafe class Recorder
 
     private static RecorderButton ButtonAt(PointI p) => s_layout?.ButtonAt(p, State) ?? RecorderButton.None;
 
+    private static bool Moves(RecorderButton button) => button is RecorderButton.None or RecorderButton.Move;
+
+    /// <summary>All of the bar stays on the screen, wherever it was dropped, because it is needed again to stop.</summary>
+    private static void KeepInReach()
+    {
+        Win32.GetWindowRect(s_bar, out var r);
+        var kept = RectI.InMiddle(r, ScreenCapture.MonitorAt(r).Work, r.Width, r.Height);
+        const uint noSize = 0x1, noZOrder = 0x4, noActivate = 0x10;
+        if (kept != r) Win32.SetWindowPos(s_bar, 0, kept.L, kept.T, 0, 0, noSize | noZOrder | noActivate);
+    }
+
     private static void UpdateHover()
     {
         Win32.GetCursorPos(out var mouse);
         var over = Win32.WindowFromPoint(mouse) == s_bar ? ButtonAt(ToBar(mouse)) : RecorderButton.None;
         if (over == s_hover) return;
         s_hover = over;
+        if (over != RecorderButton.None) Win32.SetTimer(s_bar, HoverTick, 100, 0);
+        else Win32.KillTimer(s_bar, HoverTick);
         Repaint();
     }
 
     private static void Repaint()
     {
-        if (s_layout != null) Win32.InvalidateRect(s_bar, s_layout.Panel, 0);
+        if (s_layout == null || s_ended) return;
+        Win32.InvalidateRect(s_bar, s_layout.Panel, 0);
+        if (s_hover == RecorderButton.None || s_moving) { TipWindow.Hide(); return; }
+        string tip = RecorderBarLayout.TipOf(s_hover, State, s_settings.RecordHotkey, s_settings.PauseHotkey);
+        Win32.GetWindowRect(s_bar, out var bar);
+        var (monitor, _, _) = ScreenCapture.MonitorAt(bar);
+        TipWindow.Show(tip, OverlayPainter.TipRect(tip, s_layout.RectOf(s_hover).Offset(bar.L, bar.T), bar, monitor, s_layout.Scale), s_layout.Scale);
     }
 
     private static void Paint(nint hwnd)
@@ -265,7 +317,7 @@ internal static unsafe class Recorder
             }
             var s = s_buffer.AsSurface();
             s.Fill(panel, Bar.Fill);
-            s_layout.Paint(s, State, s_session.Elapsed ?? default, s_hover, IsSure && !s_stopping);
+            s_layout.Paint(s, State, s_session.Elapsed ?? default, s_hover);
             Win32.GdiFlush();
             Win32.BitBlt(dc, 0, 0, panel.Width, panel.Height, s_buffer.Hdc, 0, 0, Win32.SRCCOPY);
         }

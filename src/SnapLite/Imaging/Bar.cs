@@ -11,9 +11,14 @@ internal static class Bar
     public const uint Accent = 0xFF14B8A6, AccentHover = 0xFF22CDBA, Red = 0xFFFF453A, RedFill = 0xFFE5342A, RedHover = 0xFFFF5A50, Yellow = 0xFFFFD60A;
     /// <summary>Laid over the bar behind a choice that is on.</summary>
     public const uint AccentTint = 0x2E14B8A6;
+    /// <summary>Of the bars for recording, before and while it runs, in 96-dpi pixels: a button, the space around them, and a unit of the grid of their icons.</summary>
+    public const float Cell = 46, Pad = 5, IconUnit = 1.5f;
 
     /// <summary>How far a panel and its shadow reach beyond the panel: what has to be repainted when it changes.</summary>
     public static int Reach(float scale) => (int)(10 * scale) + 1;
+
+    /// <summary>What lies behind the icon of a button on the bars for recording.</summary>
+    public static void Tile(in Graphics2D g, RectI button, float scale, uint color) => g.RoundRect(button.Inflate(-(int)(2 * scale)), 8 * scale, color);
 
     /// <summary>A rounded panel with a soft shadow.</summary>
     public static void Panel(in Graphics2D g, RectI r, float radius, float scale)

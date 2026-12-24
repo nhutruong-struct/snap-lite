@@ -36,8 +36,8 @@ internal static class Strings
     // ---- commands, used in the tray menu and in the settings
     public static string CaptureRegion => T("Capture region or window", "Chụp vùng hoặc ứng dụng", "範囲やウィンドウをキャプチャ");
     public static string CaptureLater(int seconds) => T($"Capture in {seconds} seconds", $"Chụp sau {seconds} giây", $"{seconds} 秒後にキャプチャ");
-    public static string SaveScreen => T("Save full screen", "Lưu toàn màn hình", "全画面を保存");
-    public static string SaveScreenNoTaskbar => T("Save full screen without taskbar", "Lưu toàn màn hình, không TaskBar", "タスク バーを除いて全画面を保存");
+    public static string CaptureScreen => T("Capture full screen", "Chụp toàn màn hình", "全画面をキャプチャ");
+    public static string CaptureScreenNoTaskbar => T("Capture full screen without taskbar", "Chụp toàn màn hình, không TaskBar", "タスク バーを除いて全画面をキャプチャ");
     public static string RecordScreen => T("Record the screen", "Quay video màn hình", "画面を録画");
     public static string StopRecording => T("Stop recording", "Dừng quay", "録画を停止");
     public static string PauseRecording => T("Pause recording", "Tạm dừng quay", "録画を一時停止");
@@ -55,24 +55,21 @@ internal static class Strings
     // ---- overlay
     public static string StartHint => T("Click the lit area or drag  ·  Wheel: resize  ·  A: whole window", "Bấm vùng sáng hoặc kéo để chọn  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng", "クリックまたはドラッグで選択  ·  ホイール: 大きさ  ·  A: ウィンドウ全体");
     public static string RecordHint => T("Click the lit area or drag to record  ·  Wheel: resize  ·  A: whole window", "Bấm vùng sáng hoặc kéo để quay  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng", "クリックまたはドラッグで録画  ·  ホイール: 大きさ  ·  A: ウィンドウ全体");
-    // the bar at the area to record: a word under each icon, and what it means
-    public static string Record => T("Record", "Quay", "録画");
+    // the bar at the area to record: what is said about the icon under the mouse
     public static string RecordTip => T("Start recording (Enter)", "Bắt đầu quay (Enter)", "録画を開始 (Enter)");
-    public static string ComputerSound => T("Computer", "Máy tính", "パソコン");
     public static string SystemSoundTip => T("Record the sound of the computer", "Ghi âm thanh của máy tính", "パソコンの音を録音する");
-    public static string Microphone => T("Microphone", "Micro", "マイク");
     public static string MicrophoneTip => T("Record the microphone", "Ghi âm từ micro", "マイクの音を録音する");
-    public static string Pointer => T("Pointer", "Con trỏ", "ポインター");
     public static string PointerTip => T("Show the mouse pointer in the video", "Hiện con trỏ chuột trong video", "動画にマウス ポインターを表示する");
-    public static string ClickMark => T("Click ring", "Vòng click", "クリック表示");
     public static string ClickMarkTip => T("Show a ring at every mouse click", "Hiện vòng tròn ở mỗi chỗ click chuột", "クリックした場所に円を表示する");
-    public static string ClickSound => T("Click sound", "Tiếng click", "クリック音");
     public static string ClickSoundTip => T("Hear every mouse click in the video", "Thêm tiếng click chuột vào video", "動画にクリック音を入れる");
-    public static string NoCountdown => T("No wait", "Quay ngay", "すぐ開始");
-    public static string WaitSeconds(int seconds) => T($"Wait {seconds} s", $"Đợi {seconds} giây", $"{seconds} 秒後");
-    public static string CountdownTip => T("Count down before recording", "Đếm ngược trước khi quay", "録画前のカウントダウン");
-    public static string FrameRateTip => T("Frames per second", "Số khung hình mỗi giây", "1 秒あたりのフレーム数");
-    public static string VideoFormatTip => T("MP4 video, or GIF picture without sound", "Video MP4, hoặc ảnh động GIF không có tiếng", "MP4 動画、または音のない GIF 画像");
+    public static string SwitchedOn => T("on", "đang bật", "オン");
+    public static string SwitchedOff => T("off", "đang tắt", "オフ");
+    public static string NoCountdown => T("Start at once, without a countdown", "Quay ngay, không đếm ngược", "カウントダウンなしですぐに録画");
+    public static string CountdownSeconds(int seconds) => T($"Count down {seconds} seconds before recording", $"Đếm ngược {seconds} giây trước khi quay", $"{seconds} 秒カウントダウンしてから録画");
+    public static string FramesPerSecond(int frames) => T($"{frames} frames per second", $"{frames} khung hình mỗi giây", $"1 秒あたり {frames} フレーム");
+    public static string FormatMp4 => T("MP4 video, click for an animated GIF", "Video MP4, bấm để đổi sang ảnh động GIF", "MP4 動画。クリックで GIF に切り替え");
+    public static string FormatGif => T("Animated GIF without sound, click for an MP4 video", "Ảnh động GIF không có tiếng, bấm để đổi sang video MP4", "音のない GIF 画像。クリックで MP4 に切り替え");
+    public static string NoSoundInGif => T("A GIF has no sound", "Ảnh GIF không có tiếng", "GIF には音が入りません");
     public static string FullScreen => T("Full screen", "Toàn màn hình", "全画面");
     public static string NoTaskbar => T("Without taskbar", "Không TaskBar", "タスク バーなし");
     public static string LastArea => T("Last area", "Vùng vừa chụp", "前回の範囲");
@@ -121,6 +118,15 @@ internal static class Strings
     public static string WhenSaving => T("Saving", "Lưu ảnh", "保存");
     public static string AskWhereToSave => T("Ask where to save each image", "Hỏi nơi lưu khi bấm Lưu", "保存するときに場所を確認する");
     public static string NotifyAfterSave => T("Notify me after saving", "Thông báo sau khi lưu ảnh", "保存後に通知する");
+    public static string AddDateAndTime => T("Add date and time", "Thêm ngày giờ", "日時を入れる");
+    public static string TopLeft => T("Top left", "Trên, bên trái", "左上");
+    public static string TopMiddle => T("Top middle", "Trên, ở giữa", "中央上");
+    public static string TopRight => T("Top right", "Trên, bên phải", "右上");
+    public static string BottomLeft => T("Bottom left", "Dưới, bên trái", "左下");
+    public static string BottomMiddle => T("Bottom middle", "Dưới, ở giữa", "中央下");
+    public static string BottomRight => T("Bottom right", "Dưới, bên phải", "右下");
+    /// <summary>As it is written into a picture or a video.</summary>
+    public static string DateAndTime => T("yyyy-MM-dd  HH:mm:ss", "dd/MM/yyyy  HH:mm:ss", "yyyy/MM/dd  HH:mm:ss");
     public static string WhenCapturing => T("While capturing", "Khi chụp", "撮影時");
     public static string General => T("General", "Chung", "全般");
     public static string LanguageLabel => T("Language", "Ngôn ngữ", "言語");
@@ -129,7 +135,7 @@ internal static class Strings
     public static string ThemeLight => T("Light", "Sáng", "ライト");
     public static string ThemeDark => T("Dark", "Tối", "ダーク");
     public static string CaptureCursor => T("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める");
-    public static string IncludeTaskbar => T("Include the taskbar when saving the full screen", "Lưu toàn màn hình gồm cả TaskBar", "全画面の保存にタスク バーを含める");
+    public static string IncludeTaskbar => T("Include the taskbar when capturing the full screen", "Chụp toàn màn hình gồm cả TaskBar", "全画面のキャプチャにタスク バーを含める");
     public static string ShowMagnifier => T("Magnify the pixels under the mouse", "Phóng to điểm ảnh dưới con trỏ khi chọn vùng", "選択中にマウスの位置を拡大表示する");
     public static string StartWithWindows => T("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する");
     public static string Recording => T("Screen recording", "Quay video", "画面の録画");
@@ -208,6 +214,7 @@ internal static class Strings
     public static string TrayTipPaused => T("recording paused, click to stop", "đang tạm dừng quay, bấm để dừng hẳn", "録画を一時停止中、クリックで停止");
     public static string TrayTipRecording => T("recording, click to stop", "đang quay, bấm để dừng", "録画中、クリックで停止");
     public static string SavedTitle => T("Image saved", "Đã lưu ảnh", "画像を保存しました");
+    public static string SavedAndCopiedTitle => T("Image saved and copied", "Đã lưu và copy ảnh", "画像を保存してコピーしました");
     public static string VideoSavedTitle => T("Video saved", "Đã lưu video", "動画を保存しました");
     public static string DisplayChangedTitle => T("Recording stopped: the screen changed", "Đã dừng quay vì màn hình thay đổi", "画面が変わったため録画を停止しました");
     public static string DiskFullTitle => T("Recording stopped: the disk is almost full", "Đã dừng quay vì ổ đĩa sắp đầy", "ディスクの空きが少ないため録画を停止しました");
@@ -237,9 +244,16 @@ internal static class Strings
         $"動画フォルダーを使用できません。設定で別のフォルダーを選んでください:\n{folder}");
 
     // ---- recording bar and sound problems
-    public static string Stop => T("Stop", "Dừng", "停止");
-    public static string Discard => T("Discard", "Bỏ", "破棄");
-    public static string DiscardSure => T("Sure?", "Bỏ thật?", "本当に?");
+    public static string MoveBar => T("Hold and drag to move this bar", "Giữ chuột và kéo để dời thanh này", "ドラッグしてこのバーを移動");
+    public static string StopAndSave => T("Stop and save the video", "Dừng và lưu video", "停止して動画を保存");
+    public static string CancelRecording => T("Cancel the recording", "Hủy, không quay nữa", "録画をキャンセル");
+    public static string DiscardVideo => T("Discard the video", "Bỏ video", "動画を破棄");
+    public static string DiscardQuestion => T("Discard this video?", "Bỏ video này?", "この動画を破棄しますか?");
+    public static string DiscardDetail(string length) => T(
+        $"What was recorded so far ({length}) will be deleted for good.\nThe recording is paused while you decide.",
+        $"Phần đã quay ({length}) sẽ bị xóa hẳn, không lấy lại được.\nVideo đang tạm dừng trong lúc bạn chọn.",
+        $"ここまでの録画 ({length}) は完全に削除されます。\n選択するまで録画は一時停止しています。");
+    public static string KeepVideo => T("Keep it", "Giữ lại", "残す");
     public static string Pause => T("Pause", "Tạm dừng", "一時停止");
     public static string Resume => T("Resume", "Quay tiếp", "再開");
     public static string SavingVideo => T("Saving…", "Đang lưu…", "保存中…");

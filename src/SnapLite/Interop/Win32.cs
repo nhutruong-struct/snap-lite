@@ -227,6 +227,8 @@ internal static unsafe partial class Win32
     [LibraryImport("shell32", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ILCreateFromPathW(string path);
     [LibraryImport("shell32")] public static partial void ILFree(nint list);
     [LibraryImport("shell32")] public static partial int SHOpenFolderAndSelectItems(nint folder, uint count, nint items, uint flags);
+    /// <param name="name">Nothing stops the sound that is playing.</param>
+    [LibraryImport("winmm", StringMarshalling = StringMarshalling.Utf16)] public static partial int PlaySoundW(string? name, nint module, uint flags);
     [LibraryImport("comdlg32")] public static partial int GetSaveFileNameW(OpenFileName* ofn);
     [LibraryImport("ole32")] public static partial int OleInitialize(nint reserved);
     [LibraryImport("ole32")] public static partial int CoInitializeEx(nint reserved, uint model);

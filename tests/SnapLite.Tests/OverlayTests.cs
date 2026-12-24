@@ -93,7 +93,7 @@ public unsafe class OverlayTests
     [InlineData(1f)]
     [InlineData(1.5f)]
     [InlineData(2f)]
-    public void The_record_bar_stays_on_the_monitor_and_keeps_its_size_when_a_choice_changes(float scale)
+    public void The_record_bar_stays_on_the_monitor_and_its_buttons_have_one_size(float scale)
     {
         var monitor = new RectI(0, 0, (int)(1024 * scale), (int)(768 * scale));
         RectI[] areas = [monitor, new(0, 0, 40, 40), new(monitor.R - 40, monitor.B - 40, monitor.R, monitor.B), new(200, 100, 700, 500)];
@@ -108,14 +108,57 @@ public unsafe class OverlayTests
                     Assert.True(monitor.Contains(bar.Panel), $"{language} {area}: {bar.Panel}");
                     Assert.All(bar.Buttons, b => Assert.True(bar.Panel.Contains(b.Rect)));
                     for (int i = 1; i < bar.Buttons.Length; i++) Assert.True(bar.Buttons[i].Rect.L >= bar.Buttons[i - 1].Rect.R);
-                    // Every label fits under its icon, whatever is chosen.
-                    foreach (int wait in RecordingSetup.Countdowns)
-                        foreach (var (id, rect) in bar.Buttons)
-                            Assert.True(TextPainter.MeasureWidth(RecordBar.LabelOf(id, RecordingSetup.Default with { Countdown = wait }), bar.LabelSize) <= rect.Width);
+                    Assert.Single(bar.Buttons.Select(b => (b.Rect.Width, b.Rect.Height, b.Rect.T)).Distinct());
                 }
             }
             finally { Strings.Language = Language.Vietnamese; }
         }
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.25f)]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void The_tooltip_says_what_a_button_does_and_follows_what_is_chosen(float scale)
+    {
+        using var s = new Session(record: true, scale: scale);
+        s.Drag(300, 200, 900, 600);
+        string Hover(ButtonId id)
+        {
+            var r = s.C.RecordBar!.Buttons.RectOf(id);
+            s.C.MouseMove(new PointI(r.L + 3, r.T + 3));
+            Assert.True(s.Host.Monitor.Contains(s.C.Tip.Rect) && !s.C.Tip.Rect.Intersects(s.C.RecordBar.Panel), $"{id}: {s.C.Tip.Rect}");
+            return s.C.Tip.Text!;
+        }
+        foreach (var (id, _) in s.C.RecordBar!.Buttons) Assert.False(string.IsNullOrEmpty(Hover(id)), $"{id}");
+
+        Assert.Equal("Ghi âm từ micro: đang tắt (M)", Hover(ButtonId.Microphone));
+        s.Shot($"record-bar-tip-{scale}");
+        s.Click(ButtonId.Microphone);
+        Assert.Equal("Ghi âm từ micro: đang bật (M)", s.C.Tip.Text);
+        // A key changes the text under the mouse too.
+        s.C.KeyDown('M', ctrl: false, shift: false);
+        Assert.Equal("Ghi âm từ micro: đang tắt (M)", s.C.Tip.Text);
+
+        Assert.Equal("Đếm ngược 3 giây trước khi quay (T)", Hover(ButtonId.Countdown));
+        s.Click(ButtonId.Countdown);
+        s.Click(ButtonId.Countdown);
+        Assert.Equal("Đếm ngược 10 giây trước khi quay (T)", s.C.Tip.Text);
+        foreach (char key in "HCR") s.C.KeyDown(key, ctrl: false, shift: false);
+        s.Shot($"record-bar-on-{scale}");
+        s.Click(ButtonId.Countdown);
+        Assert.Equal("Quay ngay, không đếm ngược (T)", s.C.Tip.Text);
+        Assert.Equal("60 khung hình mỗi giây (R)", Hover(ButtonId.FrameRate));
+
+        // In a GIF some choices mean nothing: the tooltip says why, and names no key.
+        s.Click(ButtonId.Format);
+        Assert.StartsWith("Ảnh động GIF", s.C.Tip.Text);
+        s.Shot($"record-bar-off-{scale}");
+        foreach (var id in new[] { ButtonId.SystemSound, ButtonId.Microphone, ButtonId.ClickSound }) Assert.Equal("Ảnh GIF không có tiếng", Hover(id));
+        Assert.Equal($"{GifWriter.Fps} khung hình mỗi giây", Hover(ButtonId.FrameRate));
+        s.C.MouseMove(new PointI(600, 400));
+        Assert.Null(s.C.Tip.Text);
     }
 
     [Fact]
@@ -341,7 +384,8 @@ public unsafe class OverlayTests
     [InlineData(1.75f)]
     public void Repainting_only_dirty_areas_gives_the_same_picture_as_repainting_everything(float scale)
     {
-        using var s = new Session(scale: scale, windows: [new(300, 100, 900, 500), new(0, 50, 1100, 800)], last: new(700, 420, 1100, 700));
+        using var s = new Session(scale: scale, windows: [new(300, 100, 900, 500), new(0, 50, 1100, 800)], last: new(700, 420, 1100, 700),
+            stamp: new Stamp(scale > 1 ? StampPlace.TopLeft : StampPlace.Bottom) { Time = new DateTime(2026, 12, 24, 9, 5, 7) });
         using var screen = s.Render();
         s.Host.Dirty.Clear();
         int step = 0;

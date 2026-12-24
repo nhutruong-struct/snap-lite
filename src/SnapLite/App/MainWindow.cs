@@ -20,7 +20,7 @@ internal static unsafe class MainWindow
     private const int LaterSeconds = 5;
     private enum Command { Region = 1, Later, Screen, ScreenNoTaskbar, Record, Pause, OpenFolder, OpenVideoFolder, Settings, About, Exit }
 
-    private static readonly ConcurrentQueue<(string Path, string? Error)> s_saved = new();
+    private static readonly ConcurrentQueue<(string Path, string? Error, bool? Copied)> s_saved = new();
     private static Settings s_settings = new();
     private static nint s_hwnd, s_icon, s_recordingIcon;
     private static uint s_taskbarCreated;
@@ -138,34 +138,39 @@ internal static unsafe class MainWindow
     }
 
     /// <summary>
-    /// For what disappears when a shortcut is pressed, such as an open menu. The countdown is shown in the corner of
+    /// For what disappears when a shortcut is pressed, such as an open menu. The countdown is shown in the middle of
     /// the monitor with the mouse, and clicks go through it.
     /// </summary>
     private static void CaptureLater()
     {
         Win32.GetCursorPos(out var mouse);
-        nint monitor = Win32.MonitorFromRect(RectI.Spanning(mouse, mouse), 2);
-        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        Win32.GetMonitorInfoW(monitor, ref info);
-        float scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
+        var (monitor, _, scale) = ScreenCapture.MonitorAt(RectI.Spanning(mouse, mouse));
         long now = RecordingClock.Now;
-        CountdownWindow.Show(RectI.FromSize(info.Work.R, info.Work.B, 0, 0), info.Work, scale, now, now + LaterSeconds * RecordingClock.Second);
+        CountdownWindow.Show(monitor, monitor, scale, now, now + LaterSeconds * RecordingClock.Second);
         Win32.SetTimer(s_hwnd, LaterTimer, LaterSeconds * 1000, 0);
     }
 
+    /// <summary>To a file and to the clipboard, so that it can be pasted at once.</summary>
     private static void CaptureScreen(bool taskbar)
     {
         if (OverlayWindow.IsOpen) return;
         Trace.Start("capture screen");
-        PixelCopy pixels;
         var screen = ScreenCapture.VirtualScreen();
-        using (var image = ScreenCapture.Capture(screen, s_settings.CaptureCursor))
-            pixels = new PixelCopy(image, taskbar ? image.Bounds : ScreenCapture.RemoveTaskbars(image, screen));
+        using var image = ScreenCapture.Capture(screen, s_settings.CaptureCursor);
+        var area = taskbar ? image.Bounds : ScreenCapture.RemoveTaskbars(image, screen);
         Trace.Mark("captured");
-        SaveInBackground(pixels, ImageExport.NewFilePath(s_settings.SaveFolder, s_settings.Format, DateTime.Now), s_settings.Format);
+        var stamp = new Stamp(s_settings.ImageStamp) { Time = DateTime.Now };
+        stamp.Fit(area, ScreenCapture.MonitorAt(area.Offset(screen.L, screen.T)).Scale);
+        using var stamped = stamp.On(image);
+        bool copied = ImageExport.CopyToClipboard(s_hwnd, image, area);
+        Trace.Mark("copied");
+        SaveInBackground(new PixelCopy(image, area), ImageExport.NewFilePath(s_settings.SaveFolder, s_settings.Format, DateTime.Now), s_settings.Format, copied);
     }
 
-    private static void SaveInBackground(PixelCopy pixels, string path, ImageFormat format)
+    private static void SaveInBackground(PixelCopy pixels, string path, ImageFormat format) => SaveInBackground(pixels, path, format, copied: null);
+
+    /// <param name="copied">Whether the picture is on the clipboard too, or null if it was not meant to be.</param>
+    private static void SaveInBackground(PixelCopy pixels, string path, ImageFormat format, bool? copied)
     {
         int quality = s_settings.JpegQuality;
         // A foreground thread: exiting right after a capture must not lose the picture.
@@ -178,7 +183,7 @@ internal static unsafe class MainWindow
                 ErrorLog.Write(ex);
                 error = ex.Message;
             }
-            s_saved.Enqueue((path, error));
+            s_saved.Enqueue((path, error, copied));
             Win32.PostMessageW(s_hwnd, SavedMessage, 0, 0);
         }, 256 * 1024).Start();
     }
@@ -190,9 +195,10 @@ internal static unsafe class MainWindow
         while (s_saved.TryDequeue(out var result))
         {
             if (result.Error != null) Balloon(Strings.SaveFailedTitle, $"{result.Path}\n{result.Error}", error: true);
-            else if (s_settings.NotifyAfterSave)
+            else if (result.Copied == false || s_settings.NotifyAfterSave)
             {
-                Balloon(Strings.SavedTitle, Strings.SavedText(result.Path));
+                if (result.Copied == false) Balloon(Strings.SavedTitle, Strings.ClipboardBusy, error: true);
+                else Balloon(result.Copied == true ? Strings.SavedAndCopiedTitle : Strings.SavedTitle, Strings.SavedText(result.Path));
                 s_balloonFile = result.Path;
             }
         }
@@ -361,8 +367,8 @@ internal static unsafe class MainWindow
             void Item(Command id, string text, Glyph? icon = null) => menu.Add((int)id, text, icon);
             Item(Command.Region, Strings.CaptureRegion + Shortcut(s_settings.RegionHotkey), Glyph.Region);
             Item(Command.Later, Strings.CaptureLater(LaterSeconds), Glyph.Timer);
-            Item(Command.Screen, Strings.SaveScreen + Shortcut(s_settings.ScreenHotkey, s_settings.IncludeTaskbar), Glyph.Screen);
-            Item(Command.ScreenNoTaskbar, Strings.SaveScreenNoTaskbar + Shortcut(s_settings.ScreenHotkey, !s_settings.IncludeTaskbar), Glyph.ScreenNoTaskbar);
+            Item(Command.Screen, Strings.CaptureScreen + Shortcut(s_settings.ScreenHotkey, s_settings.IncludeTaskbar), Glyph.Screen);
+            Item(Command.ScreenNoTaskbar, Strings.CaptureScreenNoTaskbar + Shortcut(s_settings.ScreenHotkey, !s_settings.IncludeTaskbar), Glyph.ScreenNoTaskbar);
             menu.AddSeparator();
             bool recording = RecordingControl.IsRecording;
             Item(Command.Record, (recording ? Strings.StopRecording : Strings.RecordScreen) + Shortcut(s_settings.RecordHotkey), recording ? Glyph.Stop : Glyph.Record);

@@ -125,10 +125,14 @@ var clips = new Dictionary<string, object>();
 
 // ---- the same area again, and saving
 {
-    var c = new OverlayClip(folder, "again", report, new(1500, 640), [window], last: document);
+    var c = new OverlayClip(folder, "again", report, new(1200, 640), [window], last: document, stamp: new Stamp(StampPlace.BottomRight) { Time = new DateTime(2026, 12, 23, 9, 41, 7) });
     c.Wait(.5);
     c.Key('R');
     c.Wait(.9);
+    c.Say("stamp");
+    c.Look(1.5, 1420, 760);
+    c.Wait(2);
+    c.Look(1);
     c.Say("save");
     c.Wait(1.7);
     c.Ctrl('S');
@@ -182,14 +186,17 @@ RecorderClip.SaveCountdown(folder, "later", 5);
 {
     var c = new RecorderClip(folder, "record", new(1290, 668), chart);
     c.Say("count");
-    c.CountDown(3);
+    c.CountDown(3, new(1246, 480));
     c.Say("rings");
-    c.Move(1246, 480, .5);
+    c.Wait(.5);
     c.Click(); c.Wait(.6);
     c.Move(956, 500, .6);
     c.Click(); c.Wait(.6);
     c.Move(1391, 450, .6);
     c.Click(); c.Wait(.5);
+    c.Say("move");
+    c.MoveBar(-330, 210, .9);
+    c.Wait(.5);
     c.Say("pause");
     c.Click(RecorderButton.Pause, .7);
     c.Wait(1.1);
@@ -204,11 +211,11 @@ RecorderClip.SaveCountdown(folder, "later", 5);
 // ---- a recording that is not kept
 {
     var c = new RecorderClip(folder, "discard", new(1330, 470), chart, time: 7.2);
-    c.Wait(.7);
+    c.Wait(.6);
     c.Click(RecorderButton.Discard, .7);
-    c.Wait(1);
-    c.Click();
-    c.Wait(.1);
+    c.Wait(1.1);
+    c.Click(DiscardAnswer.Discard, .6);
+    c.Wait(.15);
     clips["discard"] = c.Describe();
 }
 

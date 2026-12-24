@@ -75,6 +75,7 @@ internal sealed class OverlayController : IDisposable
     // How far the user turned the wheel away from the region that was suggested; below zero is larger.
     private int _zoom;
     private float _scale = 1;
+    private readonly Stamp _stamp;
 
     /// <param name="image">The captured screen; the controller disposes it.</param>
     /// <param name="style">Colour and width, written back when the user changes them.</param>
@@ -83,9 +84,11 @@ internal sealed class OverlayController : IDisposable
     /// <param name="setup">Set to choose an area to record: no drawing tools, but what goes into the video.</param>
     /// <param name="last">The area of the capture before, to choose it again; empty if there is none.</param>
     /// <param name="magnify">Whether the pixels at the mouse are shown enlarged while choosing.</param>
+    /// <param name="stamp">The date and time that the picture will have, shown at the selection already.</param>
     public OverlayController(Bitmap32 image, DrawingStyle style, IOverlayHost host, List<AppWindow>? windows = null, RecordingSetup? setup = null,
-        RectI last = default, bool magnify = false)
+        RectI last = default, bool magnify = false, Stamp? stamp = null)
     {
+        _stamp = stamp ?? new Stamp(StampPlace.None);
         _setup = setup;
         _last = last.Intersect(image.Bounds);
         _magnify = magnify;
@@ -105,6 +108,8 @@ internal sealed class OverlayController : IDisposable
     public ButtonId Tool => _tool;
     public ToolbarLayout? Toolbar => _ui;
     public RecordBar? RecordBar => _recordBar;
+    /// <summary>What is said about the button under the mouse, and where.</summary>
+    public (string? Text, RectI Rect) Tip => _tip;
     public PaletteLayout? Palette => _palette;
     /// <summary>Where the enlarged pixels are shown; empty when they are not.</summary>
     public RectI MagnifierPanel => _magnifier.Rect;
@@ -346,6 +351,7 @@ internal sealed class OverlayController : IDisposable
         _setup = RecordBar.Change(choice, setup);
         // All of it: some choices mean nothing in a GIF.
         if (_recordBar != null) _host.Invalidate(_recordBar.Panel);
+        UpdateTip();
         _host.SetupChanged(_setup.Value);
     }
 
@@ -604,6 +610,13 @@ internal sealed class OverlayController : IDisposable
             foreach (var r in before.Except(after)) _host.Invalidate(r);
             foreach (var r in after.Except(before)) _host.Invalidate(r);
         }
+        var stamped = _stamp.Rect;
+        _stamp.Fit(after, _scale);
+        if (stamped != _stamp.Rect)
+        {
+            InvalidateInSelection(stamped);
+            _host.Invalidate(_stamp.Rect);
+        }
         if (before != after || hadUi == _selection.IsDragging) LayoutToolbars();
         UpdateStart();
         UpdateLabel();
@@ -726,7 +739,8 @@ internal sealed class OverlayController : IDisposable
         if (!_selection.HasSelection || _selection.IsDragging) return;
         if (_setup != null)
         {
-            _recordBar = new RecordBar(_selection.Rect, _monitor, _scale);
+            // Not over the taskbar, where the bar shown while recording cannot be: the buttons are to stay in place.
+            _recordBar = new RecordBar(_selection.Rect, _host.MonitorAt(_selection.Rect).Work, _scale);
             InvalidatePanel(_recordBar.Panel, _scale);
             return;
         }
@@ -759,15 +773,16 @@ internal sealed class OverlayController : IDisposable
         InvalidateButton(_hover);
         _hover = id;
         InvalidateButton(_hover);
-        // The buttons of the start bar say themselves what they do.
-        if (id == ButtonId.None || BarPanel is not { } bar || _palette != null) { SetTip(default); return; }
+        UpdateTip();
+    }
 
-        string text = TipFor(id);
-        var button = Buttons.RectOf(id);
-        var r = OverlayPainter.LabelRect(text, 0, 0, _scale);
-        int gap = (int)(8 * _scale), x = Math.Max(_monitor.L, Math.Min(button.L + (button.Width - r.Width) / 2, _monitor.R - r.Width)), y = bar.B + gap;
-        if (y + r.Height > _monitor.B) y = bar.T - gap - r.Height;
-        SetTip((text, r.Offset(x, y)));
+    /// <summary>Says what the button under the mouse does. The buttons of the start bar do so themselves.</summary>
+    private void UpdateTip()
+    {
+        if (_hover == ButtonId.None || BarPanel is not { } bar || _palette != null) { SetTip(default); return; }
+
+        string text = TipFor(_hover);
+        SetTip((text, OverlayPainter.TipRect(text, Buttons.RectOf(_hover), bar, _monitor, _scale)));
     }
 
     private void SetTip((string, RectI) tip)
@@ -777,7 +792,7 @@ internal sealed class OverlayController : IDisposable
         _host.Invalidate(_tip.Rect);
     }
 
-    private static string TipFor(ButtonId id) => id switch
+    private string TipFor(ButtonId id) => id switch
     {
         ButtonId.Pen => Strings.Pen,
         ButtonId.Line => Strings.Line,
@@ -796,15 +811,7 @@ internal sealed class OverlayController : IDisposable
         ButtonId.Save => Strings.Save,
         ButtonId.Close => Strings.Close,
         ButtonId.Record => Strings.RecordTip,
-        ButtonId.SystemSound => Strings.SystemSoundTip + " (S)",
-        ButtonId.Microphone => Strings.MicrophoneTip + " (M)",
-        ButtonId.Pointer => Strings.PointerTip + " (P)",
-        ButtonId.ClickMark => Strings.ClickMarkTip + " (H)",
-        ButtonId.ClickSound => Strings.ClickSoundTip + " (C)",
-        ButtonId.Countdown => Strings.CountdownTip + " (T)",
-        ButtonId.FrameRate => Strings.FrameRateTip + " (R)",
-        ButtonId.Format => Strings.VideoFormatTip + " (G)",
-        _ => "",
+        _ => _setup is { } setup ? RecordBar.TipOf(id, setup) : "",
     };
 
     private CursorKind CursorAt(PointI p)
@@ -867,6 +874,7 @@ internal sealed class OverlayController : IDisposable
             inside.CopyFrom(_image);
             _drawing?.Draw(inside);
             _text?.Draw(inside);
+            _stamp.Draw(inside);
         }
         OverlayPainter.Frame(s, _selection.Rect, _image.Bounds, _scale);
         if (_label.Text != null) OverlayPainter.Label(s, _label.Text, _label.Rect, _scale);
