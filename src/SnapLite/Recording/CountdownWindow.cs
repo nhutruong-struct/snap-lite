@@ -27,7 +27,7 @@ internal static class CountdownFace
             if (part > 0) g.Arc(Bar.Accent, width, at, at, d, d, -90, 360 * Math.Min(part, 1));
         }
         string text = number.ToString();
-        TextPainter.Draw(s, text, (size - TextPainter.MeasureWidth(text, font, typed: true)) / 2, (size - TextPainter.LineHeight(font, typed: true)) / 2,
+        TextPainter.Draw(s, text, (size - TextPainter.MeasureWidth(text, font, typed: true)) / 2, TextPainter.Centre(0, size, font, typed: true),
             font, Bar.Ink, typed: true);
     }
 }

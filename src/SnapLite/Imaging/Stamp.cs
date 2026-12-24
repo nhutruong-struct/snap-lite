@@ -51,7 +51,7 @@ internal sealed unsafe class Stamp(StampPlace place)
         using var drawn = new Bitmap32(w, h);
         var s = drawn.AsSurface();
         s.Fill(drawn.Bounds, 0xFF000000);
-        TextPainter.Draw(s, text, font * 5 / 8, font / 4, font, 0xFFFFFFFF, typed: true);
+        TextPainter.Draw(s, text, font * 5 / 8, TextPainter.Centre(0, h, font, typed: true), font, 0xFFFFFFFF, typed: true);
         var pixels = new uint[w * h];
         float radius = h / 4f;
         for (int y = 0; y < h; y++)

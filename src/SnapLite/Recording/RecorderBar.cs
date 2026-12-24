@@ -132,7 +132,7 @@ internal sealed class RecorderBarLayout
             Icons.Draw(g, Glyph.Trash, Discard, running ? Bar.Ink : Bar.InkOff, icon);
         }
         s.Fill(Divider, Bar.Border);
-        void Say(string text, RectI at, int size, uint ink) => TextPainter.Draw(s, text, at.L, at.T + (at.Height - TextPainter.LineHeight(size)) / 2, size, ink);
+        void Say(string text, RectI at, int size, uint ink) => TextPainter.Draw(s, text, at.L, TextPainter.Centre(at.T, at.Height, size), size, ink);
         Say(TimeText(state, elapsed), Time, words ? FontSize : TimeSize, paused ? Bar.Yellow : Bar.Ink);
         if (NoteText != null) Say(NoteText, Note, FontSize, Bar.Yellow);
     }

@@ -35,7 +35,7 @@ internal static unsafe class SettingsWindow
     private static int FieldLeft => Inner + 104;
     private static int Width => Left + CardWidth + Margin;
     private static int Height => s_buttonsTop + 32 + 16;
-    private const int Row = 36, Line = 28, Caption = 22, Top = 12, CardGap = 10, TextInset = 9;
+    private const int Row = 38, Line = 30, Caption = 22, Top = 12, CardGap = 10, TextInset = 9;
     private const int BrowseWidth = 84, ButtonWidth = 96, PlaceWidth = 38;
     private const int TallRow = 52, StartIconTop = 16, StartIconSize = 44;
 
@@ -318,8 +318,8 @@ internal static unsafe class SettingsWindow
 
         Page(SettingsPage.General);
         NewCard(Strings.General, 3);
-        Choices(0, Strings.LanguageLabel, 92, Array.ConvertAll(Languages, l => (l.Id, Strings.NameOf(l.Language), s_settings.Language == l.Language)));
-        Choices(1, Strings.Theme, 116,
+        Choices(0, Strings.LanguageLabel, 112, Array.ConvertAll(Languages, l => (l.Id, Strings.NameOf(l.Language), s_settings.Language == l.Language)));
+        Choices(1, Strings.Theme, 112,
             (Id.Theme, Strings.ThemeSystem, s_settings.Theme == ThemeChoice.System),
             (Id.Theme + 1, Strings.ThemeLight, s_settings.Theme == ThemeChoice.Light),
             (Id.Theme + 2, Strings.ThemeDark, s_settings.Theme == ThemeChoice.Dark));
@@ -410,7 +410,9 @@ internal static unsafe class SettingsWindow
         nint Font(int size, int weight, string face) => Win32.CreateFontW(-Scale(size, dpi), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face);
         (s_font, s_boldFont, s_smallFont) = (Font(14, 400, Strings.LabelFace), Font(14, 600, Strings.LabelFace), Font(12, 400, Strings.LabelFace));
         (s_titleFont, s_textFont) = (Font(22, 600, Strings.LabelFace), Font(14, 400, Strings.TextFace));
-        int line = TextPainter.LineHeight(Scale(14, dpi), typed: true);
+        int size = Scale(14, dpi), line = TextPainter.LineHeight(size, typed: true), height = Scale(Line, dpi);
+        // Windows centres the box of a text, not its letters. Its texts go up to the line of those that are drawn here.
+        int rise = (height - TextPainter.LineHeight(size)) / 2 - TextPainter.Centre(0, height, size);
 
         foreach (var c in s_controls)
         {
@@ -422,9 +424,10 @@ internal static unsafe class SettingsWindow
                 // the middle of a frame that the window paints.
                 Win32.SendMessageW(c.Hwnd, 0xD3, 3, 0);
                 int inset = Scale(TextInset, dpi);
-                r = RectI.FromSize(r.L + inset, r.T + (r.Height - line) / 2, r.Width - 2 * inset, line);
+                r = RectI.FromSize(r.L + inset, TextPainter.Centre(r.T, r.Height, size, typed: true), r.Width - 2 * inset, line);
             }
-            else if (c.Kind == Kind.Key) r = r.Inflate(-Scale(3, dpi)); // in a frame too
+            else if (c.Kind == Kind.Key) r = r.Inflate(-Scale(3, dpi)).Offset(0, -rise); // in a frame too
+            else if (c.Kind == Kind.Label) r = r.Offset(0, -rise);
             Win32.MoveWindow(c.Hwnd, r.L, r.T, r.Width, r.Height, 1);
         }
         foreach (nint font in old) if (font != 0) Win32.DeleteObject(font);
@@ -555,8 +558,8 @@ internal static unsafe class SettingsWindow
                     // One long track behind all choices: rounded only at its ends.
                     var track = new RectI(c.First ? 0 : -D(20), 0, c.Last ? r.R : r.R + D(20), r.B);
                     g.RoundRect(track, D(7), p.Track, p.Border);
-                    if (on) g.RoundRect(r.Inflate(-D(3)), D(5), enabled ? p.Accent : p.Hover);
-                    else if (hover && enabled) g.RoundRect(r.Inflate(-D(3)), D(5), p.Hover);
+                    if (on) g.RoundRect(r.Inflate(-D(2)), D(5), enabled ? p.Accent : p.Hover);
+                    else if (hover && enabled) g.RoundRect(r.Inflate(-D(2)), D(5), p.Hover);
                     if (on && enabled) ink = p.OnAccent;
                     if (c.Place != StampPlace.None) DrawPlace(g, r, c.Place, ink);
                     break;
@@ -610,7 +613,7 @@ internal static unsafe class SettingsWindow
         fixed (char* c = text)
         {
             Win32.GetTextExtentPoint32W(dc, c, text.Length, out var size);
-            Win32.TextOutW(dc, centred ? r.L + (r.Width - size.W) / 2 : r.L, r.T + (r.Height - size.H) / 2, c, text.Length);
+            Win32.TextOutW(dc, centred ? r.L + (r.Width - size.W) / 2 : r.L, TextPainter.Centre(dc, r.T, r.Height), c, text.Length);
         }
         Win32.SelectObject(dc, old);
     }

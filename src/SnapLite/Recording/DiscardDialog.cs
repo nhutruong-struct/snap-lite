@@ -17,10 +17,12 @@ internal sealed class DiscardLayout
     public string DetailText { get; }
     public string KeepText { get; }
     public float Scale { get; }
-    private int TitleSize => (int)(17 * Scale);
-    private int TextSize => (int)(13 * Scale);
+    private int TitleSize => (int)(18 * Scale);
+    public int TextSize => (int)(14 * Scale);
+    /// <summary>Larger than the text over them: letters of that size look lost in buttons this high.</summary>
+    public int ButtonSize => (int)(15 * Scale);
     /// <summary>The semibold font has no Japanese characters, and those from others look patched together beside it.</summary>
-    private static bool Bold => Strings.Language != Language.Japanese;
+    public static bool Bold => Strings.Language != Language.Japanese;
 
     /// <param name="length">How long the video is so far, as the bar shows it.</param>
     /// <param name="wasPaused">Whether the user had paused the recording before, so that it will not go on by itself.</param>
@@ -35,7 +37,7 @@ internal sealed class DiscardLayout
         var (width, lines) = TextPainter.Measure(DetailText, TextSize);
         width = Math.Max((int)(300 * scale), Math.Max(width, TextPainter.MeasureWidth(Strings.DiscardQuestion, TitleSize, typed: Bold)));
         int right = Text.X + width, top = Text.Y + TextPainter.LineHeight(TitleSize, typed: Bold) + gap + lines + (int)(22 * scale);
-        int button = Math.Max((int)(108 * scale), Math.Max(TextPainter.MeasureWidth(Strings.DiscardVideo, TextSize), TextPainter.MeasureWidth(KeepText, TextSize)) + (int)(32 * scale));
+        int button = Math.Max((int)(108 * scale), Math.Max(TextPainter.MeasureWidth(Strings.DiscardVideo, ButtonSize, typed: Bold), TextPainter.MeasureWidth(KeepText, ButtonSize, typed: Bold)) + (int)(40 * scale));
         Keep = RectI.FromSize(right - button, top, button, height);
         Discard = Keep.Offset(-button - between, 0);
         Panel = new RectI(0, 0, right + pad, Keep.B + pad - (int)(4 * scale));
@@ -60,7 +62,8 @@ internal sealed class DiscardLayout
         TextPainter.Draw(s, Strings.DiscardQuestion, Text.X, Text.Y, TitleSize, Bar.Ink, typed: Bold);
         TextPainter.Draw(s, DetailText, Text.X, Text.Y + TextPainter.LineHeight(TitleSize, typed: Bold) + (int)(8 * Scale), TextSize, Bar.InkDim);
         void Middle(RectI r, string text, uint ink) =>
-            TextPainter.Draw(s, text, r.L + (r.Width - TextPainter.MeasureWidth(text, TextSize)) / 2, r.T + (r.Height - TextPainter.LineHeight(TextSize)) / 2, TextSize, ink);
+            TextPainter.Draw(s, text, r.L + (r.Width - TextPainter.MeasureWidth(text, ButtonSize, typed: Bold)) / 2, TextPainter.Centre(r.T, r.Height, ButtonSize, typed: Bold),
+                ButtonSize, ink, typed: Bold);
         Middle(Discard, Strings.DiscardVideo, 0xFFFFFFFF);
         Middle(Keep, KeepText, Bar.Ink);
     }

@@ -240,6 +240,7 @@ public class DiscardDialogTests
     [Theory]
     [InlineData(1f)]
     [InlineData(1.5f)]
+    [InlineData(2f)]
     public void The_question_and_its_buttons_fit_in_every_language(float scale)
     {
         foreach (var language in Enum.GetValues<Language>())
@@ -253,10 +254,10 @@ public class DiscardDialogTests
                     Assert.True(d.Panel.Contains(d.Badge) && d.Panel.Contains(d.Discard) && d.Panel.Contains(d.Keep));
                     Assert.False(d.Discard.Intersects(d.Keep) || d.Badge.Intersects(d.Discard));
                     Assert.Contains("01:23:45", d.DetailText);
-                    Assert.True(d.Text.X + TextPainter.Measure(d.DetailText, (int)(13 * scale)).Width <= d.Panel.R - (int)(16 * scale));
+                    Assert.True(d.Text.X + TextPainter.Measure(d.DetailText, d.TextSize).Width <= d.Panel.R - (int)(16 * scale));
                     Assert.True(d.Panel.Width <= 640 * scale, $"{language}: {d.Panel.Width} wide");
                     foreach (var (r, text) in new[] { (d.Discard, Strings.DiscardVideo), (d.Keep, d.KeepText) })
-                        Assert.True(TextPainter.MeasureWidth(text, (int)(13 * scale)) + (int)(16 * scale) <= r.Width);
+                        Assert.True(TextPainter.MeasureWidth(text, d.ButtonSize, typed: DiscardLayout.Bold) + (int)(40 * scale) <= r.Width);
 
                     using var picture = new Bitmap32(d.Panel.Width, d.Panel.Height);
                     var s = picture.AsSurface();

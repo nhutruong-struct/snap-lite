@@ -55,7 +55,7 @@ internal sealed class ToolbarLayout
     public RectI[] Dividers { get; }
     public UiButton[] Buttons { get; }
     public float Scale { get; }
-    public int TextSize => (int)(13 * Scale);
+    public int TextSize => (int)(14 * Scale);
 
     public ToolbarLayout(RectI selection, RectI monitor, float scale)
     {

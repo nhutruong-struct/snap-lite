@@ -40,6 +40,29 @@ internal static unsafe class TextPainter
         }
     }
 
+    /// <summary>
+    /// The top of a line that looks centred in a height. Centring its box puts the letters too low, because the box has
+    /// room for accents over the capitals but hardly any under the letters. What the eye takes for their middle is a third
+    /// of their size above the line they stand on: between the middle of capitals and that of words with a g or a y.
+    /// </summary>
+    public static int Centre(int top, int height, int px, bool typed = false)
+    {
+        lock (s_fonts)
+        {
+            nint old = Win32.SelectObject(s_measureDc, Font(px, typed));
+            int y = Centre(s_measureDc, top, height);
+            Win32.SelectObject(s_measureDc, old);
+            return y;
+        }
+    }
+
+    /// <summary>The same for the font that a device context has.</summary>
+    public static int Centre(nint dc, int top, int height)
+    {
+        Win32.GetTextMetricsW(dc, out var tm);
+        return (int)MathF.Round(top + height / 2f + (tm.Height - tm.InternalLeading) / 3f) - tm.Ascent;
+    }
+
     public static int MeasureWidth(ReadOnlySpan<char> text, int px, bool typed = false)
     {
         if (text.IsEmpty) return 0;

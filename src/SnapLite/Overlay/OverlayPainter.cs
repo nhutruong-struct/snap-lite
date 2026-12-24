@@ -53,7 +53,7 @@ internal static class OverlayPainter
 
     private static bool Shows(Surface s, RectI panel, float scale) => panel.Inflate(Bar.Reach(scale)).Intersects(s.Area);
 
-    private static int Middle(RectI r, int font) => r.T + (r.Height - TextPainter.LineHeight(font)) / 2;
+    private static int Middle(RectI r, int font) => TextPainter.Centre(r.T, r.Height, font);
 
     public static void Start(Surface s, StartBar bar, ButtonId hover)
     {
@@ -98,7 +98,8 @@ internal static class OverlayPainter
     {
         if (!r.Intersects(s.Area)) return;
         using (var g = new Graphics2D(s, edgeAligned: true)) g.RoundRect(r, 6 * scale, Bar.Fill, Bar.Border);
-        TextPainter.Draw(s, text, r.L + (int)(9 * scale), r.T + (int)(4 * scale), (int)(12 * scale), Bar.Ink);
+        int px = (int)(12 * scale);
+        TextPainter.Draw(s, text, r.L + (int)(9 * scale), Middle(r, px), px, Bar.Ink);
     }
 
     public static void Toolbar(Surface s, ToolbarLayout ui, ButtonId active, ButtonId hover, uint color, bool canUndo, bool canRedo)
