@@ -31,7 +31,7 @@ internal sealed unsafe class Stamp(StampPlace place)
     public bool Fit(RectI area, float scale)
     {
         Rect = default;
-        if (place == StampPlace.None) return false;
+        if (place == StampPlace.None || area.IsEmpty) return false;
         string text = TextOf(Time);
         for (int font = Math.Max(Smallest, (int)(14 * scale)); font >= Smallest; font--)
         {

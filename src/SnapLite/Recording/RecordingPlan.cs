@@ -83,7 +83,8 @@ internal sealed class FrameClock(int fps)
     private int Many => Fps * 2;
 
     public long TimeOf(long slot) => slot * 10_000_000 / Fps;
-    public long DurationOf(long slot) => TimeOf(slot + 1) - TimeOf(slot);
+    /// <param name="slots">How many slots a frame stays.</param>
+    public long DurationOf(long slot, int slots = 1) => TimeOf(slot + slots) - TimeOf(slot);
 
     /// <summary>How long it is until the next slot is due; zero when it is.</summary>
     public long Wait(long elapsed) => elapsed * Fps / 10_000_000 >= Next ? 0 : TimeOf(Next) - elapsed;

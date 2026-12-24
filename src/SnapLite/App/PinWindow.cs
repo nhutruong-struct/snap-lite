@@ -61,7 +61,7 @@ internal sealed unsafe class PinWindow
 
     private nint? Handle(uint msg, nint wp, nint lp)
     {
-        const uint activate = 0x6, titleDoubleClick = 0xA3, titleRightUp = 0xA5, dpiChanged = Win32.WM_DPICHANGED;
+        const uint activate = 0x6, titleDoubleClick = 0xA3, titleRightUp = 0xA5;
         switch (msg)
         {
             case Win32.WM_ERASEBKGND: return 1;
@@ -81,7 +81,7 @@ internal sealed unsafe class PinWindow
                 else ZoomBy(steps, Win32.PointFrom(lp));
                 return 0;
             case Win32.WM_KEYDOWN: return KeyDown((int)wp, Win32.IsDown(Win32.VK_CONTROL)) ? 0 : null;
-            case dpiChanged: return 0; // the picture stays as large as it was on the screen
+            case Win32.WM_DPICHANGED: return 0; // the picture stays as large as it was on the screen
             case Win32.WM_DESTROY:
                 s_open.Remove(this);
                 _picture.Dispose();
