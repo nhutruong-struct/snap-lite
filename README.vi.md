@@ -20,7 +20,7 @@
 
 <a href="https://nhutruong-struct.github.io/snap-lite/vi/#film"><img src="docs/media/highlights-vi.webp" width="860" alt="Từng phần của ứng dụng sáng lên dưới con trỏ, biểu đồ được chụp rồi vẽ khung, mũi tên, ghi chú, đánh số và làm mờ địa chỉ email, sau đó ảnh được ghim và màn hình được quay lại."></a>
 
-**[Xem video giới thiệu đầy đủ](https://nhutruong-struct.github.io/snap-lite/vi/#film)** (chưa tới hai phút, đủ mọi tính năng)
+**[Xem video giới thiệu đầy đủ](https://nhutruong-struct.github.io/snap-lite/vi/#film)** (hơn hai phút một chút, đủ mọi tính năng)
 
 </div>
 
@@ -164,6 +164,7 @@ Video được mã hóa ngay trong lúc quay nên dừng là có ngay.
 - **Tệp:** `SnapLite_<ngày>_<giờ>.mp4` (H.264, âm thanh AAC) hoặc `.gif` trong `Videos\SnapLite`. Trong Cài đặt, bạn chọn được thư mục khác và có mở thư mục khi quay xong hay không.
 - **GIF:** tự chạy trong khung chat, tài liệu và trang web. GIF không có tiếng, 15 khung hình mỗi giây, tối đa Full HD, và lặp lại từ đầu. Hợp với đoạn ngắn quay một ứng dụng; quay phim hay game thì tệp rất lớn.
 - **Độ nét:** khung hình nào cũng được mã hóa cùng một chất lượng, nên chữ vẫn nét khi cuộn trang hay chuyển cửa sổ. Khi máy có bộ mã hóa phần cứng, vùng nhỏ hơn Full HD được phóng lên ít nhất Full HD trong video MP4, bằng cách lặp lại pixel nên không bị mờ. Màn hình đứng yên tốn rất ít dung lượng, phim hay game tốn nhiều hơn hẳn.
+- **Con trỏ chuột:** di chuyển đều từ khung hình này sang khung hình khác, kể cả khi quay qua Remote Desktop.
 - **Âm thanh:** nếu không có loa hoặc micro, video vẫn được quay mà không có phần đó, và thông báo cuối cùng cho bạn biết.
 - **Ngày giờ:** chọn vị trí trong Cài đặt, một đồng hồ sẽ chạy trong video từ khung hình đầu tới khung hình cuối.
 - **Trong lúc quay:** màn hình không tắt và máy không ngủ.

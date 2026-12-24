@@ -71,7 +71,7 @@ function page(lang) {
   const recording = [
     [t('MP4 or GIF', 'MP4 hoặc GIF'), t('MP4 at 30 or 60 frames per second, or a GIF that plays by itself in a chat or on a web page.', 'MP4 ở 30 hoặc 60 khung hình mỗi giây, hoặc ảnh động GIF tự chạy trong khung chat hay trang web.')],
     [t('Sound', 'Âm thanh'), t('The sound of the computer, your microphone, or both.', 'Tiếng của máy tính, micro của bạn, hoặc cả hai.')],
-    [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('Turn on a ring around every click, a sound, or both. A clock can show the date and time.', 'Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai. Có thể thêm đồng hồ ngày giờ.')],
+    [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('The pointer moves evenly. Turn on a ring around every click, a sound, or both. A clock can show the date and time.', 'Con trỏ di chuyển đều. Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai. Có thể thêm đồng hồ ngày giờ.')],
     [t('Pause, or start over', 'Tạm dừng, hoặc quay lại từ đầu'), t('Pauses are left out of the video. SnapLite asks before it discards one, and leaves no file behind.', 'Đoạn tạm dừng không có trong video. SnapLite hỏi lại trước khi bỏ video, và không để lại tệp nào.')],
     [t('Sharp text', 'Chữ sắc nét'), t('Every frame has the same quality, also while you scroll. MP4 is at least Full HD where the computer has a hardware encoder.', 'Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.')],
     [t('Ready when you stop', 'Dừng là có ngay'), t('It is encoded while you record. The folder opens with the new file selected.', 'Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.')],
@@ -342,7 +342,7 @@ function page(lang) {
     <a href="${base}media/demo-${lang}.mp4">${t('Download the demo video', 'Tải video giới thiệu')}</a>
   </video>
   <ul class="chapters" aria-label="${t('Chapters of the video', 'Các phần của video')}">
-    ${[['choose', t('Choose an area', 'Chọn vùng')], ['draw', t('Draw on it', 'Vẽ lên ảnh')], ['share', t('Paste and save', 'Dán và lưu')], ['pin', t('Pin it', 'Ghim ảnh')], ['later', t('Capture a menu', 'Chụp menu')], ['record', t('Record', 'Quay video')], ['settings', t('Settings', 'Cài đặt')]].map(([id, label]) => `<li><a href="${base}media/demo-${lang}.mp4#t=${CHAPTERS[id]}" data-at="${CHAPTERS[id]}"><b>${clock(CHAPTERS[id])}</b><span>${label}</span></a></li>`).join('\n    ')}
+    ${[['open', t('Open it', 'Mở lên')], ['choose', t('Choose an area', 'Chọn vùng')], ['draw', t('Draw on it', 'Vẽ lên ảnh')], ['share', t('Paste and save', 'Dán và lưu')], ['pin', t('Pin it', 'Ghim ảnh')], ['later', t('Capture a menu', 'Chụp menu')], ['record', t('Record', 'Quay video')], ['settings', t('Settings', 'Cài đặt')]].map(([id, label]) => `<li><a href="${base}media/demo-${lang}.mp4#t=${CHAPTERS[id]}" data-at="${CHAPTERS[id]}"><b>${clock(CHAPTERS[id])}</b><span>${label}</span></a></li>`).join('\n    ')}
   </ul>
 </div>
 
@@ -386,7 +386,7 @@ function page(lang) {
 <section class="night" id="record"><div class="wrap">
   <h2>${t('Record the screen the same way', 'Quay màn hình cũng dễ như chụp')}</h2>
   <p>${t('Press <kbd>Ctrl+PrtSc</kbd>, choose an area, and set what goes into the video right there. The bar and the countdown stay out of it.', 'Nhấn <kbd>Ctrl+PrtSc</kbd>, chọn vùng, rồi chỉnh ngay tại chỗ những gì sẽ có trong video. Thanh điều khiển và đếm ngược không lọt vào video.')}</p>
-  ${clip('record', t('An area is chosen, the options are set, a countdown runs, and clicks on a chart are recorded', 'Chọn vùng, chỉnh các tùy chọn, đếm ngược, rồi quay các cú bấm trên biểu đồ'))}
+  ${clip('record', t('An area is chosen, the options are set, a countdown runs, clicks on a chart are recorded, and the finished video plays', 'Chọn vùng, chỉnh các tùy chọn, đếm ngược, quay các cú bấm trên biểu đồ, rồi mở video vừa quay'))}
   <dl class="three">
     ${recording.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join('\n    ')}
   </dl>

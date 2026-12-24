@@ -138,6 +138,22 @@ internal sealed class RecorderClip : Clip
         return n;
     }
 
+    /// <summary>Pictures of the date and time in the corner of a recorded area, one for each second.</summary>
+    /// <param name="desktop">What is below them, as rows of BGRA pixels.</param>
+    /// <returns>Where they are.</returns>
+    public static int[] SaveClock(string folder, string desktop, RectI area, DateTime from, int seconds)
+    {
+        var stamp = new Stamp(StampPlace.TopRight);
+        using var image = OverlayClip.Load(desktop);
+        for (int i = 0; i < seconds; i++)
+        {
+            stamp.Time = from.AddSeconds(i);
+            stamp.Fit(area, OverlayClip.Scale);
+            using (stamp.On(image)) Save(image, stamp.Rect, Path.Combine(folder, $"clock-{i:0000}.png"));
+        }
+        return [stamp.Rect.L, stamp.Rect.T];
+    }
+
     public void Click(RecorderButton button, double seconds)
     {
         Click(_bar.RectOf(button).Offset(_place.X, _place.Y), seconds);

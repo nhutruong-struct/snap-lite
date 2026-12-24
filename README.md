@@ -20,7 +20,7 @@ English · [Tiếng Việt](README.vi.md)
 
 <a href="https://nhutruong-struct.github.io/snap-lite/#film"><img src="docs/media/highlights-en.webp" width="860" alt="Parts of an app light up under the mouse, a chart is captured and gets a box, an arrow, a note, numbers and pixelated email addresses, then a picture is pinned and the screen is recorded."></a>
 
-**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)** (under two minutes, every feature)
+**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)** (a little over two minutes, every feature)
 
 </div>
 
@@ -164,6 +164,7 @@ The video is encoded while you record, so it is ready as soon as you stop.
 - **File:** `SnapLite_<date>_<time>.mp4` (H.264 with AAC sound) or `.gif` in `Videos\SnapLite`. You can choose another folder in the settings, and whether it opens at the end.
 - **GIF:** plays by itself in chats, documents and on web pages. It has no sound, 15 frames per second, at most Full HD, and starts again at the end. Use it for short clips of an app; a film or a game makes a very large file.
 - **Sharpness:** every picture is encoded at the same quality, so text stays sharp while you scroll or switch windows. Where the computer has a hardware encoder, areas smaller than Full HD are enlarged to at least that in an MP4, by repeating pixels, which does not blur them. A still screen takes little space, a film or a game much more.
+- **Mouse pointer:** it moves evenly from frame to frame, also in a video recorded over Remote Desktop.
 - **Sound:** if the speakers or the microphone are not available, the video is recorded without them and the notification at the end says so.
 - **Date and time:** choose a place for them in the settings, and a clock runs in the video from its first frame to its last.
 - **While recording:** the screen does not turn off and the computer does not sleep.
