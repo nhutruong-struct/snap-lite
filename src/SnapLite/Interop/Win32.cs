@@ -91,6 +91,12 @@ internal static unsafe partial class Win32
     public const int GWL_EXSTYLE = -20;
     public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
     public const uint SRCCOPY = 0x00CC0020;
+    public const nint HKEY_CURRENT_USER = unchecked((int)0x80000001);
+    public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4, SW_SHOW = 5, SW_SHOWNA = 8;
+    public const nint HWND_TOPMOST = -1;
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+    public const uint MB_ICONERROR = 0x10, MB_ICONWARNING = 0x30;
+    public const uint MONITOR_DEFAULTTONEAREST = 2;
     public const int VK_BACK = 8, VK_TAB = 9, VK_RETURN = 13, VK_SHIFT = 16, VK_CONTROL = 17, VK_MENU = 18, VK_ESCAPE = 27, VK_END = 35, VK_HOME = 36,
         VK_LEFT = 37, VK_UP = 38, VK_RIGHT = 39, VK_DOWN = 40, VK_SNAPSHOT = 44, VK_DELETE = 46, VK_LWIN = 91, VK_RWIN = 92;
 
@@ -269,6 +275,8 @@ internal static unsafe partial class Win32
     public static int LoWord(nint v) => (short)(v & 0xFFFF);
     public static int HiWord(nint v) => (short)((v >> 16) & 0xFFFF);
     public static PointI PointFrom(nint lp) => new(LoWord(lp), HiWord(lp));
+    /// <summary>A colour as GDI wants it, from 0xAARRGGBB.</summary>
+    public static uint ColorRef(uint argb) => (argb & 0xFF) << 16 | argb & 0xFF00 | argb >> 16 & 0xFF;
 
     public static void RegisterClass(string name, delegate* unmanaged<nint, uint, nint, nint, nint> proc, nint icon = 0, uint style = 0)
     {
@@ -333,6 +341,17 @@ internal static unsafe partial class Win32
     {
         var nothing = new EmptyInput();
         SendInput(1, &nothing, sizeof(EmptyInput));
+    }
+
+    /// <summary>Hands back memory that is not in use, before the app sits idle, possibly for hours.</summary>
+    public static void TrimMemory() => SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);
+
+    /// <summary>A timer exact to less than a millisecond; Windows before 10 1803 only has the 15.6 ms one.</summary>
+    public static nint CreatePreciseTimer()
+    {
+        const uint highResolution = 2, allAccess = 0x1F0003;
+        nint timer = CreateWaitableTimerExW(0, 0, highResolution, allAccess);
+        return timer != 0 ? timer : CreateWaitableTimerExW(0, 0, 0, allAccess);
     }
 
     public static nint LoadAppIcon(int size) => LoadImageW(GetModuleHandleW(0), 32512, 1, size, size, 0);

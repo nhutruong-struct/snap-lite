@@ -24,6 +24,8 @@ internal sealed unsafe class GifWriter : IDisposable
 
     /// <summary>The last picture that changed: written once it is known how long it stays.</summary>
     private readonly MemoryStream _waiting = new();
+    /// <summary>Which of its colours stands for pixels that stay as they are.</summary>
+    private byte _transparent;
     /// <summary>How many hundredths of a second have been written, so that rounding does not add up.</summary>
     private long _written;
 
@@ -113,8 +115,6 @@ internal sealed unsafe class GifWriter : IDisposable
         _lzw.Encode(_indices.AsSpan(0, n), Math.Max(2, bits), _waiting);
         _transparent = (byte)_colors.Count;
     }
-
-    private byte _transparent;
 
     /// <summary>Writes the picture that has been shown until now.</summary>
     private void WriteWaiting(long until)

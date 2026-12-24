@@ -34,11 +34,11 @@ internal static class Program
         catch (Exception ex)
         {
             ErrorLog.Write(ex);
-            Win32.MessageBoxW(0, Strings.StartFailed(ex.Message), "SnapLite", 0x10);
+            Win32.MessageBoxW(0, Strings.StartFailed(ex.Message), "SnapLite", Win32.MB_ICONERROR);
             return 1;
         }
 
-        Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+        Win32.TrimMemory();
         while (Win32.GetMessageW(out var msg, 0, 0, 0) > 0)
         {
             if (SettingsWindow.HandleDialogMessage(msg)) continue;

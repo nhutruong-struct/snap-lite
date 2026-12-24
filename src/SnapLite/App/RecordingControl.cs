@@ -123,7 +123,7 @@ internal static unsafe class RecordingControl
     {
         if (path == null) return; // cancelled before anything was chosen
         // A file without a frame is of no use.
-        if (end is RecordingEnd.NothingRecorded or RecordingEnd.Failed) TryDelete(path);
+        if (end is RecordingEnd.NothingRecorded or RecordingEnd.Failed) RecordingSession.TryDelete(path);
         if (RecordingReport.For(end, issues, path, File.Exists(path)) is not { } r) return;
         Report?.Invoke(r.Title, r.Text, r.Warning, r.File);
         if (r.File != null && s_settings.ShowVideoInFolder) Explorer.ShowFile(r.File);
@@ -144,12 +144,6 @@ internal static unsafe class RecordingControl
     private static void ChooseIfQueued()
     {
         if (s_flow.TakeQueued()) Toggle();
-    }
-
-    private static void TryDelete(string path)
-    {
-        try { File.Delete(path); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The app is closing: let the recorder finish the file first.</summary>

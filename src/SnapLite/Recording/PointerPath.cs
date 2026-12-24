@@ -86,7 +86,6 @@ internal sealed class PointerPath
 internal sealed unsafe class PointerWatch : IDisposable
 {
     private const int Interval = 4; // ms
-    private const nint CurrentUser = unchecked((int)0x80000001);
 
     private readonly nint _stop = Win32.CreateEventW(0, 1, 0, 0);
     private readonly Thread _thread;
@@ -114,15 +113,14 @@ internal sealed unsafe class PointerWatch : IDisposable
     {
         int size, bytes = 4;
         const uint dword = 0x10;
-        bool standard = Win32.RegGetValueW(CurrentUser, @"Control Panel\Cursors", "CursorBaseSize", dword, 0, (char*)&size, ref bytes) != 0 || size == 32;
+        bool standard = Win32.RegGetValueW(Win32.HKEY_CURRENT_USER, @"Control Panel\Cursors", "CursorBaseSize", dword, 0, (char*)&size, ref bytes) != 0 || size == 32;
         uint system = Win32.GetDpiForSystem();
         return standard && monitors.All(m => Win32.GetDpiForMonitor(m.Handle, 0, out uint dpi, out _) == 0 && dpi == system);
     }
 
     private void Run()
     {
-        nint timer = Win32.CreateWaitableTimerExW(0, 0, 2, 0x1F0003);
-        if (timer == 0) timer = Win32.CreateWaitableTimerExW(0, 0, 0, 0x1F0003);
+        nint timer = Win32.CreatePreciseTimer();
         Win32.SetWaitableTimer(timer, -Interval * 10_000, Interval, 0, 0, 0);
         nint* events = stackalloc nint[] { _stop, timer };
         while (Win32.WaitForMultipleObjects(2, events, 0, 0xFFFFFFFF) != 0) Look();

@@ -53,6 +53,7 @@ internal sealed class OverlayController : IDisposable
     private readonly List<AppWindow> _windows;
     private readonly RectI _last;
     private readonly bool _magnify;
+    private readonly Stamp _stamp;
     /// <summary>What goes into the video, or null when taking a picture.</summary>
     private RecordingSetup? _setup;
 
@@ -75,7 +76,6 @@ internal sealed class OverlayController : IDisposable
     // How far the user turned the wheel away from the region that was suggested; below zero is larger.
     private int _zoom;
     private float _scale = 1;
-    private readonly Stamp _stamp;
 
     /// <param name="image">The captured screen; the controller disposes it.</param>
     /// <param name="style">Colour and width, written back when the user changes them.</param>

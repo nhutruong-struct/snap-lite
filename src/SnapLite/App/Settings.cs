@@ -84,29 +84,29 @@ internal sealed class Settings
                 case nameof(ScreenHotkey): if (Hotkey.TryParse(value, out var screen)) s.ScreenHotkey = screen; break;
                 case nameof(RecordHotkey): if (Hotkey.TryParse(value, out var record)) s.RecordHotkey = record; break;
                 case nameof(PauseHotkey): if (Hotkey.TryParse(value, out var pause)) s.PauseHotkey = pause; break;
+                case nameof(SaveFolder): if (Path.IsPathFullyQualified(value)) s.SaveFolder = value; break;
+                case nameof(VideoFolder): if (Path.IsPathFullyQualified(value)) s.VideoFolder = value; break;
+                case nameof(Format): if (value is "Png" or "Jpg") s.Format = value == "Jpg" ? ImageFormat.Jpg : ImageFormat.Png; break;
+                case nameof(JpegQuality): if (int.TryParse(value, out int quality)) s.JpegQuality = Math.Clamp(quality, 10, 100); break;
+                case nameof(AskWhereToSave): if (bool.TryParse(value, out bool ask)) s.AskWhereToSave = ask; break;
+                case nameof(CaptureCursor): if (bool.TryParse(value, out bool cursor)) s.CaptureCursor = cursor; break;
+                case nameof(ImageStamp): if (Enum.TryParse(value, out StampPlace image) && Enum.IsDefined(image)) s.ImageStamp = image; break;
+                case nameof(IncludeTaskbar): if (bool.TryParse(value, out bool taskbar)) s.IncludeTaskbar = taskbar; break;
+                case nameof(NotifyAfterSave): if (bool.TryParse(value, out bool notify)) s.NotifyAfterSave = notify; break;
+                case nameof(Magnifier): if (bool.TryParse(value, out bool magnifier)) s.Magnifier = magnifier; break;
+                case nameof(Language): if (Enum.TryParse(value, out Language language) && Enum.IsDefined(language)) s.Language = language; break;
+                case nameof(Theme): if (Enum.TryParse(value, out ThemeChoice theme) && Enum.IsDefined(theme)) s.Theme = theme; break;
                 case "RecordFps": if (value is "30" or "60") s.Recording = s.Recording with { Fps = int.Parse(value) }; break;
                 case "RecordCountdown": if (int.TryParse(value, out int wait) && RecordingSetup.Countdowns.Contains(wait)) s.Recording = s.Recording with { Countdown = wait }; break;
                 case "RecordSystemAudio": if (bool.TryParse(value, out bool system)) s.Recording = s.Recording with { SystemSound = system }; break;
                 case "RecordMicrophone": if (bool.TryParse(value, out bool mic)) s.Recording = s.Recording with { Microphone = mic }; break;
                 case "RecordPointer": if (bool.TryParse(value, out bool pointer)) s.Recording = s.Recording with { Pointer = pointer }; break;
                 case "RecordClickMark": if (bool.TryParse(value, out bool marks)) s.Recording = s.Recording with { ClickMark = marks }; break;
-                case "RecordStamp": if (Enum.TryParse(value, out StampPlace video) && Enum.IsDefined(video)) s.Recording = s.Recording with { Stamp = video }; break;
-                case nameof(ImageStamp): if (Enum.TryParse(value, out StampPlace image) && Enum.IsDefined(image)) s.ImageStamp = image; break;
-                case "RecordGif": if (bool.TryParse(value, out bool gif)) s.Recording = s.Recording with { Gif = gif }; break;
-                case nameof(Magnifier): if (bool.TryParse(value, out bool magnifier)) s.Magnifier = magnifier; break;
-                case nameof(Theme): if (Enum.TryParse(value, out ThemeChoice theme) && Enum.IsDefined(theme)) s.Theme = theme; break;
                 case "RecordClickSound": if (bool.TryParse(value, out bool clicks)) s.Recording = s.Recording with { ClickSound = clicks }; break;
-                case nameof(VideoFolder): if (Path.IsPathFullyQualified(value)) s.VideoFolder = value; break;
+                case "RecordGif": if (bool.TryParse(value, out bool gif)) s.Recording = s.Recording with { Gif = gif }; break;
+                case "RecordStamp": if (Enum.TryParse(value, out StampPlace video) && Enum.IsDefined(video)) s.Recording = s.Recording with { Stamp = video }; break;
                 case nameof(ShowVideoInFolder): if (bool.TryParse(value, out bool show)) s.ShowVideoInFolder = show; break;
                 case nameof(ShowStartWindow): if (bool.TryParse(value, out bool start)) s.ShowStartWindow = start; break;
-                case nameof(SaveFolder): if (Path.IsPathFullyQualified(value)) s.SaveFolder = value; break;
-                case nameof(Format): if (value is "Png" or "Jpg") s.Format = value == "Jpg" ? ImageFormat.Jpg : ImageFormat.Png; break;
-                case nameof(JpegQuality): if (int.TryParse(value, out int quality)) s.JpegQuality = Math.Clamp(quality, 10, 100); break;
-                case nameof(AskWhereToSave): if (bool.TryParse(value, out bool ask)) s.AskWhereToSave = ask; break;
-                case nameof(IncludeTaskbar): if (bool.TryParse(value, out bool taskbar)) s.IncludeTaskbar = taskbar; break;
-                case nameof(CaptureCursor): if (bool.TryParse(value, out bool cursor)) s.CaptureCursor = cursor; break;
-                case nameof(NotifyAfterSave): if (bool.TryParse(value, out bool notify)) s.NotifyAfterSave = notify; break;
-                case nameof(Language): if (Enum.TryParse(value, out Language language) && Enum.IsDefined(language)) s.Language = language; break;
                 case "Color": if (TryColor(value, out uint color)) s.Style.Color = color; break;
                 case "MarkerColor": if (TryColor(value, out uint marker)) s.Style.MarkerColor = marker; break;
                 case "LineWidth": if (int.TryParse(value, out int width)) s.Style.Width = Math.Clamp(width, 1, 20); break;
@@ -160,7 +160,6 @@ internal sealed class Settings
 /// <summary>The "start with Windows" entry of the current user.</summary>
 internal static unsafe class AutoStart
 {
-    private const nint CurrentUser = unchecked((int)0x80000001);
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "SnapLite";
 
     /// <summary>Tells a start by Windows, which stays silent, from one by the user.</summary>
@@ -173,7 +172,7 @@ internal static unsafe class AutoStart
         var buffer = new char[1024];
         int bytes = buffer.Length * 2;
         fixed (char* p = buffer)
-            return Win32.RegGetValueW(CurrentUser, Key, Name, 2, 0, p, ref bytes) == 0 ? new string(p) : null;
+            return Win32.RegGetValueW(Win32.HKEY_CURRENT_USER, Key, Name, 2, 0, p, ref bytes) == 0 ? new string(p) : null;
     }
 
     public static bool Enabled
@@ -181,8 +180,8 @@ internal static unsafe class AutoStart
         get => Read() != null;
         set
         {
-            if (value) Win32.RegSetKeyValueW(CurrentUser, Key, Name, 1, Command, (Command.Length + 1) * 2);
-            else Win32.RegDeleteKeyValueW(CurrentUser, Key, Name);
+            if (value) Win32.RegSetKeyValueW(Win32.HKEY_CURRENT_USER, Key, Name, 1, Command, (Command.Length + 1) * 2);
+            else Win32.RegDeleteKeyValueW(Win32.HKEY_CURRENT_USER, Key, Name);
         }
     }
 

@@ -19,10 +19,7 @@ internal static class OverlayPainter
     {
         int t = Thickness(scale);
         var f = sel.Inflate(t).Intersect(image);
-        s.Fill(new RectI(f.L, f.T, f.R, f.T + t), Bar.Accent);
-        s.Fill(new RectI(f.L, f.B - t, f.R, f.B), Bar.Accent);
-        s.Fill(new RectI(f.L, f.T, f.L + t, f.B), Bar.Accent);
-        s.Fill(new RectI(f.R - t, f.T, f.R, f.B), Bar.Accent);
+        Border(s, f, t);
 
         int size = HandleSize(scale), room = 5 * size;
         using var g = new Graphics2D(s, edgeAligned: true);
@@ -42,13 +39,13 @@ internal static class OverlayPainter
     }
 
     /// <summary>Border just inside the window or region that a click would select.</summary>
-    public static void Target(Surface s, RectI r, float scale)
+    public static void Target(Surface s, RectI r, float scale) => Border(s, r, Math.Max(2, (int)(3 * scale)));
+
+    /// <summary>A line of the given width along the inside of all four sides.</summary>
+    private static void Border(Surface s, RectI r, int width)
     {
-        int d = Math.Max(2, (int)(3 * scale));
-        s.Fill(new RectI(r.L, r.T, r.R, r.T + d), Bar.Accent);
-        s.Fill(new RectI(r.L, r.B - d, r.R, r.B), Bar.Accent);
-        s.Fill(new RectI(r.L, r.T, r.L + d, r.B), Bar.Accent);
-        s.Fill(new RectI(r.R - d, r.T, r.R, r.B), Bar.Accent);
+        foreach (var side in (ReadOnlySpan<RectI>)[r with { B = r.T + width }, r with { T = r.B - width }, r with { R = r.L + width }, r with { L = r.R - width }])
+            s.Fill(side, Bar.Accent);
     }
 
     private static bool Shows(Surface s, RectI panel, float scale) => panel.Inflate(Bar.Reach(scale)).Intersects(s.Area);
@@ -80,10 +77,13 @@ internal static class OverlayPainter
         }
     }
 
+    private static int LabelFont(float scale) => (int)(12 * scale);
+    private static int LabelInset(float scale) => (int)(9 * scale);
+
     public static RectI LabelRect(string text, int x, int y, float scale)
     {
-        int px = (int)(12 * scale), padX = (int)(9 * scale), padY = (int)(4 * scale);
-        return RectI.FromSize(x, y, TextPainter.MeasureWidth(text, px) + 2 * padX, TextPainter.LineHeight(px) + 2 * padY);
+        int font = LabelFont(scale);
+        return RectI.FromSize(x, y, TextPainter.MeasureWidth(text, font) + 2 * LabelInset(scale), TextPainter.LineHeight(font) + 2 * (int)(4 * scale));
     }
 
     /// <summary>Where the tooltip of a button goes: under the bar that the button is on, or over it where there is no room.</summary>
@@ -98,8 +98,8 @@ internal static class OverlayPainter
     {
         if (!r.Intersects(s.Area)) return;
         using (var g = new Graphics2D(s, edgeAligned: true)) g.RoundRect(r, 6 * scale, Bar.Fill, Bar.Border);
-        int px = (int)(12 * scale);
-        TextPainter.Draw(s, text, r.L + (int)(9 * scale), Middle(r, px), px, Bar.Ink);
+        int font = LabelFont(scale);
+        TextPainter.Draw(s, text, r.L + LabelInset(scale), Middle(r, font), font, Bar.Ink);
     }
 
     public static void Toolbar(Surface s, ToolbarLayout ui, ButtonId active, ButtonId hover, uint color, bool canUndo, bool canRedo)

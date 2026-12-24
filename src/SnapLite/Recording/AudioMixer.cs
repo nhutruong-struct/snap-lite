@@ -42,7 +42,7 @@ internal sealed class AudioMixer
         frame += skip;
         samples = samples[(int)(skip * Channels)..];
         count -= skip;
-        // Too far ahead to hold: keep the newest, the start comes too early to matter.
+        // Too far ahead to hold: only the part that fits is kept.
         long room = Taken + Capacity - frame;
         if (room <= 0) return;
         if (count > room) count = room;

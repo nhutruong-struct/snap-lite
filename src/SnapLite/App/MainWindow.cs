@@ -57,7 +57,7 @@ internal static unsafe class MainWindow
         if (OverlayWindow.IsOpen) return;
         AddTrayIcon(); // the window says where it is
         if (!SettingsWindow.IsOpen) RegisterHotkeys(report: false); // the other app may be gone by now
-        SettingsWindow.OpenStart(s_settings, s_taken, onClosed: TrimMemory);
+        SettingsWindow.OpenStart(s_settings, s_taken, onClosed: Win32.TrimMemory);
     }
 
     /// <summary>The first capture of a new user, from the start window.</summary>
@@ -66,8 +66,6 @@ internal static unsafe class MainWindow
         SettingsWindow.CloseStart(atOnce: true);
         Win32.SetTimer(s_hwnd, RegionTimer, 250, 0);
     }
-
-    private static void TrimMemory() => Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
 
     [UnmanagedCallersOnly]
     private static nint WndProc(nint hwnd, uint msg, nint wp, nint lp)
@@ -144,7 +142,7 @@ internal static unsafe class MainWindow
     private static void CaptureLater()
     {
         Win32.GetCursorPos(out var mouse);
-        var (monitor, _, scale) = ScreenCapture.MonitorAt(RectI.Spanning(mouse, mouse));
+        var (monitor, _, scale) = ScreenCapture.MonitorAt(mouse);
         long now = RecordingClock.Now;
         CountdownWindow.Show(monitor, monitor, scale, now, now + LaterSeconds * RecordingClock.Second);
         Win32.SetTimer(s_hwnd, LaterTimer, LaterSeconds * 1000, 0);
@@ -202,7 +200,7 @@ internal static unsafe class MainWindow
                 s_balloonFile = result.Path;
             }
         }
-        TrimMemory();
+        Win32.TrimMemory();
     }
 
     // ---- hotkeys
@@ -312,10 +310,9 @@ internal static unsafe class MainWindow
     {
         if (s_recordingIcon != 0) return s_recordingIcon;
         int size = Win32.GetSystemMetrics(49);
-        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = size, Height = -size, Planes = 1, BitCount = 32 };
-        nint color = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
+        nint color = Bitmap32.Create(size, size, out uint* bits);
         if (color == 0) return s_icon;
-        RecordingDot.Draw(new Span<uint>((void*)bits, size * size), size);
+        RecordingDot.Draw(new Span<uint>(bits, size * size), size);
         nint mask = Win32.CreateBitmap(size, size, 1, 1, null);
         s_recordingIcon = Win32.CreateIconIndirect(new IconInfo { IsIcon = 1, Mask = mask, Color = color });
         Win32.DeleteObject(mask);

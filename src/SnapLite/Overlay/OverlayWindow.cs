@@ -31,7 +31,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     private (AppWindow Window, PointI Point)? _firstRequest;
     private (nint Window, RectI[] Regions)? _found; // written by the thread of the finder
     private int _wheel;
-    private bool _dialogOpen, _firstPaintLogged, _releasing, _ime;
+    private bool _dialogOpen, _painted, _releasing, _ime;
     /// <summary>How often to try again to get the keyboard.</summary>
     private int _frontTries;
 
@@ -87,7 +87,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
         if (Win32.GetCursorPos(out var mouse) != 0) _controller.MouseMove(new PointI(mouse.X - _screen.L, mouse.Y - _screen.T));
         Win32.CloseOpenMenu(); // it is in the picture already
-        Win32.ShowWindow(_hwnd, 5);
+        Win32.ShowWindow(_hwnd, Win32.SW_SHOW);
         _frontTries = 2;
         ComeToFront();
         SetCursor(CursorKind.Cross);
@@ -126,7 +126,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
                 // A stuck full-screen window would lock the user out, so close it whatever went wrong.
                 ErrorLog.Write(ex);
                 self.Close();
-                Win32.MessageBoxW(0, Strings.CaptureFailed(ex.Message), "SnapLite", 0x10);
+                Win32.MessageBoxW(0, Strings.CaptureFailed(ex.Message), "SnapLite", Win32.MB_ICONERROR);
                 return 0;
             }
         }
@@ -212,8 +212,8 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
             for (int i = 0; i < count; i++) PaintRect(dc, ((RectI*)(p + 32))[i]);
             Win32.EndPaint(_hwnd, ps);
         }
-        if (_firstPaintLogged) { Trace.Paint(started); return; }
-        _firstPaintLogged = true;
+        if (_painted) { Trace.Paint(started); return; }
+        _painted = true;
         Win32.GdiFlush();
         Trace.Mark("overlay visible");
         if (_firstRequest is { } first) FindRegions(first.Window, first.Point);
@@ -231,8 +231,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
                 _tile = new Bitmap32(Math.Max(band.Width, 512), TileRows);
             }
             _controller.Paint(new Surface(_tile, 0, 0, band));
-            Win32.GdiFlush();
-            Win32.BitBlt(dc, band.L, band.T, band.Width, band.Height, _tile.Hdc, 0, 0, Win32.SRCCOPY);
+            _tile.CopyTo(dc, band);
         }
     }
 
@@ -251,7 +250,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         // The app now sits idle, possibly for hours: hand the memory back.
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         Trace.Mark("memory released");
-        Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+        Win32.TrimMemory();
         Trace.Mark("closed");
         Trace.Flush();
         // Told last, once the overlay is gone, so that it is not in the recording.
@@ -259,19 +258,6 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         _record = null;
         record?.Invoke(null);
     }
-
-    public void SetupChanged(Recording.RecordingSetup setup) => _settings.Recording = setup;
-
-    public void Record(RectI area)
-    {
-        Remember(area);
-        var record = _record;
-        _record = null;
-        Close();
-        record?.Invoke(area.Offset(_screen.L, _screen.T));
-    }
-
-    private void Remember(RectI area) => s_last = area.Offset(_screen.L, _screen.T);
 
     // ---- IOverlayHost
 
@@ -302,7 +288,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
     public void FindRegions(AppWindow window, PointI p)
     {
         // Showing the overlay comes first; the work would only slow that down.
-        if (!_firstPaintLogged) { _firstRequest = (window, p); return; }
+        if (!_painted) { _firstRequest = (window, p); return; }
         _finder ??= new RegionFinder(_screen, (handle, regions) =>
         {
             lock (_controller) _found = (handle, regions);
@@ -324,6 +310,19 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         Win32.CloseClipboard();
         return text;
     }
+
+    public void SetupChanged(Recording.RecordingSetup setup) => _settings.Recording = setup;
+
+    public void Record(RectI area)
+    {
+        Remember(area);
+        var record = _record;
+        _record = null;
+        Close();
+        record?.Invoke(area.Offset(_screen.L, _screen.T));
+    }
+
+    private void Remember(RectI area) => s_last = area.Offset(_screen.L, _screen.T);
 
     /// <summary>Puts the date and time into the picture as long as the result is not disposed.</summary>
     private Stamp.Drawn Stamped(RectI area)
@@ -348,7 +347,7 @@ internal sealed unsafe class OverlayWindow : IOverlayHost
         bool copied;
         using (Stamped(area)) copied = ImageExport.CopyToClipboard(_hwnd, _controller.Image, area);
         if (copied) Close();
-        else Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", 0x30);
+        else Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", Win32.MB_ICONWARNING);
     }
 
     public void Save(RectI area)

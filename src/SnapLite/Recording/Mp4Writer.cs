@@ -263,7 +263,7 @@ internal sealed unsafe class Mp4Writer : IDisposable
     {
         try
         {
-            Mf.SetSampleTime(frame, _clock.TimeOf(slot), _clock.TimeOf(slot + slots) - _clock.TimeOf(slot));
+            Mf.SetSampleTime(frame, _clock.TimeOf(slot), _clock.DurationOf(slot, slots));
             lock (_lock)
             {
                 if (_finished) return;

@@ -33,7 +33,7 @@ internal sealed unsafe class PinWindow
         var pin = new PinWindow(settings, save, image, area, at);
         if (pin._hwnd == 0) { pin._picture.Dispose(); return; }
         s_open.Add(pin);
-        Win32.ShowWindow(pin._hwnd, 5);
+        Win32.ShowWindow(pin._hwnd, Win32.SW_SHOW);
         Win32.UpdateWindow(pin._hwnd);
     }
 
@@ -61,7 +61,7 @@ internal sealed unsafe class PinWindow
 
     private nint? Handle(uint msg, nint wp, nint lp)
     {
-        const uint activate = 0x6, titleDoubleClick = 0xA3, titleRightUp = 0xA5, dpiChanged = Win32.WM_DPICHANGED;
+        const uint activate = 0x6, titleDoubleClick = 0xA3, titleRightUp = 0xA5;
         switch (msg)
         {
             case Win32.WM_ERASEBKGND: return 1;
@@ -81,11 +81,11 @@ internal sealed unsafe class PinWindow
                 else ZoomBy(steps, Win32.PointFrom(lp));
                 return 0;
             case Win32.WM_KEYDOWN: return KeyDown((int)wp, Win32.IsDown(Win32.VK_CONTROL)) ? 0 : null;
-            case dpiChanged: return 0; // the picture stays as large as it was on the screen
+            case Win32.WM_DPICHANGED: return 0; // the picture stays as large as it was on the screen
             case Win32.WM_DESTROY:
                 s_open.Remove(this);
                 _picture.Dispose();
-                Win32.SetProcessWorkingSetSize(Win32.GetCurrentProcess(), -1, -1);
+                Win32.TrimMemory();
                 return 0;
             default: return null;
         }
@@ -127,8 +127,7 @@ internal sealed unsafe class PinWindow
         _zoom = zoom;
         int w = (int)MathF.Round(_picture.Width * zoom), h = (int)MathF.Round(_picture.Height * zoom);
         int x = at.X - (int)((at.X - r.L) * change), y = at.Y - (int)((at.Y - r.T) * change);
-        const uint noZOrder = 0x4, noActivate = 0x10;
-        Win32.SetWindowPos(_hwnd, 0, x, y, w + 2 * Edge, h + 2 * Edge, noZOrder | noActivate);
+        Win32.SetWindowPos(_hwnd, 0, x, y, w + 2 * Edge, h + 2 * Edge, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         Win32.InvalidateRect(_hwnd, new RectI(0, 0, w + 2 * Edge, h + 2 * Edge), 0);
     }
 
@@ -144,7 +143,7 @@ internal sealed unsafe class PinWindow
 
     private void Copy()
     {
-        if (!ImageExport.CopyToClipboard(_hwnd, _picture, _picture.Bounds)) Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", 0x30);
+        if (!ImageExport.CopyToClipboard(_hwnd, _picture, _picture.Bounds)) Win32.MessageBoxW(_hwnd, Strings.ClipboardBusy, "SnapLite", Win32.MB_ICONWARNING);
     }
 
     private void Save()
@@ -184,7 +183,7 @@ internal sealed unsafe class PinWindow
     {
         nint dc = Win32.BeginPaint(_hwnd, out var ps);
         Win32.GetClientRect(_hwnd, out var r);
-        nint brush = Win32.CreateSolidBrush(ColorRef(_active ? Bar.Accent : Bar.InkOff));
+        nint brush = Win32.CreateSolidBrush(Win32.ColorRef(_active ? Bar.Accent : Bar.InkOff));
         foreach (var side in (ReadOnlySpan<RectI>)[r with { B = Edge }, r with { T = r.B - Edge }, r with { R = Edge }, r with { L = r.R - Edge }]) Win32.FillRect(dc, side, brush);
         Win32.DeleteObject(brush);
         int w = r.Width - 2 * Edge, h = r.Height - 2 * Edge;
@@ -194,6 +193,4 @@ internal sealed unsafe class PinWindow
         else Win32.StretchBlt(dc, Edge, Edge, w, h, _picture.Hdc, 0, 0, _picture.Width, _picture.Height, Win32.SRCCOPY);
         Win32.EndPaint(_hwnd, ps);
     }
-
-    private static uint ColorRef(uint argb) => (argb & 0xFF) << 16 | argb & 0xFF00 | argb >> 16 & 0xFF;
 }

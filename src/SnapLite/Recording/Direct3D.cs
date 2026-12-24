@@ -25,7 +25,7 @@ internal static unsafe partial class Direct3D
 
     [LibraryImport("d3d11")]
     private static partial int D3D11CreateDevice(nint adapter, int driverType, nint software, uint flags, int* levels, uint count, uint sdk, out nint device, out int level, out nint context);
-    [LibraryImport("d3d11")] public static partial int CreateDirect3D11DeviceFromDXGIDevice(nint dxgiDevice, out nint inspectable);
+    [LibraryImport("d3d11")] private static partial int CreateDirect3D11DeviceFromDXGIDevice(nint dxgiDevice, out nint inspectable);
     [LibraryImport("dxgi")] private static partial int CreateDXGIFactory1(in Guid iid, out nint factory);
     private static readonly Guid s_factory1 = new("770aae78-f26f-4dba-a829-253c83d1b387"), s_factory6 = new("c1b6694f-ff09-44a9-b03c-77900a0a1d17");
     private static readonly Guid s_adapter1 = new("29038f61-3839-4626-91fd-086879011a05");

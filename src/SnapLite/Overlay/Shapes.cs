@@ -138,8 +138,9 @@ internal sealed class StepShape(PointI center, int number, uint color, float rad
 {
     public PointI Center { get; set; } = center;
     public int Number => number;
+    private float EdgeWidth => Math.Max(1.5f, radius / 9);
 
-    public override RectI Bounds => RectI.Spanning(Center, Center).Inflate((int)radius + 4);
+    public override RectI Bounds => RectI.Spanning(Center, Center).Inflate((int)(radius + EdgeWidth / 2) + 4);
 
     public override void Draw(Surface s)
     {
@@ -149,7 +150,7 @@ internal sealed class StepShape(PointI center, int number, uint color, float rad
         using (var g = new Graphics2D(s, edgeAligned: false))
         {
             g.FillEllipse(color, Center.X - radius, Center.Y - radius, 2 * radius, 2 * radius);
-            g.Ellipse(ink, Math.Max(1.5f, radius / 9), Center.X - radius, Center.Y - radius, 2 * radius, 2 * radius);
+            g.Ellipse(ink, EdgeWidth, Center.X - radius, Center.Y - radius, 2 * radius, 2 * radius);
         }
         string text = number.ToString();
         int size = (int)(radius * (number < 10 ? 1.2f : 1f)), w = TextPainter.MeasureWidth(text, size, typed: true);

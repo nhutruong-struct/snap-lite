@@ -231,6 +231,35 @@ public unsafe class OverlayTests
         Assert.Equal(after, s.Snapshot());
     }
 
+    /// <summary>What a shape draws outside its bounds is cut off in the picture, and stays on the screen while it is dragged.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5f)]
+    [InlineData(3)]
+    public void No_shape_reaches_beyond_its_bounds(float scale)
+    {
+        const uint paper = 0x808080, color = 0xFFFF0000; // steps have a white edge
+        float width = 20 * scale; // the widest there is
+        var stroke = new StrokeShape(new PointI(400, 300), color, width);
+        stroke.Add(new PointI(500, 350));
+        stroke.Add(new PointI(420, 420));
+        DragShape[] dragged = [new LineShape(new PointI(400, 300), color, width, arrow: false), new LineShape(new PointI(400, 300), color, width, arrow: true),
+            new BoxShape(new PointI(400, 300), color, width), new EllipseShape(new PointI(400, 300), color, width)];
+        foreach (var shape in dragged) shape.MoveEnd(new PointI(560, 420), constrain: false);
+        var text = new TextShape(new PointI(400, 300), "Ậg|", color, (int)(88 * scale));
+        foreach (var shape in (Shape[])[stroke, .. dragged, text, new StepShape(new PointI(400, 300), 12, color, 39 * scale)])
+        {
+            using var picture = new Bitmap32(1100, 900);
+            picture.AsSurface().Fill(picture.Bounds, paper);
+            shape.Draw(picture.AsSurface());
+            var touched = new RectI(int.MaxValue, int.MaxValue, 0, 0);
+            for (int y = 0; y < picture.Height; y++)
+                for (int x = 0; x < picture.Width; x++)
+                    if ((picture.Bits[y * picture.Width + x] & 0xFFFFFF) != paper) touched = new(Math.Min(touched.L, x), Math.Min(touched.T, y), Math.Max(touched.R, x + 1), Math.Max(touched.B, y + 1));
+            Assert.True(shape.Bounds.Contains(touched), $"{shape.GetType().Name} draws at {touched}, outside {shape.Bounds}");
+        }
+    }
+
     [Fact]
     public void Typing_text_supports_vietnamese_japanese_editing_and_paste()
     {
@@ -253,6 +282,22 @@ public unsafe class OverlayTests
         Assert.NotEqual(before, s.Snapshot());
         s.C.KeyDown('Z', ctrl: true, shift: false);
         Assert.Equal(before, s.Snapshot());
+    }
+
+    /// <summary>Text from a document or a web page can have ends of lines that a keyboard does not have.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    [InlineData("\f")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public void The_caret_is_on_the_line_where_pasted_text_ends(string end)
+    {
+        var text = new TextEditor(new PointI(50, 40), 0xFFFF0000, 24);
+        text.Insert("first" + end + "x");
+        Assert.Equal(new PointI(50 + TextPainter.MeasureWidth("x", 24, typed: true), 40 + TextPainter.LineHeight(24, typed: true)), text.CaretPosition);
     }
 
     [Fact]

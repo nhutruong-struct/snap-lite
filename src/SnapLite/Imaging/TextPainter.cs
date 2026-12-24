@@ -101,7 +101,7 @@ internal static unsafe class TextPainter
         Win32.IntersectClipRect(dc, s.BitmapX, s.BitmapY, s.BitmapX + s.Area.Width, s.BitmapY + s.Area.Height);
         Win32.SelectObject(dc, Font(px, typed));
         Win32.SetBkMode(dc, 1);
-        Win32.SetTextColor(dc, (argb & 0xFF) << 16 | argb & 0xFF00 | (argb >> 16) & 0xFF);
+        Win32.SetTextColor(dc, Win32.ColorRef(argb));
         int lineHeight = LineHeight(px, typed), dx = s.BitmapX - s.Area.L, dy = s.BitmapY - s.Area.T;
         foreach (var line in text.AsSpan().EnumerateLines())
         {

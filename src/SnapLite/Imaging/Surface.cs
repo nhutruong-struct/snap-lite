@@ -12,12 +12,20 @@ internal sealed unsafe class Bitmap32 : IDisposable
     {
         Width = width;
         Height = height;
-        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
-        _bitmap = Win32.CreateDIBSection(0, &bi, 0, out nint bits, 0, 0);
+        _bitmap = Create(width, height, out uint* bits);
         if (_bitmap == 0) throw new OutOfMemoryException(Strings.BitmapFailed(width, height));
-        Bits = (uint*)bits;
+        Bits = bits;
         Hdc = Win32.CreateCompatibleDC(0);
         _oldBitmap = Win32.SelectObject(Hdc, _bitmap);
+    }
+
+    /// <summary>Only the bitmap, for Windows to keep, such as the icon of a menu item. Returns 0 when there is no memory for it.</summary>
+    public static nint Create(int width, int height, out uint* bits)
+    {
+        var bi = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
+        nint bitmap = Win32.CreateDIBSection(0, &bi, 0, out nint pixels, 0, 0);
+        bits = (uint*)pixels;
+        return bitmap;
     }
 
     public int Width { get; }
@@ -25,6 +33,13 @@ internal sealed unsafe class Bitmap32 : IDisposable
     public uint* Bits { get; private set; }
     public nint Hdc { get; private set; }
     public RectI Bounds => new(0, 0, Width, Height);
+
+    /// <summary>Shows as much of the bitmap as fits, from its top left on, once GDI has drawn all of it.</summary>
+    public void CopyTo(nint dc, RectI to)
+    {
+        Win32.GdiFlush();
+        Win32.BitBlt(dc, to.L, to.T, to.Width, to.Height, Hdc, 0, 0, Win32.SRCCOPY);
+    }
 
     /// <summary>The whole bitmap, addressed with its own top-left at <paramref name="origin"/>.</summary>
     public Surface AsSurface(PointI origin = default) => new(this, 0, 0, RectI.FromSize(origin.X, origin.Y, Width, Height));
