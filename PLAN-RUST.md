@@ -49,13 +49,14 @@ rust/
       overlay/               controller, painter, selection, shapes, history, magnifier, bars, text editor
       recording/             flow, clock, frame slots, video plan, mixer, pointer path, click rings, GIF, MP4 lengths
       app/                   settings, shortcuts, texts in three languages, version check
+    e2e/                     tries the real app with mouse and keyboard, the same scenarios on every system
     snaplite/                the app: main, tray logic, recorder logic, and
       platform/windows/      Win32, GDI text, WGC, Direct3D, Media Foundation, WASAPI, UI Automation
       platform/macos/        AppKit, CoreText, ScreenCaptureKit, AVAssetWriter, Accessibility
       platform/linux/        portals, Wayland, X11 for pins, PipeWire, GStreamer
 ```
 
-Two crates, not one per system: the compiler already leaves out the other systems' folders, and `snaplite-core` cannot call a system by accident because it depends on none.
+Two crates for the app, not one per system: the compiler already leaves out the other systems' folders, and `snaplite-core` cannot call a system by accident because it depends on none.
 
 ### What a platform layer provides
 
@@ -168,6 +169,7 @@ Phases 3 and 4 do not depend on each other and can swap places, for example if t
 
 - The code lives in `rust/` on `master` and arrives in small pull requests. A branch kept for the whole port would drift away from fixes.
 - New features go into the Rust app.
+- Before a release, `rust/crates/e2e` runs on each system: `cargo run -p snaplite-e2e` takes the mouse and the keyboard and tries every feature, see [its README](rust/crates/e2e/README.md). A feature without a scenario fails `cargo test`. CI cannot run it: it needs a desktop that nobody uses.
 - A fix for 1.6.x starts from the tag `v1.6.1` and comes with a test, and that test is ported too.
 
 ## 7. Numbers that must hold
@@ -257,10 +259,10 @@ macOS **[measured]** on 2026-12-25, on an Apple silicon Mac with macOS 27.3.1 an
 | 0.1 | all | |
 | 0.2 | answered by step 1 of [PLAN-MACOS.md](PLAN-MACOS.md) | |
 | 0.3 | answered by phase 4 itself: every cell "to be proven" was tried | |
-| 1 | `snaplite-core`. CI (`.github/workflows/rust.yml`), started by hand: Windows, Linux and the licences pass for `0b74ebb` | The run on macOS never started, because GitHub had no machine free, so nothing is known about it; the app itself only says there that it does not run yet. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
+| 1 | `snaplite-core`. CI (`.github/workflows/rust.yml`), started by hand: Windows, Linux and the licences pass for `0b74ebb` | The run on macOS never started, because GitHub had no machine free, so the workflow is untried there; on a real Mac the tests pass. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
 | 2.1 to 2.3 | everything that 1.6.1 does. Its tests are ported; only the one on how C# prints records has no counterpart | |
 | 2.4 | On one PC with Windows 11, one screen and an NVIDIA encoder: tests, looks, and the real exe driven by messages | Longer use by the owner. Windows 10, several monitors, a microphone, encoders of Intel and AMD, a real press of `PrtSc`, taking over from 1.6.1, longer recordings |
-| 3 | everything in [PLAN-MACOS.md](PLAN-MACOS.md), tried on one Mac by driving the real app | What section 10 there lists: notarization, a run of CI, and what only a person can try |
+| 3 | everything in [PLAN-MACOS.md](PLAN-MACOS.md), tried on one Mac by driving the real app; a signed and notarized `.dmg` | What section 10 there lists: a run of CI, the first start on a Mac that never had SnapLite, and what only a person can try |
 | 4 | everything in section 11, tried by driving the real program with mouse and keyboard on Ubuntu 24.04: X11 with Openbox, KDE Plasma 5.27 and GNOME 46 on Wayland, at 100, 150 and 200% and with two monitors. `.deb`, `.rpm` and an archive, by `tools/linux-packages.py` | Real hardware, the encoders of graphics cards, Plasma 6, GNOME 48 and later, Fedora, Ubuntu 26.04. The `.rpm` was built, never installed. Parts of apps made with Qt 6. The names that KWin 6 has for things in `kwin_windows.js` were compared with its source, not tried |
 
 The app uses the window classes, the shortcuts and the `settings.ini` of 1.6.1, so only one of the two runs at a time, and 2.0.0 offers to replace a running 1.6.1.

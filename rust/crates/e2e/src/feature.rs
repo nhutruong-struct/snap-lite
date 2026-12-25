@@ -1,0 +1,21 @@
+//! What not every system or computer has. A scenario names what it needs, and `platform::missing` says why it is not there. Only what
+//! cannot be there belongs in it; a feature that is broken, or a permission that is missing, has to fail.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feature {
+    /// Selecting a window with a click. GNOME on Wayland tells no app where windows are.
+    PickWindows,
+    /// Selecting a part of an app.
+    PickParts,
+    /// Shortcuts that SnapLite takes by itself, whatever the user chooses.
+    OwnShortcuts,
+    /// Videos as MP4, for which the system needs an encoder.
+    Mp4,
+    /// Rings and sounds for clicks in videos. Wayland tells no app about clicks elsewhere.
+    Clicks,
+    /// An input that records sound.
+    Microphone,
+    /// An icon in the taskbar or the menu bar.
+    TrayIcon,
+    SecondDisplay,
+}

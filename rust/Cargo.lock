@@ -483,6 +483,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "snaplite-e2e"
+version = "2.0.0"
+dependencies = [
+ "block2",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "png",
+ "snaplite-core",
+]
+
+[[package]]
 name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

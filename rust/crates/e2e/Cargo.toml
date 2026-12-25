@@ -1,0 +1,79 @@
+[package]
+name = "snaplite-e2e"
+description = "Tries the real SnapLite with the real mouse and keyboard. Not a part of the app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+snaplite-core = { path = "../snaplite-core" }
+png = { version = "=0.18.1", features = ["zlib-rs"] }
+
+# Only versions and crates that the app has too, so that nothing new has to be looked at.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "=0.2.192"
+objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
+block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "block2",
+    "objc2-core-foundation",
+    "NSArray",
+    "NSData",
+    "NSEnumerator",
+    "NSGeometry",
+    "NSObjCRuntime",
+    "NSRunLoop",
+    "NSString",
+    "NSTimer",
+] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "bitflags",
+    "libc",
+    "objc2-core-foundation",
+    "objc2-quartz-core",
+    "NSApplication",
+    "NSButton",
+    "NSColorSpace",
+    "NSControl",
+    "NSGraphics",
+    "NSPasteboard",
+    "NSPasteboardItem",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+] }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "objc2",
+    "CFArray",
+    "CFCGTypes",
+    "CFData",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "bitflags",
+    "libc",
+    "objc2",
+    "CGColorSpace",
+    "CGDataProvider",
+    "CGEvent",
+    "CGEventSource",
+    "CGEventTypes",
+    "CGGeometry",
+    "CGImage",
+    "CGRemoteOperation",
+    "CGWindow",
+] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "CALayer", "CATransaction"] }

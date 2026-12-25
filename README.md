@@ -297,6 +297,7 @@ This runs the tests and writes the exe to `dist\`. On Linux you need Rust, gcc a
 | [`rust/crates/snaplite-core/src/strings.rs`](rust/crates/snaplite-core/src/strings.rs) | All user-visible text |
 | `rust/crates/snaplite` | The app: what is the same on every system, such as the layout of the settings, image files, the control of a recording and the search for the parts of an app |
 | `rust/crates/snaplite/src/platform/windows`, `…/macos`, `…/linux` | The rest of it, once for each system: tray icon and menu, shortcuts, screen capture, finding windows, pinned pictures, and in `recording` the screen, sound and video |
+| [`rust/crates/e2e`](rust/crates/e2e/README.md) | The end-to-end test: it uses the real app with the mouse and the keyboard, with the same scenarios on every system |
 | `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/), written by `tools/website/build.mjs` |
 | `tools` | What draws the icons, packs the app for macOS and Linux, puts the demo video together, writes the website and the list of licences, and compiles the shaders |
 

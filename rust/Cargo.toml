@@ -29,3 +29,10 @@ strip = "symbols"
 # Tests paint thousands of full screens.
 [profile.test]
 opt-level = 1
+
+# It looks at every pixel of many pictures.
+[profile.dev.package.snaplite-e2e]
+opt-level = 2
+
+[profile.dev.package.snaplite-core]
+opt-level = 2

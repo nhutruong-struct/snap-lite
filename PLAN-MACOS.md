@@ -259,15 +259,31 @@ The first capture and the repaints miss their targets by a little. Both were mea
 
 ## 10. State
 
-All six steps are written. Tests and lints pass on the Mac, and lints for Windows and Linux too. Open:
+All six steps are written. Tests and lints pass on the Mac, and lints for Windows and Linux too.
+
+The `.dmg` of 2.0.0 was signed with Developer ID and notarized on 2026-12-25 by `tools/macos-package.py --notarize`. The answer of Apple is stapled to it, and Gatekeeper accepts the image, also when it is marked as downloaded, and the app inside. The app has been changed since then, as below, so a new one has to be made before the release.
+
+Open:
 
 | What | Who |
 |---|---|
-| The signature with Developer ID: macOS asks for the password of the keychain when `tools/macos-package.py` signs for the first time. With the development certificate the script works up to the `.dmg` | the owner |
-| Notarization: `xcrun notarytool store-credentials PROFILE` once, then `python3 tools/macos-package.py --notarize PROFILE`. Until then other Macs refuse the `.dmg`. That part of the script has never run | the owner |
+| The first start from the downloaded `.dmg`, on a Mac or an account that never had SnapLite: what step 5 is done with | a person |
 | CI, once by hand before the merge. It never ran on macOS | the owner decides when |
 | What is not ticked in section 7 | a person at the Mac |
 | The website still speaks of Windows and Linux only | to be done with the release |
+
+All 53 scenarios of the end-to-end test in `rust/crates/e2e` pass on the Mac. What it found, and what is corrected:
+
+- With a program for typing Vietnamese such as OpenKey, `R` after `A` did nothing and `W` chose a window: such programs replace the key by a letter. `vietnamese.rs` in the core finds the key behind it.
+- The settings and the page about SnapLite came to the front without the keyboard. macOS refuses `activate` to an app in the menu bar.
+- New shortcuts worked only after a restart if **OK** was clicked with the mouse. The same was wrong on Linux and is corrected there, but not tried yet.
+- Dialogs opened behind the overlay, such as the one for where to save: `runModal` puts them on a level of its own.
+- While a message waited for an answer, a shortcut opened an overlay that did nothing.
+
+For later releases:
+
+- The certificate "Developer ID Application" runs out on 2027-02-01. What was signed before stays valid because of its time stamp; what comes after needs a new certificate.
+- The credentials for Apple are in the keychain of the Mac that made this one. On another Mac, store them again with `xcrun notarytool store-credentials`.
 
 What the recorder taught:
 

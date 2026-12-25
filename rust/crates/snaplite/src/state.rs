@@ -46,7 +46,10 @@ fn load() -> Settings {
     if let Ok(file) = fs::read(folder().join(FILE_NAME)) {
         settings.read(&file);
     }
-    strings::set_language(settings.language);
+    // The language is one for all threads. Tests run side by side, each with its own settings, and would change it for one another.
+    if !cfg!(test) {
+        strings::set_language(settings.language);
+    }
     settings
 }
 
