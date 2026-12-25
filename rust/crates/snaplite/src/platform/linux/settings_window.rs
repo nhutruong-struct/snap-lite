@@ -259,7 +259,12 @@ fn save(starts_alone: Option<bool>) {
         crash::log(&format!("settings: {e}"));
         return dialog::message(window(), &e.to_string());
     }
+    // A click on the button has left the box for a shortcut, and that took the old shortcuts again.
+    let has_old_ones = with(|w| !w.records) == Some(true);
     close();
+    if has_old_ones {
+        app::resume_hotkeys();
+    }
     app::on_settings_saved();
 }
 

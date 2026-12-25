@@ -15,3 +15,4 @@ pub mod stamp;
 pub mod strings;
 pub mod taskbars;
 pub mod text;
+pub mod vietnamese;

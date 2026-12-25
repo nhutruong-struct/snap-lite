@@ -19,6 +19,7 @@ use objc2_foundation::{
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::input::Cursor;
 use snaplite_core::pixels::Bitmap;
+use snaplite_core::vietnamese::Composed;
 
 use super::frames::Frames;
 use super::keys::{self, Press};
@@ -97,6 +98,8 @@ pub struct Inside {
     is_right: Cell<bool>,
     /// What a smooth scroll has moved since the last step.
     wheel: Cell<f64>,
+    /// What a program for typing Vietnamese has made of the keys.
+    composed: RefCell<Composed>,
     /// What has to be painted again, in pixels.
     dirty: RefCell<Vec<Rect>>,
     frames: RefCell<Frames>,
@@ -224,7 +227,9 @@ define_class!(
             if self.ivars().owner.typing().is_some() {
                 self.interpretKeyEvents(&NSArray::from_slice(&[event]));
             } else {
-                self.ivars().owner.key(keys::press(event));
+                // Given back before the key does something, which may open a dialog that waits for keys itself.
+                let press = keys::press_behind(event, &mut self.ivars().composed.borrow_mut());
+                self.ivars().owner.key(press);
             }
         }
     }
@@ -337,6 +342,7 @@ impl View {
             is_round,
             is_right: Cell::new(false),
             wheel: Cell::new(0.0),
+            composed: RefCell::default(),
             dirty: RefCell::default(),
             frames: RefCell::default(),
         };

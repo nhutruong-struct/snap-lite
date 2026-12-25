@@ -7,7 +7,7 @@ use std::ops::Range;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, ProtocolObject};
 use objc2::{MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSApplication, NSBackingStoreType, NSColorSpace, NSWindow, NSWindowDelegate, NSWindowStyleMask};
+use objc2_app_kit::{NSBackingStoreType, NSColorSpace, NSWindow, NSWindowDelegate, NSWindowStyleMask};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSObjectProtocol, NSString};
 use snaplite_core::geometry::Rect;
@@ -95,7 +95,7 @@ pub fn is_open() -> bool {
 
 fn to_front() {
     // Without a place in the Dock, SnapLite would stay behind the app that is in use.
-    NSApplication::sharedApplication(main_thread()).activate();
+    super::be_the_active_app();
     if let Some(window) = window() {
         window.makeKeyAndOrderFront(None);
         window.orderFrontRegardless();
@@ -319,7 +319,12 @@ fn save(starts_alone: Option<bool>) {
         error_log::log(&format!("settings: {e}"));
         return dialog::message(&e.to_string());
     }
+    // A click on the button has left the box for a shortcut, and that took the old shortcuts again.
+    let has_old_ones = with(|w| !w.records) == Some(true);
     close();
+    if has_old_ones {
+        app::resume_hotkeys();
+    }
     app::on_settings_saved();
 }
 

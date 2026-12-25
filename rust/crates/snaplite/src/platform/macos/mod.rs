@@ -70,6 +70,13 @@ fn be_in_the_background() {
     NSApplication::sharedApplication(main_thread()).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 }
 
+/// Gives the keyboard to the windows of SnapLite. The newer `activate` only asks, and macOS refuses it to an app that lives in the menu
+/// bar, even right after a click on its menu: the window came to the front, but what was typed went to the app behind it.
+#[expect(deprecated, reason = "what replaces it does not work here")]
+pub fn be_the_active_app() {
+    NSApplication::sharedApplication(main_thread()).activateIgnoringOtherApps(true);
+}
+
 /// Hands back memory that is not in use, before the app sits idle, possibly for hours.
 fn trim_memory() {
     unsafe extern "C" {

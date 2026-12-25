@@ -234,7 +234,7 @@ fn may_capture() -> bool {
 }
 
 fn capture_region() {
-    if overlay::is_open() {
+    if overlay::is_open() || dialog::is_waiting() {
         return;
     }
     LATER_TIMER.with(Timer::stop);
@@ -350,7 +350,7 @@ fn on_shortcut(shortcut: Shortcut) {
 }
 
 fn record() {
-    if control::is_recording() || may_capture() {
+    if control::is_recording() || overlay::is_open() || !dialog::is_waiting() && may_capture() {
         control::toggle();
     }
 }

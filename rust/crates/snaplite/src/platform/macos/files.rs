@@ -3,13 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use objc2_app_kit::{NSApplication, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSScreenSaverWindowLevel, NSWorkspace};
+use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSWorkspace};
 use objc2_foundation::{NSArray, NSString, NSURL};
 use objc2_uniform_type_identifiers::{UTType, UTTypeJPEG, UTTypePNG};
 use snaplite_core::app::settings::{ImageFormat, Settings};
 use snaplite_core::strings;
 
-use super::{local_time, main_thread};
+use super::{dialog, local_time, main_thread};
 use crate::export;
 
 /// Where to save a picture and as what: asks if the user wants to be asked, else a new name in the folder of the settings.
@@ -54,8 +54,8 @@ pub fn pick_folder(start: &Path) -> Option<PathBuf> {
 
 /// Shows a dialog above the overlay too, and with the keys.
 fn run(panel: &NSSavePanel, show: impl FnOnce(&NSSavePanel) -> NSModalResponse) -> Option<PathBuf> {
-    panel.setLevel(NSScreenSaverWindowLevel + 1);
-    NSApplication::sharedApplication(main_thread()).activate();
+    super::be_the_active_app();
+    dialog::stay_above_overlay();
     if show(panel) != NSModalResponseOK {
         return None;
     }

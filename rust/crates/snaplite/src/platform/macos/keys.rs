@@ -4,6 +4,7 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags};
 use objc2_core_graphics::CGEvent;
 use snaplite_core::app::hotkey::Modifiers;
 use snaplite_core::input::{Held, Key};
+use snaplite_core::vietnamese::Composed;
 
 const NAMED: [(u16, Key); 34] = [
     (0x35, Key::Escape),
@@ -79,6 +80,23 @@ pub fn press(event: &NSEvent) -> Press {
         is_other: has(NSEventModifierFlags::Control) || has(NSEventModifierFlags::Option),
         is_repeated: event.isARepeat(),
     }
+}
+
+/// The same where a key is a key and not a letter of a text. Programs for typing Vietnamese do not know that: they send a letter that was
+/// made of several keys as an event of the key with the number 0, which cannot type it.
+pub fn press_behind(event: &NSEvent, composed: &mut Composed) -> Press {
+    let press = press(event);
+    let text = event.characters().map(|c| c.to_string()).unwrap_or_default();
+    if event.keyCode() != 0 || press.is_other || press.held.command || is_typed_by_layout(event, &text) {
+        return press;
+    }
+    Press { key: composed.key(&text).map(Key::Char), ..press }
+}
+
+/// Whether the key itself types this, alone or with Shift.
+fn is_typed_by_layout(event: &NSEvent, text: &str) -> bool {
+    let with = |held| event.charactersByApplyingModifiers(held).is_some_and(|c| c.to_string() == text);
+    text.is_empty() || with(NSEventModifierFlags::empty()) || with(NSEventModifierFlags::Shift)
 }
 
 /// What a command that AppKit makes of the keys means, while something is typed.
