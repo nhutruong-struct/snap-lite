@@ -1,6 +1,8 @@
 //! All behaviour of the capture overlay. It knows nothing about windows: it is told what mouse and keyboard do, and whoever
 //! owns the window then fetches what to repaint, which pointer to show and what else is to be done.
 
+use std::ops::Range;
+
 use crate::bar;
 use crate::geometry::{Point, Rect, scaled};
 use crate::input::{Cursor, Held, Key};
@@ -519,6 +521,18 @@ impl Overlay {
     /// What an input method has made of the keys so far, or nothing when it is done; then the text comes with [`Self::type_text`].
     pub fn compose(&mut self, text: &str) {
         self.edit_text(|t| t.compose(text));
+    }
+
+    /// The same for an input method that says which part it replaces, from and to a byte of [`Self::typed`].
+    pub fn replace_typed(&mut self, part: Range<usize>, text: &str, is_draft: bool) {
+        if !text.contains(char::is_control) {
+            self.edit_text(|t| t.replace(part, text, is_draft));
+        }
+    }
+
+    /// The text that is being typed, with the caret and how many bytes before it are a draft.
+    pub fn typed(&self) -> Option<(&str, usize, usize)> {
+        self.typing.as_ref().map(TextEditor::content)
     }
 
     /// Whether some of the text may still be replaced by the input method. Else it has to forget what it was working on.

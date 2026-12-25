@@ -10,7 +10,7 @@ import re
 import subprocess
 
 root = pathlib.Path(__file__).resolve().parent.parent
-SYSTEMS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+SYSTEMS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
 MIT = """Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files \
 (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, \
 publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do \
@@ -22,6 +22,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE \
 FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN \
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
+# Crates that leave the file with their licence in the repository, all of them under MIT: whose they are, as it says there.
+WITHOUT_FILE = {"https://github.com/madsmtm/objc2": "Copyright 2026 Mads Marquart"}
 
 
 def cargo(*args):
@@ -34,6 +36,8 @@ def licence(crate):
     folder = pathlib.Path(crate["manifest_path"]).parent
     files = sorted(f for f in folder.iterdir() if f.is_file() and re.match(r"(licen[cs]e|copying|notice)", f.name, re.I))
     files = [f for f in files if "mit" in f.name.lower()] or files
+    if not files and "MIT" in crate["license"] and (whose := WITHOUT_FILE.get(crate["repository"])):
+        return f"{whose}\n\n{MIT}"
     assert files, f"{crate['name']} has no file with its licence"
     texts = ["\n".join(line.rstrip() for line in f.read_text(encoding="utf-8").strip().splitlines()) for f in files]
     return "\n\n".join(texts)
@@ -56,5 +60,5 @@ for text, group in same.items():
     parts.append(f"{names}\n\n{text}")
 parts.append("The standard library of Rust (MIT OR Apache-2.0), https://github.com/rust-lang/rust\n\n"
              f"Copyright (c) The Rust Project Contributors\n\n{MIT}")
-(root / "THIRD-PARTY.txt").write_text(f"\n\n{'-' * 80}\n\n".join(parts) + "\n", encoding="utf-8", newline="\n")
+(root / "THIRD-PARTY.txt").write_bytes((f"\n\n{'-' * 80}\n\n".join(parts) + "\n").encode())
 print(f"wrote THIRD-PARTY.txt with {len(crates)} crates")

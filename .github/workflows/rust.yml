@@ -1,4 +1,4 @@
-# SnapLite on the three systems it is meant for (PLAN-RUST.md); on macOS only the shared part, so far.
+# SnapLite on the three systems it is meant for: Windows, macOS and Linux (PLAN-RUST.md).
 #
 # Never by itself: not every commit is worth a run. Started by hand once before a merge, with Actions > Rust > Run workflow or
 # `gh workflow run rust.yml --ref <branch>`.

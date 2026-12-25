@@ -2,6 +2,8 @@
 //! keyboard do in them. It is told what the user does; whoever owns the window then does what it asks for.
 
 use std::fs;
+#[cfg(target_os = "macos")]
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use snaplite_core::app::hotkey::{Hotkey, Modifiers};
@@ -18,7 +20,7 @@ use snaplite_core::stamp::StampPlace;
 use snaplite_core::strings::{self, Language};
 use snaplite_core::text::{self, Font};
 
-use crate::settings_layout::{ABOUT_ICON, Control, Desktop, Keys, Kind, Layout, NAV_WIDTH, Page, START_ICON, Shortened, id};
+use crate::settings_layout::{ABOUT_ICON, Control, Desktop, Keys, Kind, Layout, NAV_WIDTH, Page, Permission, START_ICON, Shortened, id};
 use crate::state::settings;
 
 /// What the owner of the window has to do.
@@ -32,6 +34,8 @@ pub enum Request {
     Autostart(bool),
     /// Enter the shortcuts in the list of the desktop, or take them out.
     ListKeys(bool),
+    /// Have the system ask the user.
+    Allow(Permission),
     /// Shown at once, but not saved.
     Theme(ThemeChoice),
     /// All texts changed.
@@ -134,6 +138,14 @@ impl Edit {
         }
         self.is_marked = false;
         true
+    }
+
+    /// The same for a part of the text, from and to a byte, as an input method of macOS wants it.
+    #[cfg(target_os = "macos")]
+    fn replace(&mut self, part: Range<usize>, text: &str, is_draft: bool) {
+        let start = if self.delete_marked() { 0 } else { part.start };
+        self.text.replace_range(start..part.end.min(self.text.len()).max(start), text);
+        (self.caret, self.draft) = (start + text.len(), if is_draft { text.len() } else { 0 });
     }
 
     /// How far the text is moved to the left, so that the caret is seen.
@@ -426,7 +438,7 @@ impl View {
         let mut requests = Vec::new();
         let Some(edit) = self.edit() else { return };
         edit.draft = 0;
-        match (pressed.modifiers.ctrl, pressed.key) {
+        match (pressed.modifiers.is_command(), pressed.key) {
             (true, Some(Key::Char('A'))) => edit.is_marked = !edit.text.is_empty(),
             (true, Some(Key::Char(c @ ('C' | 'X')))) if !edit.text.is_empty() => {
                 requests.push(Request::Copy(edit.text.clone()));
@@ -446,6 +458,7 @@ impl View {
     }
 
     /// What an input method has made of the keys so far, or nothing when it is done; then the text comes with [`Self::insert`].
+    #[cfg(any(target_os = "linux", test))]
     pub fn compose(&mut self, text: &str) {
         self.is_dirty = true;
         if let Some(edit) = self.edit() {
@@ -459,6 +472,7 @@ impl View {
     }
 
     /// What the input method was working on stays as it is. Returns whether there was something.
+    #[cfg(any(target_os = "linux", test))]
     pub fn keep_draft(&mut self) -> bool {
         self.edits.iter_mut().any(|e| std::mem::take(&mut e.1.draft) > 0)
     }
@@ -469,6 +483,40 @@ impl View {
         if let Some(edit) = self.edit() {
             edit.insert(text.lines().next().unwrap_or_default());
         }
+    }
+
+    /// What is typed, where in it the caret is, and how many bytes before that are a draft; `None` when no text is.
+    #[cfg(target_os = "macos")]
+    pub fn typed(&self) -> Option<(&str, usize, usize)> {
+        let id = self.focused().filter(|c| c.kind == Kind::Field)?.id;
+        self.edits.iter().find(|e| e.0 == id).map(|e| (e.1.text.as_str(), e.1.caret, e.1.draft))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn replace_typed(&mut self, part: Range<usize>, text: &str, is_draft: bool) {
+        (self.is_dirty, self.caret_visible) = (true, true);
+        let is_number = self.focused().is_some_and(|c| c.id == id::QUALITY);
+        let text: String = text.lines().next().unwrap_or_default().chars().filter(|c| !is_number || c.is_ascii_digit()).collect();
+        if let Some(edit) = self.edit() {
+            edit.replace(part, &text, is_draft);
+        }
+    }
+
+    /// The window is on a display now that has another number of pixels for each point.
+    #[cfg(target_os = "macos")]
+    pub fn set_scale(&mut self, scale: f32) {
+        (self.scale, self.is_dirty) = (scale, true);
+    }
+
+    /// Where the caret is, in pixels.
+    #[cfg(target_os = "macos")]
+    pub fn caret_place(&self) -> Rect {
+        let Some(control) = self.focused() else { return Rect::default() };
+        let (r, inset) = (self.px_rect(control.rect), self.px(9));
+        let edit = self.edits.iter().find(|e| e.0 == control.id).map(|e| &e.1);
+        let font = plain(self.px(14));
+        let x = edit.map_or(0, |e| text::width(&e.text[..e.caret], font) - e.shift(r.width() - 2 * inset, font));
+        Rect::new(r.l + inset + x, r.t, r.l + inset + x + 1, r.b)
     }
 
     fn record(&mut self, key: Option<Key>, modifiers: Modifiers) {
@@ -578,6 +626,8 @@ impl View {
             id::CHANGE_SHORTCUT => Request::OpenSettings(Page::Shortcuts),
             id::SHOW_FILE => Request::ShowProgram,
             id::LIST_KEYS => Request::ListKeys(true),
+            id::ALLOW_SCREEN => Request::Allow(Permission::Screen),
+            id::ALLOW_PARTS => Request::Allow(Permission::Parts),
             id::AUTOSTART => {
                 self.autostart = self.is_on(id::AUTOSTART);
                 Request::Autostart(self.autostart)
@@ -819,7 +869,7 @@ impl View {
         match c.kind {
             Kind::Field => self.paint_field(s, p, c, r, is_focused),
             Kind::Shortcut => {
-                let shown = self.hotkeys.iter().find(|h| h.0 == c.id).map_or(String::new(), |h| h.1.to_string());
+                let shown = self.hotkeys.iter().find(|h| h.0 == c.id).map_or(String::new(), |h| h.1.shown());
                 area = r.inflate(-self.px(9));
                 paint_line(s, &shown, area, r, plain(self.px(14)), ink, false);
             }
@@ -954,6 +1004,9 @@ mod tests {
     use super::*;
     use crate::platform::install_for_tests;
 
+    /// The key for commands.
+    const COMMAND: Modifiers = if cfg!(target_os = "macos") { Modifiers::WIN } else { Modifiers::CTRL };
+
     fn view(page: Page) -> View {
         install_for_tests();
         View::settings(page, 1.0, false, Desktop::usual(String::new()))
@@ -1015,7 +1068,7 @@ mod tests {
     fn a_text_can_be_changed() {
         let mut v = view(Page::Pictures);
         click(&mut v, id::QUALITY);
-        press(&mut v, Key::Char('A'), Modifiers::CTRL);
+        press(&mut v, Key::Char('A'), COMMAND);
         press(&mut v, Key::Char('7'), Modifiers::NONE);
         press(&mut v, Key::Char('X'), Modifiers::NONE);
         press(&mut v, Key::Char('5'), Modifiers::NONE);
@@ -1046,12 +1099,12 @@ mod tests {
         click(&mut v, id::QUALITY);
         assert!(!v.is_composing());
         assert_eq!(v.text_in(id::FOLDER), "/tmp/Ảnh tết");
-        press(&mut v, Key::Char('A'), Modifiers::CTRL);
+        press(&mut v, Key::Char('A'), COMMAND);
         v.compose("8");
         assert!(v.keep_draft() && !v.keep_draft());
         v.compose("5");
         assert_eq!(v.text_in(id::QUALITY), "85", "what was kept is not replaced");
-        press(&mut v, Key::Char('A'), Modifiers::CTRL);
+        press(&mut v, Key::Char('A'), COMMAND);
         v.compose("7");
         assert_eq!(v.text_in(id::QUALITY), "7", "what is marked goes away");
     }

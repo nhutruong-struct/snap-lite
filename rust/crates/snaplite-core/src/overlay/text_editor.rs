@@ -1,5 +1,7 @@
 //! The text being typed on the image: content, caret and how both are drawn.
 
+use std::ops::Range;
+
 use crate::geometry::{Point, Rect};
 use crate::pixels::Surface;
 use crate::text::{self, Font};
@@ -63,6 +65,18 @@ impl TextEditor {
     /// What the input method was working on stays as it is.
     pub fn keep_draft(&mut self) {
         self.draft = 0;
+    }
+
+    /// All of it, with the caret and how many bytes before it are a draft: some input methods look at what is there already.
+    pub fn content(&self) -> (&str, usize, usize) {
+        (&self.text, self.caret, self.draft)
+    }
+
+    /// Puts a text in the place of any part, from and to a byte. It is what the input method works on from now on, if it is a draft.
+    pub fn replace(&mut self, part: Range<usize>, s: &str, is_draft: bool) {
+        let start = part.start;
+        self.text.replace_range(part, s);
+        (self.caret, self.draft) = (start + s.len(), if is_draft { s.len() } else { 0 });
     }
 
     pub fn insert(&mut self, s: &str) {
@@ -156,6 +170,18 @@ mod tests {
         t.keep_draft();
         t.compose("");
         assert_eq!(t.text(), "là Việt nt");
+    }
+
+    #[test]
+    fn an_input_method_can_change_letters_that_are_there_already() {
+        let mut t = TextEditor::new(Point::default(), 0, 20);
+        t.insert("tieng Viet");
+        t.replace(7..10, "iệt", false);
+        assert_eq!(t.content(), ("tieng Việt", 12, 0));
+        t.replace(1..5, "iến", true);
+        assert_eq!(t.content(), ("tiến Việt", 6, 5));
+        t.compose("iếng");
+        assert_eq!(t.content(), ("tiếng Việt", 7, 6));
     }
 
     #[test]

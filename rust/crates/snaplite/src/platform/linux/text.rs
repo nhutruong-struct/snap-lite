@@ -182,7 +182,7 @@ impl Engine for PangoText {
                 (cairo.cairo_surface_destroy)(surface);
             }
             let bytes: Vec<u8> = picture.into_iter().flat_map(u32::to_ne_bytes).collect();
-            cut_out(&bytes, width as usize, -beside, -above)
+            Letters::cut_out(&bytes, width as usize, -beside, -above)
         })
     }
 
@@ -195,22 +195,6 @@ impl Engine for PangoText {
             }
         }
     }
-}
-
-/// Without the empty rows and columns around the letters.
-fn cut_out(picture: &[u8], stride: usize, left: i32, top: i32) -> Letters {
-    let (mut l, mut r, mut first, mut last) = (stride, 0, usize::MAX, 0);
-    for (y, row) in picture.chunks_exact(stride).enumerate() {
-        if let (Some(from), Some(to)) = (row.iter().position(|&c| c != 0), row.iter().rposition(|&c| c != 0)) {
-            (l, r) = (l.min(from), r.max(to + 1));
-            (first, last) = (first.min(y), y + 1);
-        }
-    }
-    if r <= l {
-        return Letters::default(); // only spaces
-    }
-    let coverage = (first..last).flat_map(|y| &picture[y * stride + l..y * stride + r]).copied().collect();
-    Letters { left: left + l as i32, top: top + first as i32, width: (r - l) as i32, height: (last - first) as i32, coverage }
 }
 
 #[cfg(test)]

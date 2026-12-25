@@ -84,7 +84,7 @@ Crates **[checked]**: `objc2` 0.6.5, `block2` 0.6.2, `dispatch2` 0.3.1, and at 0
 | **One space of pixels for all displays**, made by SnapLite: the main display at 0,0, each other one at the edge where it touches in points, as large as its own pixels. A pure function with tests | macOS counts in points, and displays differ in pixels per point; the core counts in pixels. Every `Rect` that leaves `screen.rs` is in this space, also the area sent to the recorder |
 | **Pictures in sRGB**: ask ScreenCaptureKit for it and give every window that colour space | The colours of the tools and the colour that `C` copies mean the same as on the other systems. Very bright colours of the display are cut off |
 | **Overlay as a panel that does not activate the app** (`NonactivatingPanel`, `canBecomeKeyWindow`), at the level of a screen saver, in all Spaces and beside full-screen apps | The app in front keeps its focus, and its open menus stay in the picture |
-| **Panels painted in `drawRect`** through a small picture, as `linux/overlay.rs` does it in bands. If a repaint takes more than 4 ms: layers with an `IOSurface` per tile | The simple way first; the number decides |
+| **Views painted into two or three `IOSurface`s of their own** (`frames.rs`), which are the contents of their layers. Not in `drawRect`, as it was at first | macOS keeps every part that was drawn there: an overlay took 1.2 GB after a second of dragging, and 630 MB were still held after it had closed. Now 218 MB, and 31 MB afterwards |
 | **Settings and start window painted by SnapLite**, not AppKit controls as PLAN-RUST.md has it | They exist since Linux, look the same everywhere and are tested |
 | **Menu of the system** with the icons of SnapLite as templates | It is what every Mac app has, and it needs no code for looks |
 | **A click on the icon opens the menu.** While recording it stops, and a right click opens the menu | The first is the habit on a Mac, the second is what the other systems do |
@@ -149,6 +149,20 @@ Questions that this step answers. Write the answers here:
 | 7 | Is the recorder a separate app in the list of ScreenCaptureKit, so that its bar can be left out while pins stay in the video? | Leave out single windows by their numbers |
 | 8 | Do permissions survive a new build with the same certificate? | Look at the signature first: `codesign -d -r- SnapLite.app` |
 
+Answers, from macOS 27.3.1 on two displays (4K and 3024 x 1964, both with two pixels for each point). Mouse and keys were events that
+the app sent to its own windows, except where it says otherwise:
+
+| | Answer |
+|---|---|
+| 1 | Yes for the screen and the sound of the computer: the recorder process asks for nothing of its own. The microphone is asked for once, in the name of SnapLite |
+| 2 | Yes for the menu bar, the Dock, both displays and a full-screen window of SnapLite itself. The app in front stays the one in front. Open for the full-screen window of another app |
+| 3 | Yes. Open: whether the arrow stays for longer than a moment when the mouse comes to a display whose panel does not have the keys |
+| 4 | The calls and keys that input methods send work: drafts, replacing letters that are there already, and backspaces followed by a key with a text of its own. Open: typing by hand with the Telex of macOS, OpenKey and Japanese |
+| 5 | 117 to 186 ms, mostly below 150; 206 ms and more for the first one after the start. A repaint takes 1.7 to 5.4 ms on average, up to 13 ms when much changes. Measured again in step 4: `drawRect` was fast enough but held far too much memory, see section 4 |
+| 6 | Yes: 600 x 340 pixels became 2400 x 1360, and text is as sharp as it can be. `not_enlarged` is not needed |
+| 7 | No. The recorder has its own line in the list, but macOS tells apps apart by their bundle id: leaving out the recorder left out all windows of SnapLite, so pins would be missing. The bar is left out as a single window by its number, which works |
+| 8 | Yes, over many builds |
+
 **Done when** the questions are answered, and on the real screen an area can be chosen, drawn on, typed on and copied.
 
 ### Step 2: everything about pictures
@@ -196,6 +210,8 @@ Questions that this step answers. Write the answers here:
 
 ## 7. To try by hand
 
+Ticked is what the real app was seen to do on one Mac with macOS 27.3.1, driven by a program and not by hand; a few points say what is still missing.
+
 Pictures
 - [ ] Retina display alone, with another one beside it, the other one with 1 pixel per point, above and to the left
 - [ ] Over a full-screen app, over an open menu, on a second Space
@@ -207,27 +223,31 @@ Pictures
 - [ ] Without permission for the screen, and after it was taken away while SnapLite runs
 
 Videos
-- [ ] MP4 at 30 and 60 fps, GIF; a small area, the whole display, an area over two displays
-- [ ] The pointer moves evenly; the bar is not in the video, a pin is
-- [ ] Sound of the computer, the microphone, both; without permission for the microphone; headphones that come and go
-- [ ] Sound and picture together at the end of ten minutes too
-- [ ] Pause, go on, discard, countdown, every ending of step 4
-- [ ] The file plays in QuickTime Player, a browser and on Windows
+- [x] MP4 at 30 and 60 fps, GIF; a small area, the whole display, an area over two displays
+- [ ] The pointer moves evenly; a pin is in the video. The bar, its hint and the question are not
+- [ ] Both sounds at once; without permission for the microphone; headphones that come and go. Each of them alone works
+- [ ] Sound and picture together at the end of ten minutes too. After 30 s they are, within 15 ms
+- [x] Pause, go on, discard, countdown; the endings by the bar, the shortcut, a full disk, a killed recorder and closing the app
+- [ ] The endings by Stop in the menu bar of the system and by a display that goes away
+- [ ] The file plays in QuickTime Player, a browser and on Windows. FFmpeg reads it
 
 Everything else
-- [ ] Start at login, second start, update while it runs, sleep and wake, change of light and dark, change of the displays
+- [x] Second start, a crash and its report
+- [ ] Start at login, update while it runs, sleep and wake, change of the displays
 
 ## 8. Numbers that must hold
 
-| | Target | How to measure |
-|---|---|---|
-| Program | ≤ 5 MB | `wc -c` of the release build |
-| Memory while waiting | ≤ 20 MB | `footprint SnapLite` |
-| CPU while waiting | 0 | `ps -o time` before and after 20 s |
-| Shortcut to overlay | ≤ 150 ms | `trace.rs`, "overlay visible" |
-| Repaint while dragging | ≤ 4 ms | `trace.rs` |
-| Frames lost, 1080p at 30 fps, 30 s | ≤ 1% | `trace.rs`, "slots skipped" |
-| CPU of the recorder, 1080p30 with sound | measure | `ps -o time` |
+| | Target | Measured | How |
+|---|---|---|---|
+| Program | ≤ 5 MB | 1.4 MB | `wc -c` of the release build |
+| Memory while waiting | ≤ 20 MB | 13 MB after start at login; 25 to 31 MB once a window or an overlay was open | `footprint SnapLite` |
+| CPU while waiting | 0 | 10 ms in 20 s, in which `footprint` stopped it twice | `ps -o time` before and after 20 s |
+| Shortcut to overlay | ≤ 150 ms | 114 to 140 ms, 173 to 202 ms for the first after the start | `trace.rs`, "overlay visible" |
+| Repaint while dragging | ≤ 4 ms | 4.2 to 4.5 ms on average, the first full paints included; 15 ms at most | `trace.rs` |
+| Frames lost, 1080p at 30 fps, 30 s | ≤ 1% | 0 of 902 | `trace.rs`, "slots skipped" |
+| CPU of the recorder, 1080p30 with sound | measure | 2.4 s in 30 s, 8% of a core; 61 MB | `ps -o time` |
+
+The first capture and the repaints miss their targets by a little. Both were measured on two displays with 15 million pixels.
 
 `trace.rs` writes to the file that `SNAPLITE_TRACE` names: `open --env SNAPLITE_TRACE=/tmp/snaplite.txt SnapLite.app`.
 
@@ -239,4 +259,22 @@ Everything else
 
 ## 10. State
 
-Nothing done yet.
+All six steps are written. Tests and lints pass on the Mac, and lints for Windows and Linux too. Open:
+
+| What | Who |
+|---|---|
+| The signature with Developer ID: macOS asks for the password of the keychain when `tools/macos-package.py` signs for the first time. With the development certificate the script works up to the `.dmg` | the owner |
+| Notarization: `xcrun notarytool store-credentials PROFILE` once, then `python3 tools/macos-package.py --notarize PROFILE`. Until then other Macs refuse the `.dmg`. That part of the script has never run | the owner |
+| CI, once by hand before the merge. It never ran on macOS | the owner decides when |
+| What is not ticked in section 7 | a person at the Mac |
+| The website still speaks of Windows and Linux only | to be done with the release |
+
+What the recorder taught:
+
+- **Frames by the time of the display.** ScreenCaptureKit delivers a picture up to 9 ms after the display showed it, unevenly. The video is therefore made 20 ms late, and each frame takes the picture that was on the display at its moment. The first moment is put between two refreshes; otherwise movement stutters by chance.
+- Asked for exactly as many pictures as the video has, ScreenCaptureKit leaves some out. It is asked for 120 a second.
+- The list of sound buffers has to have exactly the size that macOS names; more room is an error (-12737).
+- Without the marks of BT.709 on every picture, VideoToolbox converts the colours, and players on other systems show them too dark.
+- On a display with 120 Hz an even movement of 60 pictures a second is still not always even in the video: up to a third of the frames of one recording at 60 fps showed the picture before or after. At 60 Hz it is even.
+
+Browsers made from Chromium tell about the inside of a page only 2.5 s after the first question of every capture, because they are asked with `AXEnhancedUserInterface`, which is taken back when the overlay closes. Not tried: Safari and Firefox.

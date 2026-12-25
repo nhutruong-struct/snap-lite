@@ -1,0 +1,313 @@
+//! Writes a video: H.264 and AAC in an MP4 file, which plays everywhere. What was written before plays even when the rest is lost.
+
+use std::ffi::c_void;
+use std::fs::File;
+use std::path::Path;
+use std::ptr::{NonNull, null_mut};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::thread::{self, JoinHandle};
+
+use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_media::{
+    CMSampleBuffer, CMTime, CMTimeFlags, kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms, kCMSampleAttachmentKey_NotSync,
+    kCMVideoCodecType_H264,
+};
+use objc2_core_video::{
+    CVPixelBuffer, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunction_ITU_R_709_2,
+    kCVImageBufferYCbCrMatrix_ITU_R_709_2,
+};
+use objc2_video_toolbox::{
+    VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty, kVTCompressionPropertyKey_AllowFrameReordering,
+    kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ExpectedFrameRate,
+    kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
+    kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
+    kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix, kVTProfileLevel_H264_High_AutoLevel,
+};
+use snaplite_core::recording::clock::SECOND;
+use snaplite_core::recording::mixer::{self, CHANNELS};
+use snaplite_core::recording::mp4::{self, Format, Mp4Writer};
+use snaplite_core::recording::plan::{VideoPlan, bitrate};
+
+use super::converter::{AAC_FRAMES, Converter};
+use crate::trace;
+
+/// Pictures in the encoder at once. With fewer, a moment in which it is slow would already cost a frame; more of them would take away
+/// those that ScreenCaptureKit needs for the next ones.
+const MOST: usize = 4;
+/// The same quality whatever moves, so text is sharp at once and a still screen needs little room.
+const QUALITY: f32 = 0.72;
+/// The usual kind of AAC with 48 kHz and two channels, as decoders want to be told.
+const AAC_SETUP: [u8; 2] = [0x11, 0x90];
+/// The encoder puts silence in front, 2112 frames. So many whole pieces of that are left out; what remains is 1 ms.
+const SILENT_PIECES: i64 = 2;
+
+/// Something for the file.
+struct Piece {
+    track: usize,
+    time: i64,
+    duration: i64,
+    stands_alone: bool,
+    data: Vec<u8>,
+    /// With the first one of a track.
+    format: Option<Format>,
+}
+
+/// Where the encoder puts what it has done, on a thread of its own.
+struct Output {
+    file: Mutex<Option<Sender<Piece>>>,
+    /// The size of the picture, until that is told.
+    size: Mutex<Option<(u16, u16)>>,
+    busy: AtomicUsize,
+    failure: OnceLock<String>,
+}
+
+impl Output {
+    fn send(&self, piece: Piece) {
+        if let Some(file) = &*self.file.lock().unwrap_or_else(PoisonError::into_inner) {
+            let _ = file.send(piece);
+        }
+    }
+
+    fn fail(&self, why: String) {
+        let _ = self.failure.set(why);
+    }
+
+    fn take(&self, sample: &CMSampleBuffer) -> Option<()> {
+        let mut size = self.size.lock().unwrap_or_else(PoisonError::into_inner);
+        let format = match *size {
+            Some((width, height)) => Some(Format::H264 { width, height, setup: setup_of(sample)? }),
+            None => None,
+        };
+        // SAFETY: only reads, and there is room for so many bytes.
+        let (data, time, duration) = unsafe {
+            let from = sample.data_buffer()?;
+            let mut data = vec![0u8; from.data_length()];
+            if from.copy_data_bytes(0, data.len(), NonNull::new(data.as_mut_ptr())?.cast()) != 0 {
+                return None;
+            }
+            (data, sample.presentation_time_stamp().value, sample.duration().value)
+        };
+        *size = None;
+        self.send(Piece { track: mp4::VIDEO, time, duration, stands_alone: stands_alone(sample), data, format });
+        Some(())
+    }
+}
+
+/// What stands in the `avcC` box.
+fn setup_of(sample: &CMSampleBuffer) -> Option<Vec<u8>> {
+    // SAFETY: only reads; the names are those of the system, and what is found is looked at before it is used.
+    unsafe {
+        let atoms = sample.format_description()?.extension(kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)?;
+        let atoms = atoms.downcast::<CFDictionary>().ok()?;
+        let atoms: CFRetained<CFDictionary<CFString, CFType>> = CFRetained::cast_unchecked(atoms);
+        let setup = atoms.get(&CFString::from_static_str("avcC"))?.downcast::<CFData>().ok()?;
+        Some(setup.to_vec())
+    }
+}
+
+/// Whether nothing before it is needed to show it.
+fn stands_alone(sample: &CMSampleBuffer) -> bool {
+    // SAFETY: only reads; it is a list of dictionaries, one for each picture.
+    let about = unsafe { sample.sample_attachments_array(false) }.and_then(|all| {
+        let all: CFRetained<objc2_core_foundation::CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+        all.get(0)
+    });
+    // SAFETY: the name is one of the system.
+    let depends = about.and_then(|a| a.get(unsafe { kCMSampleAttachmentKey_NotSync })).and_then(|v| v.downcast::<CFBoolean>().ok());
+    !depends.is_some_and(|d| d.as_bool())
+}
+
+unsafe extern "C-unwind" fn encoded(output: *mut c_void, _: *mut c_void, status: i32, _: VTEncodeInfoFlags, sample: *mut CMSampleBuffer) {
+    // SAFETY: the writer keeps this until the encoder is closed.
+    let output = unsafe { &*output.cast::<Output>() };
+    // SAFETY: it is null or lives as long as this call.
+    match unsafe { sample.as_ref() } {
+        _ if status != 0 => output.fail(format!("a picture was not encoded ({status})")),
+        // Without a sample, macOS has left the picture out: the one before stays for longer.
+        Some(sample) if output.take(sample).is_none() => output.fail("an encoded picture cannot be read".into()),
+        _ => {}
+    }
+    output.busy.fetch_sub(1, Ordering::AcqRel);
+}
+
+/// Sound on its way into the file.
+struct Sound {
+    encoder: Converter,
+    output: Arc<Output>,
+    /// Pieces that have come out, also those that are left out, and frames that went in.
+    pieces: i64,
+    frames: i64,
+}
+
+impl Sound {
+    fn write(&mut self, samples: &[i16], is_last: bool) -> Result<(), String> {
+        self.frames += (samples.len() / CHANNELS) as i64;
+        let (output, pieces, frames) = (&self.output, &mut self.pieces, self.frames);
+        self.encoder.convert(samples, is_last, |data| {
+            let start = (*pieces - SILENT_PIECES) * AAC_FRAMES as i64;
+            // At the end there is silence too.
+            if start >= 0 && start < frames {
+                output.send(Piece {
+                    track: mp4::SOUND,
+                    time: mixer::time_of(start),
+                    duration: mixer::time_of(AAC_FRAMES as i64),
+                    stands_alone: true,
+                    data: data.to_vec(),
+                    format: (start == 0).then(|| Format::Aac { setup: AAC_SETUP.to_vec() }),
+                });
+            }
+            *pieces += 1;
+        })
+    }
+}
+
+pub struct VideoWriter {
+    session: CFRetained<VTCompressionSession>,
+    output: Arc<Output>,
+    sound: Option<Arc<Mutex<Sound>>>,
+    file: JoinHandle<Result<(), String>>,
+}
+
+impl VideoWriter {
+    pub fn new(path: &Path, plan: VideoPlan, fps: i32, has_sound: bool) -> Result<Self, String> {
+        let (sender, pieces) = mpsc::channel();
+        let output = Arc::new(Output {
+            file: Mutex::new(Some(sender)),
+            size: Mutex::new(Some((plan.width as u16, plan.height as u16))),
+            busy: AtomicUsize::new(0),
+            failure: OnceLock::new(),
+        });
+        let session = open_encoder(plan, fps, &output)?;
+        let sound = Converter::to_aac().map(|encoder| Sound { encoder, output: output.clone(), pieces: 0, frames: 0 });
+        let sound = has_sound.then_some(sound).transpose().unwrap_or_else(|why| {
+            crate::error_log::log(&format!("recording: {why}"));
+            None
+        });
+        let file = File::create(path).map_err(|e| e.to_string())?;
+        let file = Mp4Writer::new(file, sound.is_some());
+        let its_output = output.clone();
+        let write = move || store(file, &pieces, &its_output);
+        let file = thread::Builder::new().name("Video file".into()).stack_size(256 * 1024).spawn(write).map_err(|e| e.to_string())?;
+        Ok(Self { session, output, sound: sound.map(|s| Arc::new(Mutex::new(s))), file })
+    }
+
+    pub fn has_sound(&self) -> bool {
+        self.sound.is_some()
+    }
+
+    /// Whether it has to finish something before it takes another picture.
+    pub fn is_busy(&self) -> bool {
+        self.output.busy.load(Ordering::Acquire) >= MOST
+    }
+
+    /// What went wrong, if anything did.
+    pub fn error(&self) -> Option<String> {
+        self.output.failure.get().cloned()
+    }
+
+    /// The times are in 100 ns units. Nobody may paint on the picture any more.
+    pub fn write(&self, picture: &CVPixelBuffer, time: i64, duration: i64) -> Result<(), String> {
+        let units = |value| CMTime { value, timescale: SECOND as i32, flags: CMTimeFlags::Valid, epoch: 0 };
+        self.output.busy.fetch_add(1, Ordering::AcqRel);
+        // SAFETY: the encoder keeps the picture for as long as it needs it.
+        let status = unsafe { self.session.encode_frame(picture, units(time), units(duration), None, null_mut(), null_mut()) };
+        if status != 0 {
+            self.output.busy.fetch_sub(1, Ordering::AcqRel);
+            return Err(format!("the encoder takes nothing more ({status})"));
+        }
+        self.error().map_or(Ok(()), Err)
+    }
+
+    /// Takes the sound, from any thread: interleaved samples without a gap, the first of them heard with the first picture.
+    pub fn sound_sink(&self) -> impl FnMut(&[i16], i64) -> Result<(), String> + Send + 'static {
+        let sound = self.sound.clone();
+        move |samples, _| match &sound {
+            Some(sound) => sound.lock().unwrap_or_else(PoisonError::into_inner).write(samples, false),
+            None => Ok(()),
+        }
+    }
+
+    /// Writes what is left and closes the file.
+    pub fn finish(self) -> Result<(), String> {
+        const ALL: CMTime = CMTime { value: 0, timescale: 0, flags: CMTimeFlags::empty(), epoch: 0 };
+        // SAFETY: afterwards nothing comes out of the encoder any more.
+        let status = unsafe {
+            let status = self.session.complete_frames(ALL);
+            self.session.invalidate();
+            status
+        };
+        let sound = self.sound.map_or(Ok(()), |sound| sound.lock().unwrap_or_else(PoisonError::into_inner).write(&[], true));
+        self.output.file.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let stored = self.file.join().unwrap_or_else(|_| Err("the file was not written".into()));
+        let failure = self.output.failure.get().cloned().map_or(Ok(()), Err);
+        let encoded = if status == 0 { Ok(()) } else { Err(format!("the last pictures were not encoded ({status})")) };
+        stored.and(failure).and(encoded).and(sound)
+    }
+}
+
+/// On its own thread, so that a slow disk holds up neither the encoder nor the sound.
+fn store(mut file: Mp4Writer<File>, pieces: &Receiver<Piece>, output: &Output) -> Result<(), String> {
+    for piece in pieces {
+        if let Some(format) = piece.format {
+            file.describe(piece.track, format);
+        }
+        if let Err(e) = file.add(piece.track, piece.time, piece.duration, piece.stands_alone, &piece.data) {
+            output.fail(e.to_string());
+            break;
+        }
+    }
+    let finished = file.finish();
+    let cut = file.file.set_len(file.length());
+    finished.and(cut).map_err(|e| e.to_string())
+}
+
+fn open_encoder(plan: VideoPlan, fps: i32, output: &Arc<Output>) -> Result<CFRetained<VTCompressionSession>, String> {
+    let mut session: *mut VTCompressionSession = null_mut();
+    // SAFETY: the output is kept until the encoder is closed, and there is room for the answer.
+    let status = unsafe {
+        VTCompressionSession::create(
+            None,
+            plan.width,
+            plan.height,
+            kCMVideoCodecType_H264,
+            None,
+            None,
+            None,
+            Some(encoded),
+            Arc::as_ptr(output).cast_mut().cast(),
+            NonNull::from(&mut session),
+        )
+    };
+    // SAFETY: it is null or made for whoever asked.
+    let session = NonNull::new(session).map(|s| unsafe { CFRetained::from_raw(s) });
+    let session = session.filter(|_| status == 0).ok_or_else(|| format!("there is no encoder for this size ({status})"))?;
+    let set = |name: &CFString, value: &CFType| {
+        // SAFETY: every value below is of the kind that its name wants.
+        let status = unsafe { VTSessionSetProperty(&session, name, Some(value)) };
+        if status != 0 {
+            trace::mark(&format!("the encoder does not know {name} ({status})"));
+        }
+        status == 0
+    };
+    let (yes, no) = (CFBoolean::new(true), CFBoolean::new(false));
+    // SAFETY: the names are those of the system.
+    unsafe {
+        set(kVTCompressionPropertyKey_RealTime, yes);
+        set(kVTCompressionPropertyKey_AllowFrameReordering, no);
+        set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
+        set(kVTCompressionPropertyKey_ExpectedFrameRate, &CFNumber::new_i32(fps));
+        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, &CFNumber::new_i32(fps * 2));
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, &CFNumber::new_i32(2));
+        set(kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2);
+        set(kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2);
+        set(kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_709_2);
+        if !set(kVTCompressionPropertyKey_Quality, &CFNumber::new_f32(QUALITY)) {
+            // Some Macs with Intel.
+            set(kVTCompressionPropertyKey_AverageBitRate, &CFNumber::new_i32(bitrate(plan.width, plan.height, fps) as i32));
+        }
+        session.prepare_to_encode_frames();
+    }
+    Ok(session)
+}

@@ -173,17 +173,6 @@ fn decode_png(from: impl BufRead + Seek) -> Result<Bitmap, png::DecodingError> {
     Ok(image)
 }
 
-/// A picture of the app's own, with its transparency: 0xAARRGGBB, not premultiplied.
-pub fn decode_icon(bytes: &[u8]) -> Option<(i32, Vec<u32>)> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
-    let mut reader = decoder.read_info().ok()?;
-    let mut rgba = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut rgba).ok()?;
-    let pixels = rgba.as_chunks().0.iter().map(|&[r, g, b, a]| u32::from_be_bytes([a, r, g, b])).collect();
-    Some((info.width as i32, pixels))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

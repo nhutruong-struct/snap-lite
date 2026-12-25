@@ -21,6 +21,11 @@ impl Modifiers {
     pub const ALT: Self = Self { alt: true, ..Self::NONE };
     pub const WIN: Self = Self { win: true, ..Self::NONE };
 
+    /// Whether the key for commands is held down, such as copying.
+    pub fn is_command(self) -> bool {
+        if cfg!(target_os = "macos") { self.win } else { self.ctrl }
+    }
+
     /// Each by its name and by the number that may stand for it in a file, in the order of the numbers.
     const NAMED: [(&str, u32, Self); 4] =
         [("Alt", 1, Self::ALT), ("Ctrl", 2, Self::CTRL), ("Shift", 4, Self::SHIFT), ("Win", 8, Self::WIN)];
@@ -120,6 +125,19 @@ impl Hotkey {
         })
     }
 
+    /// As people know it: on a Mac with the signs that are printed on its keys. [`Display`](fmt::Display) is for the file.
+    pub fn shown(self) -> String {
+        if cfg!(target_os = "macos") { self.in_signs() } else { self.to_string() }
+    }
+
+    /// In the order that every menu of a Mac has.
+    fn in_signs(self) -> String {
+        let m = self.modifiers;
+        let held = [(m.ctrl, '⌃'), (m.alt, '⌥'), (m.shift, '⇧'), (m.win, '⌘')];
+        let key = Self { modifiers: Modifiers::NONE, ..self };
+        held.iter().filter(|h| h.0 && self.is_set()).map(|h| h.1).chain(key.to_string().chars()).collect()
+    }
+
     /// Reads what [`Display`](fmt::Display) writes, only what is usable. An empty string is a valid "not set".
     pub fn parse(text: &str) -> Option<Self> {
         if text.is_empty() {
@@ -184,6 +202,14 @@ mod tests {
             if let Some(key) = parsed {
                 assert_eq!(key.to_string(), text);
             }
+        }
+    }
+
+    #[test]
+    fn a_mac_shows_the_signs_on_its_keys() {
+        for (text, signs) in [("Shift+Win+2", "⇧⌘2"), ("Ctrl+Shift+Alt+Win+F5", "⌃⌥⇧⌘F5"), ("Alt+Space", "⌥Space"), ("", "")]
+        {
+            assert_eq!(Hotkey::parse(text).unwrap().in_signs(), signs);
         }
     }
 

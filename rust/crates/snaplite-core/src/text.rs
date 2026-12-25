@@ -60,6 +60,25 @@ pub struct Letters {
     pub coverage: Vec<u8>,
 }
 
+impl Letters {
+    /// From a picture of a line without the empty rows and columns around its letters. `left` and `top` are where the picture is,
+    /// seen from the line.
+    pub fn cut_out(picture: &[u8], stride: usize, left: i32, top: i32) -> Self {
+        let (mut l, mut r, mut first, mut last) = (stride, 0, usize::MAX, 0);
+        for (y, row) in picture.chunks_exact(stride).enumerate() {
+            if let (Some(from), Some(to)) = (row.iter().position(|&c| c != 0), row.iter().rposition(|&c| c != 0)) {
+                (l, r) = (l.min(from), r.max(to + 1));
+                (first, last) = (first.min(y), y + 1);
+            }
+        }
+        if r <= l {
+            return Self::default(); // only spaces
+        }
+        let coverage = (first..last).flat_map(|y| &picture[y * stride + l..y * stride + r]).copied().collect();
+        Self { left: left + l as i32, top: top + first as i32, width: (r - l) as i32, height: (last - first) as i32, coverage }
+    }
+}
+
 /// The fonts of the system. It has to find other fonts by itself for characters that its own lack.
 pub trait Engine: Send + Sync {
     fn metrics(&self, font: Font) -> Metrics;

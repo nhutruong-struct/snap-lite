@@ -40,9 +40,20 @@ pub enum Keys {
     Refused(String),
 }
 
+/// What the user has to allow on some systems.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", test)), expect(dead_code, reason = "Windows shows the screen to every app"))]
+pub enum Permission {
+    Screen,
+    /// To see what is inside the windows of apps.
+    Parts,
+}
+
 /// What the system does for apps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Desktop {
+    /// What the user has not allowed yet.
+    pub missing: Vec<Permission>,
     pub keys: Keys,
     /// Whether it has a place for the icon.
     pub shows_icons: bool,
@@ -51,7 +62,7 @@ pub struct Desktop {
 impl Desktop {
     /// `taken` names the shortcuts that another app has taken, or is empty.
     pub fn usual(taken: String) -> Self {
-        Self { keys: if taken.is_empty() { Keys::Work } else { Keys::Taken(taken) }, shows_icons: true }
+        Self { keys: if taken.is_empty() { Keys::Work } else { Keys::Taken(taken) }, shows_icons: true, missing: Vec::new() }
     }
 }
 
@@ -93,6 +104,8 @@ pub mod id {
     pub const CUSTOMIZE: i32 = 131;
     pub const CHANGE_SHORTCUT: i32 = 132;
     pub const LIST_KEYS: i32 = 133;
+    pub const ALLOW_SCREEN: i32 = 134;
+    pub const ALLOW_PARTS: i32 = 135;
     // Each of these is followed by one for every choice.
     pub const COUNTDOWN: i32 = 200;
     pub const THEME: i32 = 210;
@@ -242,23 +255,28 @@ impl Layout {
         l.add(Kind::Title, 0, strings::start_title(), Rect::new(title, icon_top - 4, right, icon_top + 26));
         l.add(Kind::Hint, 0, strings::start_keeps_running(), Rect::from_size(title, icon_top + 27, right - title, 20));
 
-        // What is in the way of the shortcuts, and what the user can do about it.
-        let trouble = match &desktop.keys {
+        // What is in the way of capturing, and what the user can do about it.
+        let missing = desktop.missing.iter().map(|m| match m {
+            Permission::Screen => (strings::screen_not_allowed().to_owned(), Some((id::ALLOW_SCREEN, strings::allow()))),
+            Permission::Parts => (strings::parts_not_allowed().to_owned(), Some((id::ALLOW_PARTS, strings::allow()))),
+        });
+        let keys = match &desktop.keys {
             Keys::Work | Keys::Listed(true) => None,
             Keys::Taken(taken) => Some((strings::taken_by_other(taken), Some((id::CHANGE_SHORTCUT, strings::change_shortcut())))),
             Keys::Listed(false) => Some((strings::keys_not_listed().to_owned(), Some((id::LIST_KEYS, strings::list_keys())))),
             Keys::Refused(command) => Some((strings::keys_refused(command), None)),
         };
+        let trouble: Vec<_> = missing.chain(keys).collect();
         let shown = |key| if matches!(desktop.keys, Keys::Refused(_)) { Hotkey::default() } else { key };
-        l.card(None, if trouble.is_some() { 3 } else { 2 }, ROW);
+        l.card(None, 2 + trouble.len() as i32, ROW);
         l.shown_shortcut(0, Glyph::Region, strings::capture_region(), shown(s.region_hotkey));
         l.shown_shortcut(1, Glyph::Video, strings::record_screen(), shown(s.record_hotkey));
-        if let Some((text, button)) = trouble {
-            l.icon(2, Glyph::Info);
-            let area = l.in_row(2, l.inner() + BESIDE_ICON, if button.is_some() { beside_button } else { l.inner_right() }, LINE);
+        for (row, (text, button)) in (2..).zip(trouble) {
+            l.icon(row, Glyph::Info);
+            let area = l.in_row(row, l.inner() + BESIDE_ICON, if button.is_some() { beside_button } else { l.inner_right() }, LINE);
             l.add(Kind::Label, 0, &text, area).shortened = Shortened::AtEnd;
             if let Some((id, text)) = button {
-                l.start_button(2, id, text);
+                l.start_button(row, id, text);
             }
         }
         l.card(None, 2, TALL_ROW);
@@ -500,7 +518,7 @@ impl Layout {
     }
 
     fn shown_shortcut(&mut self, row: i32, glyph: Glyph, text: &str, key: Hotkey) {
-        let keys = if key.is_set() { key.to_string() } else { strings::no_shortcut().to_owned() };
+        let keys = if key.is_set() { key.shown() } else { strings::no_shortcut().to_owned() };
         let right = self.inner_right();
         let left = right - text::width(&keys, Font::label(14)) - 22;
         self.icon(row, glyph);
@@ -531,7 +549,7 @@ mod tests {
         for language in Language::ALL {
             strings::set_language(language);
             let usual = |taken: &str| Desktop::usual(taken.to_owned());
-            let other = |keys| Desktop { keys, shows_icons: false };
+            let other = |keys| Desktop { keys, shows_icons: false, missing: vec![Permission::Screen, Permission::Parts] };
             let refused = || other(Keys::Refused("snaplite --capture".into()));
             for desktop in [usual(""), other(Keys::Listed(true))] {
                 check(&Layout::settings(&defaults(), true, "2.0.0", &desktop));

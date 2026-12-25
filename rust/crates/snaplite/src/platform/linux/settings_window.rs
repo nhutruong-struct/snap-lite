@@ -215,6 +215,7 @@ fn perform(request: Request) {
             app::on_settings_saved();
         }
         Request::Autostart(on) => autostart::set(on),
+        Request::Allow(_) => {} // nothing has to be allowed first
         Request::ListKeys(on) => app::list_hotkeys(on),
         Request::Theme(theme) => {
             appearance::choose(theme);

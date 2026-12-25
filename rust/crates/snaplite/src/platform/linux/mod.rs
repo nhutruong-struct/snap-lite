@@ -45,6 +45,7 @@ pub use files::show as show_file;
 pub use text::install_for_tests;
 use x::x;
 
+use crate::app_icon::app_icon;
 use crate::recording_control::RECORDER;
 use crate::state;
 
@@ -108,16 +109,6 @@ fn end(code: i32) -> ! {
     x().flush();
     // SAFETY: nothing is done after it.
     unsafe { libc::_exit(code) }
-}
-
-/// The picture of the app in a size of its own, or the next larger one: 0xAARRGGBB.
-fn app_icon(size: i32) -> (i32, Vec<u32>) {
-    let file: &[u8] = include_bytes!("../../../assets/app.ico");
-    let number = |at: usize, bytes: usize| file[at..at + bytes].iter().rev().fold(0usize, |n, &b| n << 8 | b as usize);
-    let sizes = (0..number(4, 2)).map(|i| 6 + 16 * i).map(|at| (if file[at] == 0 { 256 } else { file[at] as i32 }, at));
-    let at = sizes.filter(|s| s.0 >= size).min().map_or(6, |s| s.1);
-    let (length, start) = (number(at + 8, 4), number(at + 12, 4));
-    portal::decode_icon(&file[start..start + length]).unwrap_or_default()
 }
 
 /// Time that never jumps, in 100 ns units. All processes and the pictures of the screen have the same.
@@ -219,14 +210,5 @@ mod tests {
     #[test]
     fn nothing_that_users_ask_for_makes_the_program_something_else() {
         assert!(COMMANDS.iter().all(|c| ![RECORDER, crash::REPORT, autostart::AUTOSTART].contains(&c.0)));
-    }
-
-    #[test]
-    fn the_icon_is_there_in_every_size() {
-        for (wanted, found) in [(16, 16), (22, 24), (48, 48), (65, 256)] {
-            let (size, pixels) = app_icon(wanted);
-            assert_eq!((size, pixels.len()), (found, (found * found) as usize));
-            assert!(pixels.iter().any(|p| p >> 24 == 255) && pixels.iter().any(|p| p >> 24 == 0));
-        }
     }
 }

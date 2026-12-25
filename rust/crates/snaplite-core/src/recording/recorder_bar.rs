@@ -208,7 +208,8 @@ impl RecorderBarLayout {
 
 /// What a button does now, with the shortcut that does the same.
 pub fn tip_of(button: RecorderButton, state: RecorderState, stop: Hotkey, pause: Hotkey) -> Cow<'static, str> {
-    let with = |text: &'static str, key: Hotkey| if key.is_set() { format!("{text} ({key})").into() } else { Cow::Borrowed(text) };
+    let with =
+        |text: &'static str, key: Hotkey| if key.is_set() { format!("{text} ({})", key.shown()).into() } else { Cow::Borrowed(text) };
     match button {
         RecorderButton::Move => strings::move_bar().into(),
         RecorderButton::Pause => with(if state == RecorderState::Paused { strings::resume() } else { strings::pause() }, pause),
@@ -325,10 +326,10 @@ mod tests {
         let stop = Hotkey::new(Modifiers::CTRL, Key::PrintScreen);
         let pause = Hotkey::new(Modifiers::ALT, Key::Char('P'));
         let tip = |button, state| tip_of(button, state, stop, pause);
-        assert_eq!(tip(RecorderButton::Pause, RecorderState::Recording), format!("{} (Alt+P)", strings::pause()));
-        assert_eq!(tip(RecorderButton::Pause, RecorderState::Paused), format!("{} (Alt+P)", strings::resume()));
-        assert_eq!(tip(RecorderButton::Stop, RecorderState::Recording), format!("{} (Ctrl+PrtSc)", strings::stop_and_save()));
-        assert_eq!(tip(RecorderButton::Stop, RecorderState::Preparing), format!("{} (Ctrl+PrtSc)", strings::cancel_recording()));
+        assert_eq!(tip(RecorderButton::Pause, RecorderState::Recording), format!("{} ({})", strings::pause(), pause.shown()));
+        assert_eq!(tip(RecorderButton::Pause, RecorderState::Paused), format!("{} ({})", strings::resume(), pause.shown()));
+        assert_eq!(tip(RecorderButton::Stop, RecorderState::Recording), format!("{} ({})", strings::stop_and_save(), stop.shown()));
+        assert_eq!(tip(RecorderButton::Stop, RecorderState::Preparing), format!("{} ({})", strings::cancel_recording(), stop.shown()));
         assert_eq!(tip(RecorderButton::Discard, RecorderState::Recording), strings::discard_video());
         assert_eq!(tip(RecorderButton::Move, RecorderState::Recording), strings::move_bar());
         assert_eq!(tip_of(RecorderButton::Pause, RecorderState::Recording, stop, Hotkey::default()), strings::pause());

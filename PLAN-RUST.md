@@ -1,6 +1,6 @@
 # SnapLite in Rust, for Windows, macOS and Linux: plan
 
-Status: approved by the owner on 2026-12-24, written against 1.6.1 (`5859757`). The Windows app is done and is version 2.0.0; on 2026-12-25 the owner decided to make it the official one and to remove the C# code. The Linux app followed on the same day; sections 3 to 5 keep the plan for it as it was, and [section 11](#11-linux-as-it-was-built) says what became of it. [Section 10](#10-state) says what is done and what is next. "Today" below means 1.6.1.
+Status: approved by the owner on 2026-12-24, written against 1.6.1 (`5859757`). The Windows app is done and is version 2.0.0; on 2026-12-25 the owner decided to make it the official one and to remove the C# code. The Linux app followed on the same day; sections 3 to 5 keep the plan for it as it was, and [section 11](#11-linux-as-it-was-built) says what became of it. The macOS app is written too; [PLAN-MACOS.md](PLAN-MACOS.md) has its plan, its numbers and what is open. [Section 10](#10-state) says what is done and what is next. "Today" below means 1.6.1.
 
 Marks: **[measured]** on this machine or counted in this repository; **[estimate]** not measured yet. A link is the source of what it stands on.
 
@@ -216,6 +216,19 @@ The whole Windows app **[measured]** on 2026-12-24 on the same screen. Recording
 
 The cycles are the better measure: Windows samples the share of a core at its clock ticks, which misses short work. Most of them go to threads of the encoder's driver; those of SnapLite itself (picture, sound, pointer) took 62 and 65 million a second in one round.
 
+macOS **[measured]** on 2026-12-25, on an Apple silicon Mac with macOS 27.3.1 and two displays, 6864×2160 pixels together. How each number was taken is in [PLAN-MACOS.md](PLAN-MACOS.md#8-numbers-that-must-hold).
+
+| | macOS | Target |
+|---|---|---|
+| The program | 1,374,752 bytes; `.dmg` 1.5 MB | ≤ 5 MB |
+| Memory while waiting, after start at login | 13 MB | ≤ 20 MB |
+| … with the overlay open | 218 MB | – |
+| CPU while waiting | 10 ms over 20 s, the measuring included | 0 |
+| Start of a capture to overlay | 114–202 ms; the first after the start is the slowest | ≤ 150 ms |
+| Repaint while dragging | 4.2–4.5 ms on average, 11–15 ms at most | ≤ 4 ms |
+| Frames dropped, 1080p at 30 fps, 30 s | 0 of 902 | ≤ 1% |
+| CPU of the recorder, 1080p30 with sound | 8% of a core | measured |
+
 ## 8. Risks
 
 | Risk | What is done about it |
@@ -242,12 +255,12 @@ The cycles are the better measure: Windows samples the share of a core at its cl
 | Phase | Done | Open |
 |---|---|---|
 | 0.1 | all | |
-| 0.2 | | all |
+| 0.2 | answered by step 1 of [PLAN-MACOS.md](PLAN-MACOS.md) | |
 | 0.3 | answered by phase 4 itself: every cell "to be proven" was tried | |
 | 1 | `snaplite-core`. CI (`.github/workflows/rust.yml`), started by hand: Windows, Linux and the licences pass for `0b74ebb` | The run on macOS never started, because GitHub had no machine free, so nothing is known about it; the app itself only says there that it does not run yet. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
 | 2.1 to 2.3 | everything that 1.6.1 does. Its tests are ported; only the one on how C# prints records has no counterpart | |
 | 2.4 | On one PC with Windows 11, one screen and an NVIDIA encoder: tests, looks, and the real exe driven by messages | Longer use by the owner. Windows 10, several monitors, a microphone, encoders of Intel and AMD, a real press of `PrtSc`, taking over from 1.6.1, longer recordings |
-| 3 | the plan, [PLAN-MACOS.md](PLAN-MACOS.md) | all of the code |
+| 3 | everything in [PLAN-MACOS.md](PLAN-MACOS.md), tried on one Mac by driving the real app | What section 10 there lists: notarization, a run of CI, and what only a person can try |
 | 4 | everything in section 11, tried by driving the real program with mouse and keyboard on Ubuntu 24.04: X11 with Openbox, KDE Plasma 5.27 and GNOME 46 on Wayland, at 100, 150 and 200% and with two monitors. `.deb`, `.rpm` and an archive, by `tools/linux-packages.py` | Real hardware, the encoders of graphics cards, Plasma 6, GNOME 48 and later, Fedora, Ubuntu 26.04. The `.rpm` was built, never installed. Parts of apps made with Qt 6. The names that KWin 6 has for things in `kwin_windows.js` were compared with its source, not tried |
 
 The app uses the window classes, the shortcuts and the `settings.ini` of 1.6.1, so only one of the two runs at a time, and 2.0.0 offers to replace a running 1.6.1.

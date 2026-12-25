@@ -109,15 +109,28 @@ fn decode(bytes: &[u8]) -> String {
     }
 }
 
+/// For a region, the screen, recording and pausing. With Ctrl a picture becomes a video everywhere.
+fn default_hotkeys() -> [Hotkey; 4] {
+    if cfg!(target_os = "macos") {
+        // Macs have no PrtSc. The system itself has 3 to 6 with these keys, but not 1 and 2.
+        let held = Modifiers::SHIFT | Modifiers::WIN;
+        [(held, '2'), (held, '1'), (held | Modifiers::CTRL, '2'), (held | Modifiers::CTRL, '1')]
+            .map(|(held, digit)| Hotkey::new(held, Key::Char(digit)))
+    } else {
+        [Modifiers::NONE, Modifiers::SHIFT, Modifiers::CTRL, Modifiers::CTRL | Modifiers::SHIFT]
+            .map(|held| Hotkey::new(held, Key::PrintScreen))
+    }
+}
+
 impl Settings {
     /// The defaults. `pictures` and `videos` are the folders of the system for these.
     pub fn new(pictures: PathBuf, videos: PathBuf) -> Self {
-        let print = |modifiers| Hotkey::new(modifiers, Key::PrintScreen);
+        let [region_hotkey, screen_hotkey, record_hotkey, pause_hotkey] = default_hotkeys();
         Self {
-            region_hotkey: print(Modifiers::NONE),
-            screen_hotkey: print(Modifiers::SHIFT),
-            record_hotkey: print(Modifiers::CTRL),
-            pause_hotkey: print(Modifiers::CTRL | Modifiers::SHIFT),
+            region_hotkey,
+            screen_hotkey,
+            record_hotkey,
+            pause_hotkey,
             save_folder: pictures.join("SnapLite"),
             video_folder: videos.join("SnapLite"),
             format: ImageFormat::Png,
@@ -312,11 +325,16 @@ mod tests {
 
     #[test]
     fn the_file_is_written_line_for_line_as_before() {
+        let [region, screen, record, pause] = if cfg!(target_os = "macos") {
+            ["Shift+Win+2", "Shift+Win+1", "Ctrl+Shift+Win+2", "Ctrl+Shift+Win+1"]
+        } else {
+            ["PrtSc", "Shift+PrtSc", "Ctrl+PrtSc", "Ctrl+Shift+PrtSc"]
+        };
         let lines = [
-            "RegionHotkey=PrtSc",
-            "ScreenHotkey=Shift+PrtSc",
-            "RecordHotkey=Ctrl+PrtSc",
-            "PauseHotkey=Ctrl+Shift+PrtSc",
+            &format!("RegionHotkey={region}"),
+            &format!("ScreenHotkey={screen}"),
+            &format!("RecordHotkey={record}"),
+            &format!("PauseHotkey={pause}"),
             &format!("SaveFolder={}", defaults().save_folder.display()),
             &format!("VideoFolder={}", defaults().video_folder.display()),
             "Format=Png",
@@ -375,7 +393,7 @@ mod tests {
         let s = parsed(&["RecordFps=45", "RecordMicrophone=maybe", "RecordCountdown=4", "VideoFolder=relative"]);
         assert_eq!(s.recording, RecordingSetup::default());
         assert!(!s.recording.microphone);
-        assert_eq!(s.record_hotkey, Hotkey::new(Modifiers::CTRL, Key::PrintScreen));
+        assert_eq!(s.record_hotkey, defaults().record_hotkey);
         assert_eq!(s.video_folder, defaults().video_folder);
         assert!(s.show_video_in_folder);
     }
@@ -407,7 +425,7 @@ mod tests {
             "ImageStamp=Middle",
             "RecordStamp=9",
         ]);
-        assert_eq!(s.region_hotkey, Hotkey::new(Modifiers::NONE, Key::PrintScreen));
+        assert_eq!(s.region_hotkey, defaults().region_hotkey);
         assert_eq!(s.jpeg_quality, 90);
         assert_eq!(s.save_folder, defaults().save_folder);
         assert_eq!(s.style.width, 20);

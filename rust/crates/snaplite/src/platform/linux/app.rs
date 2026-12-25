@@ -154,7 +154,7 @@ fn desktop() -> Desktop {
         _ if gnome_keys::has_list() => Keys::Listed(gnome_keys::are_listed()),
         _ => Keys::Refused(format!("{} --capture", autostart::program().file_name().unwrap_or_default().to_string_lossy())),
     };
-    Desktop { keys, shows_icons: tray::has_place() }
+    Desktop { keys, shows_icons: tray::has_place(), missing: Vec::new() }
 }
 
 /// The user wants the shortcuts in the list of the desktop, or not there any more.

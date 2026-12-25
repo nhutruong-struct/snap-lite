@@ -47,6 +47,8 @@ fn t(en: &'static str, vi: &'static str, ja: &'static str) -> &'static str {
     }
 }
 
+const MAC: bool = cfg!(target_os = "macos");
+
 /// The same for a text with values in it.
 macro_rules! tf {
     ($en:literal, $vi:literal, $ja:literal) => {
@@ -71,6 +73,12 @@ pub fn capture_screen() -> &'static str {
 pub fn capture_screen_no_taskbar() -> &'static str {
     if cfg!(windows) {
         t("Capture full screen without taskbar", "Chụp toàn màn hình, không TaskBar", "タスク バーを除いて全画面をキャプチャ")
+    } else if MAC {
+        t(
+            "Capture full screen without menu bar and Dock",
+            "Chụp toàn màn hình, không menu bar và Dock",
+            "メニューバーと Dock を除いて全画面をキャプチャ",
+        )
     } else {
         t("Capture full screen without panels", "Chụp toàn màn hình, không thanh tác vụ", "パネルを除いて全画面をキャプチャ")
     }
@@ -93,6 +101,19 @@ pub fn open_folder() -> &'static str {
 pub fn open_video_folder() -> &'static str {
     t("Open video folder", "Mở thư mục video", "動画フォルダーを開く")
 }
+// Only on macOS, where the user has to allow both of these.
+pub fn recognize_parts() -> &'static str {
+    t("Recognize the parts of windows…", "Nhận diện vùng trong cửa sổ…", "ウィンドウ内の領域を認識…")
+}
+pub fn parts_not_allowed() -> &'static str {
+    t("Parts of windows are not recognized yet", "Chưa nhận diện được vùng trong cửa sổ", "ウィンドウ内の領域はまだ認識できません")
+}
+pub fn screen_not_allowed() -> &'static str {
+    t("SnapLite may not see the screen yet", "SnapLite chưa được phép chụp màn hình", "画面の収録がまだ許可されていません")
+}
+pub fn allow() -> &'static str {
+    t("Allow…", "Cho phép…", "許可する…")
+}
 pub fn settings_menu() -> &'static str {
     t("Settings…", "Cài đặt…", "設定…")
 }
@@ -103,11 +124,19 @@ pub fn about_text() -> &'static str {
     t("Fast, lightweight screen capture and recording", "Chụp và quay màn hình nhanh, nhẹ", "高速で軽量な画面キャプチャと録画")
 }
 pub fn privacy() -> &'static str {
-    t(
-        "Your pictures and videos stay on this computer and are never sent anywhere. The buttons below open a page in your browser.",
-        "Ảnh và video chỉ nằm trên máy bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt của bạn.",
-        "画像と動画はこのパソコンにのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。",
-    )
+    if MAC {
+        t(
+            "Your pictures and videos stay on this Mac and are never sent anywhere. The buttons below open a page in your browser.",
+            "Ảnh và video chỉ nằm trên máy Mac của bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt.",
+            "画像と動画はこの Mac にのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。",
+        )
+    } else {
+        t(
+            "Your pictures and videos stay on this computer and are never sent anywhere. The buttons below open a page in your browser.",
+            "Ảnh và video chỉ nằm trên máy bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt của bạn.",
+            "画像と動画はこのパソコンにのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。",
+        )
+    }
 }
 pub fn website() -> &'static str {
     t("Website", "Trang web", "Web サイト")
@@ -200,6 +229,8 @@ pub fn full_screen() -> &'static str {
 pub fn no_taskbar() -> &'static str {
     if cfg!(windows) {
         t("Without taskbar", "Không TaskBar", "タスク バーなし")
+    } else if MAC {
+        t("Without Dock", "Không Dock", "Dock なし")
     } else {
         t("Without panels", "Không thanh tác vụ", "パネルなし")
     }
@@ -247,22 +278,34 @@ pub fn color_and_width() -> &'static str {
     t("Color and line width", "Màu và độ dày nét", "色と線の太さ")
 }
 pub fn undo() -> &'static str {
-    t("Undo (Ctrl+Z)", "Hoàn tác (Ctrl+Z)", "元に戻す (Ctrl+Z)")
+    if MAC {
+        t("Undo (⌘Z)", "Hoàn tác (⌘Z)", "元に戻す (⌘Z)")
+    } else {
+        t("Undo (Ctrl+Z)", "Hoàn tác (Ctrl+Z)", "元に戻す (Ctrl+Z)")
+    }
 }
 pub fn redo() -> &'static str {
-    t("Redo (Ctrl+Y)", "Làm lại (Ctrl+Y)", "やり直し (Ctrl+Y)")
+    if MAC {
+        t("Redo (⇧⌘Z)", "Làm lại (⇧⌘Z)", "やり直し (⇧⌘Z)")
+    } else {
+        t("Redo (Ctrl+Y)", "Làm lại (Ctrl+Y)", "やり直し (Ctrl+Y)")
+    }
 }
 pub fn pin() -> &'static str {
-    t("Pin to the screen (Ctrl+P)", "Ghim lên màn hình (Ctrl+P)", "画面にピン留め (Ctrl+P)")
+    if MAC {
+        t("Pin to the screen (⌘P)", "Ghim lên màn hình (⌘P)", "画面にピン留め (⌘P)")
+    } else {
+        t("Pin to the screen (Ctrl+P)", "Ghim lên màn hình (Ctrl+P)", "画面にピン留め (Ctrl+P)")
+    }
 }
 pub fn copy() -> &'static str {
-    t("Copy (Ctrl+C)", "Copy (Ctrl+C)", "コピー (Ctrl+C)")
+    if MAC { t("Copy (⌘C)", "Copy (⌘C)", "コピー (⌘C)") } else { t("Copy (Ctrl+C)", "Copy (Ctrl+C)", "コピー (Ctrl+C)") }
 }
 pub fn copy_short() -> &'static str {
     t("Copy", "Copy", "コピー")
 }
 pub fn save() -> &'static str {
-    t("Save (Ctrl+S)", "Lưu (Ctrl+S)", "保存 (Ctrl+S)")
+    if MAC { t("Save (⌘S)", "Lưu (⌘S)", "保存 (⌘S)") } else { t("Save (Ctrl+S)", "Lưu (Ctrl+S)", "保存 (Ctrl+S)") }
 }
 pub fn save_short() -> &'static str {
     t("Save", "Lưu", "保存")
@@ -365,6 +408,8 @@ pub fn theme() -> &'static str {
 pub fn theme_system() -> &'static str {
     if cfg!(windows) {
         t("As Windows", "Theo Windows", "Windows と同じ")
+    } else if MAC {
+        t("As macOS", "Theo macOS", "macOS と同じ")
     } else {
         t("As the system", "Theo hệ thống", "システムと同じ")
     }
@@ -384,6 +429,12 @@ pub fn include_taskbar() -> &'static str {
             "Include the taskbar when capturing the full screen",
             "Chụp toàn màn hình gồm cả TaskBar",
             "全画面のキャプチャにタスク バーを含める",
+        )
+    } else if MAC {
+        t(
+            "Include menu bar and Dock when capturing the full screen",
+            "Chụp toàn màn hình gồm cả menu bar và Dock",
+            "全画面のキャプチャにメニューバーと Dock を含める",
         )
     } else {
         t("Include panels when capturing the full screen", "Chụp toàn màn hình gồm cả thanh tác vụ", "全画面のキャプチャにパネルを含める")
@@ -436,6 +487,12 @@ pub fn folder_must_be_full_path() -> &'static str {
             "The folder must be a full path, for example D:\\Images.",
             "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ D:\\Images.",
             "フォルダーは完全なパスで指定してください (例: D:\\Images)。",
+        )
+    } else if MAC {
+        t(
+            "The folder must be a full path, for example /Users/me/Pictures.",
+            "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ /Users/toi/Pictures.",
+            "フォルダーは完全なパスで指定してください (例: /Users/me/Pictures)。",
         )
     } else {
         t(
@@ -499,6 +556,12 @@ pub fn no_icon_hint() -> &'static str {
 pub fn where_icon() -> &'static str {
     if cfg!(windows) {
         t("Its icon is next to the clock", "Biểu tượng nằm cạnh đồng hồ", "アイコンは時計の横にあります")
+    } else if MAC {
+        t(
+            "Its icon is in the menu bar, at the top right",
+            "Biểu tượng nằm trên menu bar, góc trên bên phải",
+            "アイコンは右上のメニューバーにあります",
+        )
     } else {
         t(
             "Its icon is in the panel, next to the clock",
@@ -529,15 +592,25 @@ pub fn nothing_installed() -> &'static str {
             "Không phải cài vào máy, mở tệp là chạy",
             "インストール不要。ファイルを開くだけです",
         )
+    } else if MAC {
+        t(
+            "Best kept in the Applications folder",
+            "Nên để SnapLite trong thư mục Applications",
+            "「アプリケーション」フォルダーに置いてください",
+        )
     } else {
         t("SnapLite is a single file", "SnapLite chỉ gồm một tệp", "SnapLite は 1 つのファイルだけです")
     }
 }
 pub fn this_file(path: &str) -> String {
-    tf!("This file: {path}", "Tệp đang dùng: {path}", "使用中のファイル: {path}")
+    if MAC {
+        tf!("Now in: {path}", "Đang nằm ở: {path}", "現在の場所: {path}")
+    } else {
+        tf!("This file: {path}", "Tệp đang dùng: {path}", "使用中のファイル: {path}")
+    }
 }
 pub fn show_file() -> &'static str {
-    t("Show file", "Mở thư mục", "場所を開く")
+    if MAC { t("Show", "Xem", "表示") } else { t("Show file", "Mở thư mục", "場所を開く") }
 }
 pub fn show_this_window() -> &'static str {
     t(
@@ -639,7 +712,14 @@ pub fn ready_title() -> &'static str {
     t("SnapLite is ready", "SnapLite đã sẵn sàng", "SnapLite の準備ができました")
 }
 pub fn ready_text(shortcut: &str) -> String {
-    if shortcut.is_empty() {
+    if shortcut.is_empty() && MAC {
+        t(
+            "Click its icon in the menu bar to capture.",
+            "Bấm vào biểu tượng trên menu bar để chụp.",
+            "メニューバーのアイコンからキャプチャできます。",
+        )
+        .to_owned()
+    } else if shortcut.is_empty() {
         t(
             "Click its icon next to the clock (perhaps behind the ^ arrow) to capture.",
             "Bấm vào biểu tượng cạnh đồng hồ (có thể sau dấu ^) để chụp.",
@@ -831,6 +911,12 @@ pub fn microphone_blocked_text() -> &'static str {
             "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
             "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。",
         )
+    } else if MAC {
+        t(
+            "macOS does not let SnapLite use the microphone. Allow it in System Settings > Privacy & Security.",
+            "macOS chưa cho SnapLite dùng micro. Hãy bật trong System Settings > Privacy & Security.",
+            "macOS がマイクの使用を許可していません。システム設定の [プライバシーとセキュリティ] で許可してください。",
+        )
     } else {
         t(
             "The system does not let SnapLite use the microphone. Check its sound settings.",
@@ -897,6 +983,12 @@ pub fn screen_unreadable() -> &'static str {
             "Windows does not allow the screen to be captured right now.",
             "Windows không cho chụp màn hình lúc này.",
             "現在、Windows により画面のキャプチャが許可されていません。",
+        )
+    } else if MAC {
+        t(
+            "macOS does not let SnapLite see the screen. Allow it under System Settings > Privacy & Security > Screen & System Audio Recording, then open SnapLite again.",
+            "macOS chưa cho SnapLite chụp màn hình. Hãy bật SnapLite trong System Settings > Privacy & Security > Screen & System Audio Recording, rồi mở lại SnapLite.",
+            "macOS が SnapLite に画面の収録を許可していません。[システム設定] > [プライバシーとセキュリティ] > [画面収録とシステムオーディオ録音] で許可してから、SnapLite を開き直してください。",
         )
     } else {
         t(

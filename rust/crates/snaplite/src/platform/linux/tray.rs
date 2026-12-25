@@ -250,6 +250,6 @@ mod tests {
     }
 
     fn portal_reads(png: &[u8]) -> bool {
-        super::super::portal::decode_icon(png).is_some_and(|(size, pixels)| size == 32 && pixels.iter().any(|p| p >> 24 > 200))
+        crate::app_icon::decode(png).is_some_and(|(size, pixels)| size == 32 && pixels.iter().any(|p| p >> 24 > 200))
     }
 }

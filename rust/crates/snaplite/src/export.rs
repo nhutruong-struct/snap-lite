@@ -17,6 +17,8 @@ pub struct Picture {
     width: u32,
     height: u32,
     rgb: Vec<u8>,
+    /// How many pixels an inch has, where that says how large other apps show it.
+    dpi: Option<u16>,
 }
 
 impl Picture {
@@ -29,7 +31,13 @@ impl Picture {
                 *to = [r, g, b];
             }
         }
-        Self { width: width as u32, height: height as u32, rgb }
+        Self { width: width as u32, height: height as u32, rgb, dpi: None }
+    }
+
+    /// On a Mac a picture of a display with two pixels for each point is to be shown at half its size.
+    #[cfg(any(target_os = "macos", test))]
+    pub fn with_scale(self, scale: f32) -> Self {
+        Self { dpi: (scale > 1.0).then(|| (72.0 * scale).round() as u16), ..self }
     }
 }
 
@@ -99,6 +107,10 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
             // 4K screen, 49 instead of 234 ms for pictures. Higher levels and trying out filters hardly make them smaller.
             encoder.set_deflate_compression(png::DeflateCompression::Level(5));
             encoder.set_filter(png::Filter::Paeth);
+            if let Some(dpi) = picture.dpi {
+                let per_meter = (dpi as f64 / 0.0254).round() as u32;
+                encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: per_meter, yppu: per_meter, unit: png::Unit::Meter }));
+            }
             let mut writer = encoder.write_header()?;
             writer.write_image_data(&picture.rgb)?;
             writer.finish()?;
@@ -108,6 +120,9 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
             let (width, height) = (picture.width.try_into().map_err(too_large)?, picture.height.try_into().map_err(too_large)?);
             let mut encoder = jpeg_encoder::Encoder::new(to, jpeg_quality as u8);
             encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_2_2); // a JPG is chosen to be small
+            if let Some(dpi) = picture.dpi {
+                encoder.set_density(jpeg_encoder::PixelDensity::dpi(dpi));
+            }
             encoder.encode(&picture.rgb, width, height, jpeg_encoder::ColorType::Rgb).map_err(io::Error::other)?;
         }
     }
@@ -130,6 +145,24 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("snaplite-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         folder
+    }
+
+    #[test]
+    fn a_picture_says_how_large_it_was_on_the_screen() {
+        let image = Bitmap::new(4, 4);
+        let encoded = |scale, format| {
+            let mut bytes = Vec::new();
+            encode(&Picture::new(&image, image.bounds()).with_scale(scale), &mut bytes, format, 90).unwrap();
+            bytes
+        };
+        let per_meter = |scale| {
+            let bytes = encoded(scale, ImageFormat::Png);
+            png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap().info().pixel_dims.map(|d| (d.xppu, d.yppu))
+        };
+        assert_eq!(per_meter(1.0), None);
+        assert_eq!(per_meter(2.0), Some((5669, 5669))); // 144 for each inch
+        // The unit, and then the numbers for both directions.
+        assert_eq!(encoded(2.0, ImageFormat::Jpg)[13..18], [1, 0, 144, 0, 144]);
     }
 
     #[test]
