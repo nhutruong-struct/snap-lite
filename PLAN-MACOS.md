@@ -30,7 +30,7 @@ cd rust
 cargo test
 ```
 
-A branch of its own, so that a release for Windows and Linux does not have to wait for macOS.
+A branch of its own, so that `nhutruong/rust-port` stays fit for a release. When step 5 is done, it goes in there with a pull request, and 2.0.0 is released for all three systems together.
 
 `cargo test` runs the tests of the core. Nobody has run them on macOS yet, so a failure there is the first thing to look at. The program itself only prints that it does not run on this system.
 

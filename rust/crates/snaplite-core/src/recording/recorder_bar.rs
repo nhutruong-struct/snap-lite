@@ -309,7 +309,7 @@ mod tests {
         for scale in [1.0, 1.25, 1.5, 2.0] {
             let layout = RecorderBarLayout::new(None, scale);
             for area in [work, Rect::new(0, 0, 40, 40), Rect::new(3700, 2000, 3840, 2080), Rect::new(1000, 500, 1900, 1200)] {
-                let before = RecordBar::new(area, work, scale);
+                let before = RecordBar::new(area, work, scale, false);
                 let p = place(layout.panel, area, work, scale);
                 assert_eq!((p.y, layout.panel.height()), (before.panel.t, before.panel.height()), "{area:?}");
                 for r in [layout.pause, layout.stop, layout.discard] {

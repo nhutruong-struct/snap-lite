@@ -46,12 +46,14 @@ pub struct Desktop {
     pub keys: Keys,
     /// Whether it has a place for the icon.
     pub shows_icons: bool,
+    /// Whether it says nothing of clicks in other windows, so that there is nothing to choose about them.
+    pub clicks_unknown: bool,
 }
 
 impl Desktop {
     /// `taken` names the shortcuts that another app has taken, or is empty.
     pub fn usual(taken: String) -> Self {
-        Self { keys: if taken.is_empty() { Keys::Work } else { Keys::Taken(taken) }, shows_icons: true }
+        Self { keys: if taken.is_empty() { Keys::Work } else { Keys::Taken(taken) }, shows_icons: true, clicks_unknown: false }
     }
 }
 
@@ -218,7 +220,7 @@ impl Layout {
             (entry.icon, entry.group) = (Some(icon), i == 0);
         }
         l.pictures(s);
-        l.recording(s);
+        l.recording(s, desktop.clicks_unknown);
         l.shortcuts(s, &desktop.keys);
         l.general(s, autostart);
         l.about(version);
@@ -311,7 +313,7 @@ impl Layout {
         self.places(3, id::IMAGE_STAMP, s.image_stamp);
     }
 
-    fn recording(&mut self, s: &Settings) {
+    fn recording(&mut self, s: &Settings, clicks_unknown: bool) {
         self.page = Some(Page::Recording);
         let setup = &s.recording;
         self.card(Some(strings::video_file()), 6, ROW);
@@ -326,12 +328,14 @@ impl Layout {
         self.choices(3, strings::countdown(), 64, countdowns.collect());
         self.places(4, id::VIDEO_STAMP, setup.stamp);
         self.switch(5, id::SHOW_VIDEO, strings::show_video_in_folder(), s.show_video_in_folder);
-        self.card(Some(strings::sound_and_mouse()), 5, ROW);
+        self.card(Some(strings::sound_and_mouse()), if clicks_unknown { 3 } else { 5 }, ROW);
         self.switch(0, id::SYSTEM_SOUND, strings::system_sound_tip(), setup.system_sound);
         self.switch(1, id::MICROPHONE, strings::microphone_tip(), setup.microphone);
         self.switch(2, id::POINTER, strings::pointer_tip(), setup.pointer);
-        self.switch(3, id::CLICK_MARK, strings::click_mark_tip(), setup.click_mark);
-        self.switch(4, id::CLICK_SOUND, strings::click_sound_tip(), setup.click_sound);
+        if !clicks_unknown {
+            self.switch(3, id::CLICK_MARK, strings::click_mark_tip(), setup.click_mark);
+            self.switch(4, id::CLICK_SOUND, strings::click_sound_tip(), setup.click_sound);
+        }
     }
 
     fn shortcuts(&mut self, s: &Settings, keys: &Keys) {
@@ -531,7 +535,7 @@ mod tests {
         for language in Language::ALL {
             strings::set_language(language);
             let usual = |taken: &str| Desktop::usual(taken.to_owned());
-            let other = |keys| Desktop { keys, shows_icons: false };
+            let other = |keys| Desktop { keys, shows_icons: false, clicks_unknown: true };
             let refused = || other(Keys::Refused("snaplite --capture".into()));
             for desktop in [usual(""), other(Keys::Listed(true))] {
                 check(&Layout::settings(&defaults(), true, "2.0.0", &desktop));

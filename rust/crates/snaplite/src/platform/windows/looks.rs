@@ -50,6 +50,7 @@ fn open(record: bool, scale: f32) -> Overlay {
         last: Rect::new(50, 60, 700, 500),
         magnify: true,
         stamp: (!record).then(|| Stamp::new(StampPlace::TopRight, time)),
+        clicks_unknown: false,
     };
     Overlay::new(image, DrawingStyle::default(), vec![Monitor { bounds: Rect::new(0, 0, W, H), work, scale }], options)
 }
