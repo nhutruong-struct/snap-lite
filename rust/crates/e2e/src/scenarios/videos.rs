@@ -101,14 +101,14 @@ pub fn record_screen(s: &mut Stage) -> Done {
 pub fn choices(s: &mut Stage) -> Done {
     begin(s)?;
     let keys = ('A'..='Z').chain('0'..='9').map(Key::Char);
-    let keys: Vec<(Key, ButtonId)> = keys.filter_map(|k| Some((k, record_bar::choice_for(k)?))).collect();
-    let mut buttons: Vec<ButtonId> = s.record_bar(AREA).buttons.iter().map(|b| b.id).collect();
+    let bar = s.record_bar(AREA);
+    let keys: Vec<(Key, ButtonId)> = keys.filter_map(|k| Some((k, record_bar::choice_for(k)?))).filter(|k| bar.has(k.1)).collect();
+    let mut buttons: Vec<ButtonId> = bar.buttons.iter().map(|b| b.id).collect();
     buttons.retain(|b| !matches!(b, ButtonId::Record | ButtonId::Close));
     expect(keys.len() == buttons.len(), format!("{} choices have a key, but there are {} buttons", keys.len(), buttons.len()))?;
     let mut wanted = s.settings.recording;
     s.open_overlay_to_record()?;
     s.select(AREA)?;
-    let bar = s.record_bar(AREA);
     // The format last: a GIF leaves out others.
     buttons.sort_by_key(|&b| b == ButtonId::Format);
     for id in buttons {

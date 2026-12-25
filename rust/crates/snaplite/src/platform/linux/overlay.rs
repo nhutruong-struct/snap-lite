@@ -121,6 +121,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
         last: LAST.get(),
         magnify: settings.magnifier,
         stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
+        clicks_unknown: screen::is_wayland(),
     };
     let monitors = screen::monitors_in(area, &image);
     let overlay = Overlay::new(image, settings.style, monitors, options);

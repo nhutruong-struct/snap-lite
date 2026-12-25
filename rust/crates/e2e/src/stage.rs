@@ -122,6 +122,11 @@ pub fn play(scenario: &Scenario, app: &Path, folder: &Path) -> Done {
     }
 }
 
+/// SnapLite offers nothing about clicks where the system does not tell of them.
+pub fn clicks_unknown() -> bool {
+    platform::missing(Feature::Clicks).is_some()
+}
+
 impl Stage {
     // ---- the app
 
@@ -492,7 +497,7 @@ impl Stage {
     }
 
     pub fn record_bar(&self, part: Rect) -> RecordBar {
-        RecordBar::new(self.on_screen(part), self.display.work, self.display.scale)
+        RecordBar::new(self.on_screen(part), self.display.work, self.display.scale, clicks_unknown())
     }
 
     /// Selects a part of the scene and starts to record it.
@@ -581,7 +586,7 @@ impl Stage {
     }
 
     pub fn settings_layout(&self) -> Layout {
-        Layout::settings(&self.settings, false, "", &Desktop::usual(String::new()))
+        Layout::settings(&self.settings, false, "", &Desktop { clicks_unknown: clicks_unknown(), ..Desktop::usual(String::new()) })
     }
 
     /// Clicks a control of a window, whose title bar is above what `layout` describes.

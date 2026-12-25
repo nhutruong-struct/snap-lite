@@ -124,7 +124,7 @@ Các hệ khác dùng tệp nén. `install.sh` trong đó cài SnapLite riêng c
 - GNOME trên Wayland không cho ứng dụng nào biết cửa sổ của ứng dụng khác nằm ở đâu, nên ở đó bạn kéo chuột để chọn vùng.
 - Trên Linux, trình duyệt không cho biết các phần bên trong nó, nên SnapLite chọn cả cửa sổ. Trên Wayland, ứng dụng làm bằng Qt, tức phần lớn ứng dụng của KDE, chỉ cho biết khi hỗ trợ tiếp cận đang bật: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. Đổi thành `false` để tắt lại.
 - Quay màn hình cần GStreamer, thường có sẵn trong desktop. Nếu máy không có bộ mã hóa H.264, video là tệp WebM thay vì MP4. Trên Ubuntu, bộ mã hóa này nằm trong `gstreamer1.0-plugins-ugly`; trên Fedora là `gstreamer1-plugin-openh264`. Video có đúng kích thước của vùng quay: vùng nhỏ không được phóng lên như trên Windows.
-- Trên Wayland, không ứng dụng nào biết được cú bấm chuột trong cửa sổ của ứng dụng khác, nên các lựa chọn về cú bấm chuột không có tác dụng ở đó.
+- Trên Wayland, không ứng dụng nào biết được cú bấm chuột trong cửa sổ của ứng dụng khác, nên ở đó SnapLite không hiện các lựa chọn về cú bấm chuột.
 - Thanh nút nằm cạnh vùng đang quay. Khi quay toàn màn hình, thanh này được ẩn: dừng bằng phím tắt hoặc biểu tượng ở khay. GNOME chỉ hiện biểu tượng ở khay khi có tiện ích mở rộng, Ubuntu có sẵn.
 - Nếu desktop không cho ứng dụng đặt phím tắt, bạn gán một phím tùy ý cho lệnh `snaplite --capture`. `snaplite --help` liệt kê các lệnh khác.
 - Gõ tiếng Việt, tiếng Nhật và các bộ gõ khác được qua IBus và Fcitx.

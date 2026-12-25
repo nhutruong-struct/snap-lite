@@ -29,18 +29,24 @@ pub struct RecordBar {
 }
 
 impl RecordBar {
-    /// `work` is the monitor without its taskbar.
-    pub fn new(selection: Rect, work: Rect, scale: f32) -> Self {
+    /// `work` is the monitor without its taskbar. The choices about clicks are left out where nobody can tell of clicks.
+    pub fn new(selection: Rect, work: Rect, scale: f32, clicks_unknown: bool) -> Self {
         let (pad, cell) = (scaled(bar::PAD, scale), scaled(bar::CELL, scale));
         let line = 2 * pad + 1;
-        let count = CHOICES.len() as i32 + 2;
+        let is_left_out = |id: &ButtonId| clicks_unknown && matches!(id, ButtonId::ClickMark | ButtonId::ClickSound);
+        let choices: Vec<ButtonId> = CHOICES.into_iter().filter(|id| !is_left_out(id)).collect();
+        let count = choices.len() as i32 + 2;
         let panel = buttons::place(selection, work, scaled(10.0, scale), count * cell + line + 2 * pad, cell + 2 * pad);
         let (x, y) = (panel.l + pad, panel.t + pad);
-        let after = x + CHOICES.len() as i32 * cell;
+        let after = x + choices.len() as i32 * cell;
         let at = |id: ButtonId, x: i32| Button { id, rect: Rect::from_size(x, y, cell, cell) };
-        let mut buttons: Vec<Button> = CHOICES.iter().zip((x..).step_by(cell as usize)).map(|(&id, x)| at(id, x)).collect();
+        let mut buttons: Vec<Button> = choices.into_iter().zip((x..).step_by(cell as usize)).map(|(id, x)| at(id, x)).collect();
         buttons.extend([at(ButtonId::Record, after + line), at(ButtonId::Close, after + line + cell)]);
         Self { panel, divider: Rect::from_size(after + pad, y + 2 * pad, 1, cell - 4 * pad), buttons, scale }
+    }
+
+    pub fn has(&self, id: ButtonId) -> bool {
+        self.buttons.iter().any(|b| b.id == id)
     }
 
     /// Pixels per unit of the grid that icons are drawn on.
@@ -150,13 +156,15 @@ mod tests {
             let monitor = Rect::new(0, 0, (1024.0 * scale) as i32, (768.0 * scale) as i32);
             let corner = Rect::new(monitor.r - 40, monitor.b - 40, monitor.r, monitor.b);
             for area in [monitor, Rect::new(0, 0, 40, 40), corner, Rect::new(200, 100, 700, 500)] {
-                let bar = RecordBar::new(area, monitor, scale);
-                assert!(monitor.contains_rect(bar.panel), "{area:?}: {:?}", bar.panel);
-                let first = bar.buttons[0].rect;
-                for (i, b) in bar.buttons.iter().enumerate() {
-                    assert!(bar.panel.contains_rect(b.rect) && !b.rect.intersects(bar.divider));
-                    assert_eq!((b.rect.width(), b.rect.height(), b.rect.t), (first.width(), first.height(), first.t));
-                    assert!(i == 0 || b.rect.l >= bar.buttons[i - 1].rect.r);
+                for clicks_unknown in [false, true] {
+                    let bar = RecordBar::new(area, monitor, scale, clicks_unknown);
+                    assert!(monitor.contains_rect(bar.panel), "{area:?}: {:?}", bar.panel);
+                    let first = bar.buttons[0].rect;
+                    for (i, b) in bar.buttons.iter().enumerate() {
+                        assert!(bar.panel.contains_rect(b.rect) && !b.rect.intersects(bar.divider));
+                        assert_eq!((b.rect.width(), b.rect.height(), b.rect.t), (first.width(), first.height(), first.t));
+                        assert!(i == 0 || b.rect.l >= bar.buttons[i - 1].rect.r);
+                    }
                 }
             }
         }

@@ -165,6 +165,20 @@ fn what_goes_into_the_video_is_chosen_on_the_bar_with_the_mouse_or_a_key() {
 }
 
 #[test]
+fn clicks_are_no_choice_where_nobody_tells_of_them_and_what_was_chosen_stays() {
+    let was = RecordingSetup { click_mark: true, ..RecordingSetup::default() };
+    let mut s = Session::with(1.0, Options { setup: Some(was), clicks_unknown: true, ..Options::default() });
+    s.drag(300, 200, 900, 600);
+    let ids: Vec<ButtonId> = s.o.buttons().iter().map(|b| b.id).collect();
+    assert_eq!(ids.len(), 8);
+    assert!(!ids.contains(&ButtonId::ClickMark) && !ids.contains(&ButtonId::ClickSound));
+    assert!(!s.key(letter('H')) && !s.key(letter('C')));
+    assert_eq!(s.requests(), []);
+    s.key(letter('M'));
+    assert_eq!(s.setup(), RecordingSetup { microphone: true, ..was });
+}
+
+#[test]
 fn a_gif_has_no_sound_and_what_was_chosen_for_videos_comes_back_with_them() {
     let mut s = Session::with(1.0, recording());
     s.drag(300, 200, 900, 600);

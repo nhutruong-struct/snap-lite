@@ -11,7 +11,7 @@ use snaplite_core::strings::Language;
 
 use crate::picture;
 use crate::platform;
-use crate::stage::{COMMAND, Done, NONE, Stage, expect, pause, seconds, wait_for};
+use crate::stage::{COMMAND, Done, NONE, Stage, clicks_unknown, expect, pause, seconds, wait_for};
 
 /// The entries of the menu while nothing is recorded, without the lines between them.
 pub mod entry {
@@ -175,11 +175,15 @@ const BACK: [&[Change]; 4] = [
     &[(id::LANGUAGE + 1, |s| s.language = Language::English), (id::THEME + 1, |s| s.theme = ThemeChoice::Light)],
 ];
 
+fn is_offered(choice: &&Change) -> bool {
+    !(clicks_unknown() && matches!(choice.0, id::CLICK_MARK | id::CLICK_SOUND))
+}
+
 fn click_all(s: &mut Stage, window: Rect, pages: &[&[Change]; 4]) -> Done {
     let layout = s.settings_layout();
     for (page, choices) in (0..).zip(pages) {
         s.click_control(window, &layout, id::NAV + page)?;
-        for (control, _) in *choices {
+        for (control, _) in choices.iter().filter(is_offered) {
             s.click_control(window, &layout, *control)?;
         }
     }
@@ -195,7 +199,7 @@ pub fn settings_choices(s: &mut Stage) -> Done {
         s.click_control(window, &layout, id::OK)?;
         s.wait_for_no_window("saving does not close the settings")?;
         let mut wanted = s.settings.clone();
-        pages.iter().flat_map(|p| p.iter()).for_each(|(_, change)| change(&mut wanted));
+        pages.iter().flat_map(|p| p.iter()).filter(is_offered).for_each(|(_, change)| change(&mut wanted));
         let saved = s.saved_settings();
         let (is, should) = (saved.to_text(), wanted.to_text());
         let other = is.lines().zip(should.lines()).find(|(a, b)| a != b);

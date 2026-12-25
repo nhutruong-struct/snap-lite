@@ -108,6 +108,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
         last: LAST.get().offset(-area.l, -area.t),
         magnify: settings.magnifier,
         stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
+        clicks_unknown: false,
     };
     let overlay = Overlay::new(image, settings.style, displays.monitors_in(area), options);
     let cover = |place: Rect| {

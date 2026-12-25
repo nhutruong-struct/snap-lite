@@ -691,6 +691,23 @@ impl View {
         fs::create_dir_all(&folder).map(|()| folder).map_err(|e| strings::folder_unusable(&e.to_string()))
     }
 
+    fn chosen_setup(&self) -> RecordingSetup {
+        let was = self.shown_setup;
+        let is_known = !self.desktop.clicks_unknown;
+        RecordingSetup {
+            fps: if self.is_on(id::FPS_60) { 60 } else { 30 },
+            countdown: self.chosen(id::COUNTDOWN, &COUNTDOWNS),
+            system_sound: self.is_on(id::SYSTEM_SOUND),
+            microphone: self.is_on(id::MICROPHONE),
+            pointer: self.is_on(id::POINTER),
+            // What is not shown stays as it was, for the desktop where it means something.
+            click_mark: if is_known { self.is_on(id::CLICK_MARK) } else { was.click_mark },
+            click_sound: if is_known { self.is_on(id::CLICK_SOUND) } else { was.click_sound },
+            gif: self.is_on(id::GIF),
+            stamp: self.chosen(id::VIDEO_STAMP, &StampPlace::ALL),
+        }
+    }
+
     /// Checks the input and stores it, or tells the user what is wrong.
     fn apply(&mut self) {
         let boxes = [id::REGION, id::SCREEN, id::RECORD, id::PAUSE];
@@ -712,17 +729,7 @@ impl View {
             return self.fail(id::QUALITY, strings::quality_out_of_range());
         };
 
-        let setup = RecordingSetup {
-            fps: if self.is_on(id::FPS_60) { 60 } else { 30 },
-            countdown: self.chosen(id::COUNTDOWN, &COUNTDOWNS),
-            system_sound: self.is_on(id::SYSTEM_SOUND),
-            microphone: self.is_on(id::MICROPHONE),
-            pointer: self.is_on(id::POINTER),
-            click_mark: self.is_on(id::CLICK_MARK),
-            click_sound: self.is_on(id::CLICK_SOUND),
-            gif: self.is_on(id::GIF),
-            stamp: self.chosen(id::VIDEO_STAMP, &StampPlace::ALL),
-        };
+        let setup = self.chosen_setup();
         let mut new = settings(|s| s.clone());
         [new.region_hotkey, new.screen_hotkey, new.record_hotkey, new.pause_hotkey] = keys;
         if setup != self.shown_setup {
@@ -1044,6 +1051,21 @@ mod tests {
         click(&mut v, id::MP4);
         click(&mut v, id::MICROPHONE);
         assert_ne!(v.is_on(id::MICROPHONE), before);
+    }
+
+    #[test]
+    fn what_is_not_shown_about_clicks_stays_as_it_was() {
+        install_for_tests();
+        let desktop = Desktop { clicks_unknown: true, ..Desktop::usual(String::new()) };
+        let mut v = View::settings(Page::Recording, 1.0, false, desktop);
+        assert!(v.find(id::CLICK_MARK).is_none() && v.find(id::CLICK_SOUND).is_none());
+        for (click_mark, click_sound) in [(true, false), (false, true)] {
+            (v.shown_setup.click_mark, v.shown_setup.click_sound) = (click_mark, click_sound);
+            assert_eq!(v.chosen_setup(), v.shown_setup);
+        }
+        let was = v.shown_setup;
+        click(&mut v, id::POINTER);
+        assert_eq!(v.chosen_setup(), RecordingSetup { pointer: !was.pointer, ..was });
     }
 
     #[test]

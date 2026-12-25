@@ -124,7 +124,7 @@ For other systems there is an archive. Its `install.sh` installs SnapLite for yo
 - GNOME on Wayland tells no app where the windows of others are, so there you drag over what you want.
 - Browsers keep their parts to themselves on Linux, so their whole window is selected. On Wayland, apps made with Qt, which most apps of KDE are, tell theirs only while accessibility is switched on: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. The same with `false` switches it off again.
 - Recording needs GStreamer, which most desktops have. Without an encoder for H.264 the video is a WebM file instead of an MP4. On Ubuntu, `gstreamer1.0-plugins-ugly` has such an encoder; on Fedora, `gstreamer1-plugin-openh264`. A video has the size of the area: small ones are not enlarged as on Windows.
-- On Wayland no app hears of clicks in the windows of others, so the choices for them change nothing there.
+- On Wayland no app hears of clicks in the windows of others, so SnapLite does not offer the choices for them there.
 - The bar with the buttons stays beside the area that is recorded. When that is the full screen, the bar is hidden: stop with the shortcut or the tray icon. GNOME shows tray icons only with an extension, which Ubuntu has.
 - Where a desktop does not let apps have shortcuts, let a key of your choice run `snaplite --capture`. `snaplite --help` lists the others.
 - Vietnamese, Japanese and other input methods work through IBus and Fcitx.

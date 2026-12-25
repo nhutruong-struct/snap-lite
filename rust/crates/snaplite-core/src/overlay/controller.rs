@@ -61,6 +61,8 @@ pub struct Options {
     pub magnify: bool,
     /// The date and time that the picture will have, shown at the selection already.
     pub stamp: Option<Stamp>,
+    /// Whether the system says nothing of clicks in other windows, so that there is nothing to choose about them for a video.
+    pub clicks_unknown: bool,
 }
 
 #[derive(Default, PartialEq)]
@@ -89,6 +91,7 @@ pub struct Overlay {
     magnify: bool,
     stamp: Option<Stamp>,
     setup: Option<RecordingSetup>,
+    clicks_unknown: bool,
 
     selection: Selection,
     history: History,
@@ -132,6 +135,7 @@ impl Overlay {
             magnify: options.magnify,
             stamp: options.stamp,
             setup: options.setup,
+            clicks_unknown: options.clicks_unknown,
             selection: Selection::new(image.bounds()),
             history: History::default(),
             tool: None,
@@ -482,7 +486,7 @@ impl Overlay {
             Key::Char('W') => self.select_monitor(false),
             Key::Char('R') if !chosen => self.select_last(),
             // Only while the bar shows what the key does.
-            _ => match record_bar::choice_for(key).filter(|_| self.record_bar.is_some()) {
+            _ => match record_bar::choice_for(key).filter(|&id| self.record_bar.as_ref().is_some_and(|bar| bar.has(id))) {
                 Some(choice) => self.change_setup(choice),
                 None => return false,
             },
@@ -979,7 +983,7 @@ impl Overlay {
         let panel = if self.setup.is_some() {
             // Not over the taskbar, where the bar shown while recording cannot be: the buttons are to stay in place.
             let work = monitor_at(&self.monitors, selection).work;
-            self.record_bar.insert(RecordBar::new(selection, work, scale)).panel
+            self.record_bar.insert(RecordBar::new(selection, work, scale, self.clicks_unknown)).panel
         } else {
             self.toolbar.insert(Toolbar::new(selection, self.monitor, scale)).panel
         };

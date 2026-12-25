@@ -27,7 +27,8 @@ mod tests {
         for language in Language::ALL {
             strings::set_language(language);
             let usual = |taken: &str| Desktop::usual(taken.to_owned());
-            let other = |keys| Desktop { keys, shows_icons: false, missing: vec![Permission::Screen, Permission::Parts] };
+            let other =
+                |keys| Desktop { keys, shows_icons: false, clicks_unknown: true, missing: vec![Permission::Screen, Permission::Parts] };
             let refused = || other(Keys::Refused("snaplite --capture".into()));
             for desktop in [usual(""), other(Keys::Listed(true))] {
                 check(&Layout::settings(&defaults(), true, "2.0.0", &desktop));

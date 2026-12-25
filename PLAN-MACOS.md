@@ -24,13 +24,11 @@ Supported: macOS 15 or later on Apple silicon.
 
 ```sh
 git clone --branch nhutruong/rust-port https://github.com/nhutruong-struct/snap-lite.git
-cd snap-lite
-git switch -c nhutruong/macos
-cd rust
+cd snap-lite/rust
 cargo test
 ```
 
-A branch of its own, so that a release for Windows and Linux does not have to wait for macOS.
+macOS was written on a branch of its own, `nhutruong/macos`, which has gone into `nhutruong/rust-port`. 2.0.0 is released for all three systems together.
 
 `cargo test` runs the tests of the core. Nobody has run them on macOS yet, so a failure there is the first thing to look at. The program itself only prints that it does not run on this system.
 
