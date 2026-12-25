@@ -4,6 +4,7 @@
 use super::hotkey::Hotkey;
 use super::settings::{ImageFormat, Settings};
 use super::theme::ThemeChoice;
+use super::update::Update;
 use crate::geometry::Rect;
 use crate::icons::Glyph;
 use crate::recording::setup::COUNTDOWNS;
@@ -59,6 +60,8 @@ pub struct Desktop {
     pub clicks_unknown: bool,
     /// Whether there is a shortcut to SnapLite on the desktop; `None` where there cannot be one.
     pub shortcut: Option<bool>,
+    /// What is known about a newer version.
+    pub update: Update,
 }
 
 impl Desktop {
@@ -70,6 +73,7 @@ impl Desktop {
             clicks_unknown: false,
             missing: Vec::new(),
             shortcut: None,
+            update: Update::Unknown,
         }
     }
 }
@@ -106,7 +110,7 @@ pub mod id {
     pub const CLICK_SOUND: i32 = 125;
     pub const SHOW_VIDEO: i32 = 126;
     pub const WEBSITE: i32 = 127;
-    pub const RELEASES: i32 = 128;
+    pub const UPDATE: i32 = 128;
     pub const SHOW_START: i32 = 129;
     pub const SHOW_FILE: i32 = 130;
     pub const CUSTOMIZE: i32 = 131;
@@ -245,7 +249,7 @@ impl Layout {
         l.recording(s, desktop.clicks_unknown);
         l.shortcuts(s, &desktop.keys);
         l.general(s, autostart, desktop.shortcut);
-        l.about(version);
+        l.about(version, &desktop.update);
 
         l.page = None;
         let (top, right) = (TOP + 2 * CAPTION + 11 * ROW + CARD_GAP + 14, l.left + CARD_WIDTH); // below the tallest page
@@ -398,15 +402,17 @@ impl Layout {
         self.field(1, Kind::Field, id::WATERMARK_TEXT, &s.watermark_text, left, self.inner_right());
     }
 
-    fn about(&mut self, version: &str) {
+    fn about(&mut self, version: &str, update: &Update) {
         self.page = Some(Page::About);
         let (left, beside, (top, _)) = (self.left, self.left + 84, ABOUT_ICON);
         self.add(Kind::Title, 0, &format!("SnapLite {version}"), Rect::from_size(beside, top, 300, 34));
         self.add(Kind::Hint, 0, strings::about_text(), Rect::from_size(beside, top + 36, 300, 20));
         self.add(Kind::Paragraph, 0, strings::privacy(), Rect::from_size(left, top + 84, CARD_WIDTH, 48));
-        let button = |left| Rect::from_size(left, top + 142, 128, BUTTON_HEIGHT);
-        self.add(Kind::Button, id::WEBSITE, strings::website(), button(left)).group = true;
-        self.add(Kind::Button, id::RELEASES, strings::latest_version(), button(left + 136));
+        // It says something else at each step, but stays where it is and as wide as it is.
+        let button = |left, width| Rect::from_size(left, top + 142, width, BUTTON_HEIGHT);
+        self.add(Kind::Button, id::UPDATE, &strings::update_button(update), button(left, 200)).group = true;
+        self.add(Kind::Button, id::WEBSITE, strings::website(), button(left + 208, 128));
+        self.add(Kind::Hint, 0, &strings::update_state(update), Rect::from_size(left, top + 142 + BUTTON_HEIGHT + 10, CARD_WIDTH, 20));
     }
 
     // ---- what pages are made of

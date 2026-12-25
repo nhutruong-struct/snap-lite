@@ -22,6 +22,7 @@ mod picture;
 mod pin;
 mod recording;
 mod regions;
+pub mod replace;
 mod screen;
 pub mod scroll_capture;
 mod settings_window;
@@ -38,12 +39,12 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use snaplite_core::stamp::Moment;
 use snaplite_core::text as letters;
 
-pub use files::show as show_file;
+pub use files::{open_page, show as show_file};
 #[cfg(test)]
 pub use text::install_for_tests;
 
 use crate::recording_control::RECORDER;
-use crate::state;
+use crate::{state, update};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -59,6 +60,7 @@ pub fn run() {
         RECORDER => recording::recorder::run(),
         crash::REPORT => crash::report(),
         _ => {
+            update::finish();
             if single_instance::enter() {
                 state::read_again(); // another copy may have closed meanwhile and written them
                 app::run();

@@ -51,7 +51,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 - **Date and time, if you want them.** In one of six places in every picture, and as a running clock in every video.
 - **Watermark, if you want one.** A text of your own, faint and slanted all over every picture and video.
 - **Small.** A 1.1 MB exe on Windows that uses 1.8 to 5 MB of private memory and no CPU while it waits, a 1.4 MB program on macOS and a 2 MB one on Linux.
-- **Private.** No upload, no account, no network access.
+- **Private.** No upload, no account. It uses the network only when you check for updates or get one.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
 - **Three languages, light and dark.** Vietnamese (default), English and Japanese. The settings and the menu follow the theme of the system, or the one you choose.
 
@@ -267,9 +267,22 @@ Right-click the tray icon and choose **Cài đặt…** (Settings).
 | **Quay video** (Screen recording) | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse, the date and time in videos and where they go |
 | **Phím tắt** (Shortcuts) | The four shortcuts that work everywhere |
 | **Chung** (General) | Language, light or dark appearance, whether it starts with the computer, a shortcut on the desktop, the watermark and its text |
-| **Giới thiệu** (About) | Version, website and latest release |
+| **Giới thiệu** (About) | Version, [updates](#updates) and website |
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`, on macOS in `~/Library/Application Support/SnapLite/settings.ini` and on Linux in `~/.config/SnapLite/settings.ini`. On Windows, if there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
+
+### Updates
+
+Open **Giới thiệu** (About) in the settings and click **Kiểm tra bản mới** (Check for updates). SnapLite asks GitHub for the latest release. If it is newer, click once more: SnapLite loads it, verifies it, takes its place and opens again. Your settings stay. It never looks for updates by itself.
+
+| | What happens |
+|---|---|
+| Windows | The exe is replaced where it is. It has to have the SHA-256 that GitHub gives for it |
+| macOS | The app is replaced where it is. It also has to be signed by the same developer and checked by Apple |
+| Linux, installed with `install.sh` | The program is replaced |
+| Linux, `.deb` or `.rpm` | The new package goes to your downloads and opens in the installer of your system, which asks for the password |
+
+Where SnapLite may not write, such as in `C:\Program Files`, it opens the download page instead. Versions before 2.0.0 do not have this button.
 
 ## Performance
 

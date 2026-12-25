@@ -17,6 +17,7 @@ use super::{app, app_icon, appearance, autostart, crash, desktop_shortcut, dialo
 use crate::settings_layout::{Desktop, Page};
 use crate::settings_view::{Pressed, Request, View};
 use crate::state::{self, settings};
+use crate::update;
 
 const CARET_MS: u32 = 530;
 
@@ -71,6 +72,11 @@ pub fn open_start(desktop: Desktop) {
         return x::activate(window());
     }
     create("SnapLite", |scale| View::start(scale, autostart::is_on(), desktop, &autostart::program()));
+}
+
+/// Shows what else is known about the system by now.
+pub fn refresh(desktop: Desktop) {
+    act(|view| view.show_desktop(desktop));
 }
 
 pub fn close_start() {
@@ -235,6 +241,7 @@ fn perform(request: Request) {
             }
         }
         Request::OpenWeb(page) => files::open(&page),
+        Request::Update => update::press(),
         Request::Warn(text) => {
             repaint();
             dialog::message(window(), &text);

@@ -116,7 +116,11 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
 `coverage.rs` has the reasons. Before a release, try these by hand on each system:
 
 - messages of the system after saving, and a click on them
-- the buttons for the website, the releases and the folder of the program; choosing a folder in the dialog of the system
+- the buttons for the website and the folder of the program; choosing a folder in the dialog of the system
+- a whole update, which `update_check` leaves out because it replaces the app. Build SnapLite for debugging, put it into a folder of its
+  own, run `tools/try-update.py` with a file of a higher version, and start SnapLite with the address that it prints in
+  `SNAPLITE_UPDATES`. Afterwards the new version runs, and nothing named `.old`, `.new` or `-update` is left beside it. Try it once more
+  where SnapLite may not write, and with a file that was changed after the script was started
 - starting with the system; sleeping and waking up; logging out while something is recorded
 - unplugging a display while the overlay is open and while something is recorded; a full disk
 - a shortcut that another app has already; the first start without any permission

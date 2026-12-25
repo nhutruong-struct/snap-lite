@@ -44,6 +44,7 @@ use super::{
 pub use crate::settings_layout::Page;
 use crate::settings_layout::{Card, Control, Desktop, Kind, LINE, Layout, Shortened, id};
 use crate::state::{self, settings};
+use crate::update;
 
 const CLASS: PCWSTR = w!("SnapLite.Settings");
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_CLIPCHILDREN.0);
@@ -261,7 +262,7 @@ fn create_controls() {
                 s,
                 autostart,
                 &single_instance::version(),
-                &Desktop { shortcut: Some(desktop_shortcut::exists()), ..Desktop::usual(String::new()) },
+                &Desktop { shortcut: Some(desktop_shortcut::exists()), update: update::state(), ..Desktop::usual(String::new()) },
             )
         })
     };
@@ -571,6 +572,13 @@ fn speak(language: Language) {
     let _ = unsafe { PostMessageW(Some(window()), REBUILD, WPARAM(0), LPARAM(0)) };
 }
 
+/// Something else is known about a newer version.
+pub fn refresh() {
+    if is_open() {
+        rebuild();
+    }
+}
+
 fn on_command(id: i32) {
     if is_start() {
         return on_start_command(id);
@@ -603,7 +611,7 @@ fn on_command(id: i32) {
             let page = if strings::language() == Language::Vietnamese { "vi/" } else { "" };
             explorer::open_page(&format!("https://nhutruong-struct.github.io/snap-lite/{page}"));
         }
-        id::RELEASES => explorer::open_page("https://github.com/nhutruong-struct/snap-lite/releases/latest"),
+        id::UPDATE => update::press(),
         id::NAV..id::IMAGE_STAMP => {
             if let Some(&chosen) = Page::LISTED.get((id - id::NAV) as usize)
                 && chosen != page()

@@ -51,7 +51,7 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 - **Ngày giờ, nếu bạn muốn.** Ở một trong sáu vị trí trên mỗi ảnh, và thành đồng hồ chạy trong mỗi video.
 - **Watermark, nếu bạn muốn.** Một dòng chữ của bạn, mờ và nằm chéo khắp mỗi ảnh và video.
 - **Nhỏ.** Trên Windows là tệp exe 1,1 MB, dùng 1,8 đến 5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ. Trên macOS là chương trình 1,4 MB, trên Linux là 2 MB.
-- **Riêng tư.** Không tải lên, không tài khoản, không truy cập mạng.
+- **Riêng tư.** Không tải lên, không tài khoản. Chỉ dùng mạng khi bạn kiểm tra hoặc tải bản mới.
 - **Mang theo được.** Để `settings.ini` cạnh tệp exe rồi mang cả hai đi.
 - **Ba ngôn ngữ, sáng và tối.** Tiếng Việt (mặc định), tiếng Anh và tiếng Nhật. Cửa sổ cài đặt và menu đi theo giao diện của hệ thống, hoặc giao diện bạn chọn.
 
@@ -267,9 +267,22 @@ Bấm chuột phải vào biểu tượng ở khay rồi chọn **Cài đặt…
 | **Quay video** | Thư mục, có mở thư mục khi quay xong hay không, và thiết lập ban đầu cho mỗi lần quay: định dạng, khung hình, đếm ngược, âm thanh và chuột, ngày giờ trong video và vị trí của nó |
 | **Phím tắt** | Bốn phím tắt dùng được ở bất cứ đâu |
 | **Chung** | Ngôn ngữ, giao diện sáng hoặc tối, có mở cùng máy tính hay không, lối tắt trên desktop, watermark và chữ của nó |
-| **Giới thiệu** | Phiên bản, trang web và bản mới nhất |
+| **Giới thiệu** | Phiên bản, [cập nhật](#cập-nhật) và trang web |
 
 Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`, trên macOS là `~/Library/Application Support/SnapLite/settings.ini`, trên Linux là `~/.config/SnapLite/settings.ini`. Trên Windows, nếu có `settings.ini` cạnh tệp exe thì ứng dụng dùng tệp đó, nhờ vậy mang theo được.
+
+### Cập nhật
+
+Mở trang **Giới thiệu** trong Cài đặt rồi bấm **Kiểm tra bản mới**. SnapLite hỏi GitHub về bản phát hành mới nhất. Nếu có bản mới hơn, bấm thêm lần nữa: SnapLite tải về, kiểm tra, tự thay bản cũ rồi mở lại. Cài đặt được giữ nguyên. Ứng dụng không bao giờ tự kiểm tra ngầm.
+
+| | Cách cập nhật |
+|---|---|
+| Windows | Thay tệp exe ngay tại chỗ. Tệp phải có đúng mã SHA-256 mà GitHub cung cấp |
+| macOS | Thay ứng dụng ngay tại chỗ. Ứng dụng còn phải do đúng nhà phát triển ký và đã được Apple kiểm tra |
+| Linux, cài bằng `install.sh` | Thay chương trình |
+| Linux, `.deb` hoặc `.rpm` | Gói mới được tải vào thư mục tải về và mở bằng trình cài đặt của hệ thống, trình này sẽ hỏi mật khẩu |
+
+Ở nơi SnapLite không được phép ghi, chẳng hạn `C:\Program Files`, ứng dụng mở trang tải về. Các bản trước 2.0.0 không có nút này.
 
 ## Hiệu năng
 

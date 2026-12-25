@@ -5,3 +5,4 @@ pub mod instance;
 pub mod settings;
 pub mod settings_layout;
 pub mod theme;
+pub mod update;

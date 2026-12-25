@@ -33,7 +33,7 @@ use super::{
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Page};
 use crate::state::{self, settings};
-use crate::{error_log, recording_control as control, trace};
+use crate::{error_log, recording_control as control, trace, update};
 
 /// Long enough for a menu or a window to fade out, or it would be in the picture.
 const FADE_TIME: u32 = 250;
@@ -175,7 +175,7 @@ fn get_ready() {
     }
 }
 
-fn exit() {
+pub fn exit() {
     NSApplication::sharedApplication(main_thread()).terminate(None);
 }
 
@@ -199,7 +199,17 @@ fn show_start_window() {
 
 /// What macOS does for the app now.
 pub fn desktop() -> Desktop {
-    Desktop { missing: permission::missing(), shortcut: desktop_shortcut::state(), ..Desktop::usual(TAKEN.with_borrow(String::clone)) }
+    Desktop {
+        missing: permission::missing(),
+        shortcut: desktop_shortcut::state(),
+        update: update::state(),
+        ..Desktop::usual(TAKEN.with_borrow(String::clone))
+    }
+}
+
+/// Something else is known about a newer version.
+pub fn show_update() {
+    settings_window::refresh(desktop());
 }
 
 pub fn open_settings(page: Page) {

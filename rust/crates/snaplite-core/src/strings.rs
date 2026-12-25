@@ -1,5 +1,7 @@
 //! Every text the user can see, in all supported languages. To add one, add a parameter to [`t`] and `tf!`.
 
+use crate::app::update::Update;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {
     #[default]
@@ -126,23 +128,80 @@ pub fn about_text() -> &'static str {
 pub fn privacy() -> &'static str {
     if MAC {
         t(
-            "Your pictures and videos stay on this Mac and are never sent anywhere. The buttons below open a page in your browser.",
-            "Ảnh và video chỉ nằm trên máy Mac của bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt.",
-            "画像と動画はこの Mac にのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。",
+            "Your pictures and videos stay on this Mac and are never sent anywhere. SnapLite uses the network only when you check for updates or get one here.",
+            "Ảnh và video chỉ nằm trên máy Mac của bạn, không gửi đi đâu. SnapLite chỉ dùng mạng khi bạn kiểm tra hoặc tải bản mới ở đây.",
+            "画像と動画はこの Mac にのみ保存され、外部に送信されることはありません。ネットワークは、ここで更新を確認または取得するときだけ使います。",
         )
     } else {
         t(
-            "Your pictures and videos stay on this computer and are never sent anywhere. The buttons below open a page in your browser.",
-            "Ảnh và video chỉ nằm trên máy bạn, không gửi đi đâu. Hai nút dưới đây mở trang web bằng trình duyệt của bạn.",
-            "画像と動画はこのパソコンにのみ保存され、外部に送信されることはありません。下のボタンはブラウザーでページを開きます。",
+            "Your pictures and videos stay on this computer and are never sent anywhere. SnapLite uses the network only when you check for updates or get one here.",
+            "Ảnh và video chỉ nằm trên máy bạn, không gửi đi đâu. SnapLite chỉ dùng mạng khi bạn kiểm tra hoặc tải bản mới ở đây.",
+            "画像と動画はこのコンピューターにのみ保存され、外部に送信されることはありません。ネットワークは、ここで更新を確認または取得するときだけ使います。",
         )
     }
 }
 pub fn website() -> &'static str {
     t("Website", "Trang web", "Web サイト")
 }
-pub fn latest_version() -> &'static str {
-    t("Latest version", "Bản mới nhất", "最新バージョン")
+/// What the button for updates does now.
+pub fn update_button(update: &Update) -> String {
+    match update {
+        Update::Unknown | Update::Newest | Update::Handed(_) => t("Check for updates", "Kiểm tra bản mới", "更新を確認").to_owned(),
+        Update::Offline => t("Try again", "Thử lại", "もう一度試す").to_owned(),
+        Update::Checking => t("Checking…", "Đang kiểm tra…", "確認中…").to_owned(),
+        Update::Loading(_) => t("Downloading…", "Đang tải…", "ダウンロード中…").to_owned(),
+        Update::Found(version) | Update::Busy(version) => {
+            tf!("Update to {version}", "Cập nhật lên {version}", "{version} に更新")
+        }
+        Update::ByHand(_) | Update::Damaged => t("Open the download page", "Mở trang tải về", "ダウンロードページを開く").to_owned(),
+    }
+}
+/// What there is to say about it, in one line.
+pub fn update_state(update: &Update) -> String {
+    match update {
+        Update::Unknown | Update::Checking => String::new(),
+        Update::Newest => t("You have the latest version.", "Bạn đang dùng bản mới nhất.", "最新バージョンをお使いです。").to_owned(),
+        Update::Found(version) => tf!(
+            "SnapLite {version} is out. SnapLite will close and open again; your settings stay.",
+            "Đã có SnapLite {version}. Ứng dụng sẽ đóng rồi mở lại, cài đặt được giữ nguyên.",
+            "SnapLite {version} が公開されました。一度終了して開き直します。設定は残ります。"
+        ),
+        Update::Busy(_) => t(
+            "Finish the recording or the capture first, then click again.",
+            "Hãy quay hoặc chụp xong đã, rồi bấm lại.",
+            "録画またはキャプチャを終えてから、もう一度クリックしてください。",
+        )
+        .to_owned(),
+        Update::Loading(version) => {
+            tf!(
+                "Getting SnapLite {version} from GitHub.",
+                "Đang tải SnapLite {version} từ GitHub.",
+                "GitHub から SnapLite {version} を取得しています。"
+            )
+        }
+        Update::Handed(version) => tf!(
+            "Install the package of {version} that has just opened, then open SnapLite again.",
+            "Cài gói {version} vừa mở ra, rồi mở lại SnapLite.",
+            "開いた {version} のパッケージをインストールし、SnapLite を開き直してください。"
+        ),
+        Update::Offline => t(
+            "GitHub cannot be reached. Check the connection to the internet.",
+            "Không kết nối được tới GitHub. Hãy kiểm tra mạng.",
+            "GitHub に接続できません。インターネット接続を確認してください。",
+        )
+        .to_owned(),
+        Update::ByHand(version) => tf!(
+            "SnapLite {version} is out, but this copy cannot replace itself.",
+            "Đã có SnapLite {version}, nhưng bản này không tự thay được.",
+            "SnapLite {version} が公開されましたが、自動では置き換えられません。"
+        ),
+        Update::Damaged => t(
+            "The file could not be verified, so nothing was changed.",
+            "Tệp tải về không qua được kiểm tra, nên chưa thay đổi gì.",
+            "ファイルを検証できなかったため、何も変更していません。",
+        )
+        .to_owned(),
+    }
 }
 pub fn exit() -> &'static str {
     t("Exit", "Thoát", "終了")

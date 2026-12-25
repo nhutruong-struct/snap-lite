@@ -22,10 +22,10 @@ use super::screen::{self, Displays};
 use super::view::{self as views, At, Mouse, Owner, Typing};
 use super::{app, appearance, autostart, desktop_shortcut, dialog, files, main_thread, permission, trim_memory};
 use crate::app_icon::app_icon;
-use crate::error_log;
 use crate::settings_layout::{Desktop, Page};
 use crate::settings_view::{Pressed, Request, View};
 use crate::state::{self, settings};
+use crate::{error_log, update};
 
 const CARET_MS: u32 = 530;
 
@@ -194,8 +194,13 @@ thread_local!(static GONE: RefCell<Option<Gone>> = const { RefCell::new(None) })
 
 /// Something else is missing now, or works by now.
 fn show_desktop(desktop: Desktop) {
-    let is_new = with(|w| w.view.is_start() && w.desktop != desktop);
-    if is_new == Some(true) {
+    if with(|w| w.view.is_start()) == Some(true) {
+        refresh(desktop);
+    }
+}
+
+pub fn refresh(desktop: Desktop) {
+    if with(|w| w.desktop != desktop) == Some(true) {
         with(|w| w.desktop = desktop.clone());
         act(|view| view.show_desktop(desktop));
     }
@@ -294,6 +299,7 @@ fn perform(request: Request) {
             to_front();
         }
         Request::OpenWeb(page) => files::open_page(&page),
+        Request::Update => update::press(),
         Request::Warn(text) => {
             repaint();
             dialog::message(&text);

@@ -7,6 +7,7 @@ mod tests {
     use super::*;
     use crate::platform::install_for_tests;
     use snaplite_core::app::settings::Settings;
+    use snaplite_core::app::update::Update;
     use snaplite_core::geometry::Rect;
     use snaplite_core::stamp::StampPlace;
     use snaplite_core::strings::{self, Language};
@@ -33,10 +34,16 @@ mod tests {
                 clicks_unknown: true,
                 missing: vec![Permission::Screen, Permission::Parts],
                 shortcut: Some(true),
+                update: Update::Unknown,
             };
             let refused = || other(Keys::Refused("snaplite --capture".into()));
             for desktop in [usual(""), other(Keys::Listed(true))] {
                 check(&Layout::settings(&defaults(), true, "2.0.0", &desktop));
+            }
+            let v = || "10.20.30".to_owned();
+            use Update::{Busy, ByHand, Checking, Damaged, Found, Handed, Loading, Newest, Offline};
+            for update in [Checking, Newest, Found(v()), Busy(v()), Loading(v()), Handed(v()), Offline, ByHand(v()), Damaged] {
+                check(&Layout::settings(&defaults(), true, "2.0.0", &Desktop { update, ..usual("") }));
             }
             for desktop in [usual(""), usual("Shift+PrtSc, Ctrl+PrtSc"), other(Keys::Listed(false)), refused()] {
                 check(&Layout::start(&defaults(), false, &desktop, r"C:\Users\someone\Downloads\SnapLite.exe"));

@@ -73,6 +73,7 @@ pub const ALL: &[Scenario] = &[
     case("settings_fields", "folders, quality and all shortcuts typed into the settings", windows::settings_fields)
         .needs(&[Feature::TrayIcon, Feature::OwnShortcuts]),
     case("settings_cancel", "leaving the settings without saving", windows::settings_cancel).needs(&[Feature::TrayIcon]),
+    case("update_check", "asking for a newer version", windows::update_check).needs(&[Feature::Network]),
     case("desktop_shortcut", "a shortcut on the desktop, and none again", windows::desktop_shortcut)
         .needs(&[Feature::TrayIcon, Feature::DesktopShortcut]),
     case("theme", "light and dark", windows::theme).needs(&[Feature::TrayIcon]),

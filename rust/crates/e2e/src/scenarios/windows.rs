@@ -300,6 +300,26 @@ pub fn desktop_shortcut(s: &mut Stage) -> Done {
     Ok(())
 }
 
+/// What there is to get depends on the day, so this only asks. Replacing the app is tried by hand: see the README.
+pub fn update_check(s: &mut Stage) -> Done {
+    s.start()?;
+    let window = open_settings(s)?;
+    let layout = s.settings_layout();
+    s.click_control(window, &layout, id::NAV + 4)?;
+    s.click_control(window, &layout, id::UPDATE)?;
+    let answered = wait_for("GitHub is not heard of", seconds(35.0), || {
+        let said = fs::read_to_string(s.folder.join("trace.txt")).unwrap_or_default();
+        let last = said.lines().rev().find_map(|l| l.strip_prefix("-- update: "))?.to_owned();
+        (last != "Checking").then_some(last)
+    })?;
+    pause(seconds(0.3));
+    s.photograph(window, "answer.png")?;
+    let is_known = answered == "Newest" || answered.starts_with("Found") || answered.starts_with("ByHand");
+    expect(is_known, format!("the answer is {answered}"))?;
+    s.key(Key::Escape, NONE)?;
+    s.wait_for_no_window("Esc does not close the settings")
+}
+
 pub fn theme(s: &mut Stage) -> Done {
     let mut bright = Vec::new();
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {

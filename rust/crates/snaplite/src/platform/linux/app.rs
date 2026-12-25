@@ -29,7 +29,7 @@ use super::{scroll_capture, single_instance, tray, trim_memory};
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Keys, Page};
 use crate::state::{self, settings};
-use crate::{recording_control as control, trace};
+use crate::{recording_control as control, trace, update};
 
 /// Long enough for a menu or a window to fade out, or it would be in the picture.
 const FADE_TIME: u32 = 250;
@@ -162,7 +162,17 @@ fn desktop() -> Desktop {
         clicks_unknown: screen::is_wayland(),
         missing: Vec::new(),
         shortcut: desktop_shortcut::state(),
+        update: update::state(),
     }
+}
+
+/// Something else is known about a newer version.
+pub fn show_update() {
+    settings_window::refresh(desktop());
+}
+
+pub fn exit() {
+    event_loop::quit();
 }
 
 /// The user wants the shortcuts in the list of the desktop, or not there any more.

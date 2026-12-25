@@ -25,6 +25,8 @@ mod settings_view;
 mod state;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod trace;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod update;
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn main() {

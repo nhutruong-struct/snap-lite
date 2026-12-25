@@ -112,6 +112,12 @@ pub fn missing(feature: Feature) -> Option<&'static str> {
         Feature::SecondDisplay if displays.iter().any(|d| d.scale != displays[0].scale) => {
             Some("the displays differ in pixels per point, which the driver cannot count in")
         }
+        Feature::Network => {
+            let mut curl = Command::new("/usr/bin/curl");
+            let reached =
+                curl.args(["-q", "--silent", "--head", "--max-time", "10", "--output", "/dev/null", "https://api.github.com"]).status();
+            (!reached.is_ok_and(|s| s.success())).then_some("GitHub cannot be reached from here")
+        }
         _ => None,
     }
 }

@@ -27,6 +27,7 @@ mod pin;
 mod portal;
 mod recording;
 mod regions;
+pub mod replace;
 mod screen;
 pub mod scroll_capture;
 mod settings_window;
@@ -42,14 +43,14 @@ use snaplite_core::geometry::Point;
 use snaplite_core::stamp::Moment;
 use snaplite_core::text as letters;
 
-pub use files::show as show_file;
+pub use files::{open as open_page, show as show_file};
 #[cfg(test)]
 pub use text::install_for_tests;
 use x::x;
 
 use crate::app_icon::app_icon;
 use crate::recording_control::RECORDER;
-use crate::state;
+use crate::{state, update};
 
 /// The name of the app among all others, as desktops and the bus want it.
 const APP_ID: &str = "io.github.nhutruong_struct.SnapLite";
@@ -99,6 +100,7 @@ pub fn run() {
     }
     let silent = first == autostart::AUTOSTART;
     let command = COMMANDS.iter().map(|c| c.0).find(|&c| c == first);
+    update::finish();
     if single_instance::enter(silent, command) {
         state::read_again(); // another copy may have closed meanwhile and written them
         app::run(silent, command);
@@ -168,6 +170,10 @@ pub fn pictures_folder() -> PathBuf {
 
 pub fn videos_folder() -> PathBuf {
     user_folder("XDG_VIDEOS_DIR", "Videos")
+}
+
+fn downloads_folder() -> PathBuf {
+    user_folder("XDG_DOWNLOAD_DIR", "Downloads")
 }
 
 /// Its name is in the language of the user, so the desktop writes down what it is.

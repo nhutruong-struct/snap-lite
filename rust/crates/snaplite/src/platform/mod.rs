@@ -16,4 +16,7 @@ use windows as system;
 
 #[cfg(test)]
 pub use system::install_for_tests;
-pub use system::{app, local_time, overlay, own_program, pictures_folder, run, scroll_capture, settings_folder, show_file, videos_folder};
+pub use system::{
+    app, local_time, open_page, overlay, own_program, pictures_folder, replace, run, scroll_capture, settings_folder, show_file,
+    videos_folder,
+};

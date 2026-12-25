@@ -105,6 +105,15 @@ pub fn soon(work: fn()) {
     let _ = unsafe { PostMessageW(Some(HWND(SHOWN.load(Ordering::Relaxed) as *mut _)), WORK, WPARAM(0), LPARAM(0)) };
 }
 
+/// Something else is known about a newer version.
+pub fn show_update() {
+    settings_window::refresh();
+}
+
+pub fn exit() {
+    let _ = unsafe { DestroyWindow(handle()) };
+}
+
 /// `silent` when it was started by Windows, not by the user: only problems are reported.
 pub fn run(silent: bool) {
     let _ = unsafe { OleInitialize(None) }; // for the dialogs of Windows
@@ -549,7 +558,7 @@ fn show_menu() {
         VIDEO_FOLDER => explorer::open_folder(&s.video_folder),
         SETTINGS => open_settings(Page::Pictures),
         ABOUT => open_settings(Page::About),
-        EXIT => _ = unsafe { DestroyWindow(handle()) },
+        EXIT => exit(),
         _ => {}
     }
 }

@@ -46,6 +46,8 @@ pub enum Request {
     /// Have the user choose a folder, and call [`View::folder_chosen`].
     Browse(i32, PathBuf),
     OpenWeb(String),
+    /// The button for a newer version was clicked.
+    Update,
     Warn(String),
     /// Whether a box waits for any shortcut now, so that none may do anything.
     RecordShortcut(bool),
@@ -608,9 +610,7 @@ impl View {
                 let page = if strings::language() == Language::Vietnamese { "vi/" } else { "" };
                 self.requests.push(Request::OpenWeb(format!("https://nhutruong-struct.github.io/snap-lite/{page}")));
             }
-            id::RELEASES => {
-                self.requests.push(Request::OpenWeb("https://github.com/nhutruong-struct/snap-lite/releases/latest".into()));
-            }
+            id::UPDATE => self.requests.push(Request::Update),
             id::NAV..id::IMAGE_STAMP => {
                 if let Some(&page) = Page::LISTED.get((id - id::NAV) as usize) {
                     self.show_page(page);

@@ -22,4 +22,6 @@ pub enum Feature {
     /// A shortcut to SnapLite on the desktop, which some desktops do not show.
     DesktopShortcut,
     SecondDisplay,
+    /// A connection to GitHub, which knows the latest version.
+    Network,
 }

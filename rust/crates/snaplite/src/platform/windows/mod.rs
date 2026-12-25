@@ -19,6 +19,7 @@ mod print_screen;
 mod recording;
 mod regions;
 mod registry;
+pub mod replace;
 mod screen;
 pub mod scroll_capture;
 mod settings_window;
@@ -46,14 +47,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{GUID, HSTRING, PCWSTR};
 
-pub use explorer::show_file;
+pub use explorer::{open_page, show_file};
 pub use main_window as app;
 pub use std::env::current_exe as own_program;
 #[cfg(test)]
 pub use text::install_for_tests;
 
 use crate::recording_control::RECORDER;
-use crate::state;
+use crate::{state, update};
 
 pub fn run() {
     crash::watch();
@@ -63,6 +64,7 @@ pub fn run() {
         std::process::exit(recording::recorder::run());
     }
     let silent = std::env::args().any(|a| a == registry::AUTOSTART);
+    update::finish();
     if single_instance::enter(silent) {
         state::read_again(); // another copy may have closed meanwhile and written them
         main_window::run(silent);
