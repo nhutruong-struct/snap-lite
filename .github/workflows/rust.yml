@@ -1,4 +1,4 @@
-# The Rust port (PLAN-RUST.md) on the three systems it is meant for.
+# SnapLite on the three systems it is meant for (PLAN-RUST.md); on macOS only the shared part, so far.
 #
 # Never by itself: not every commit is worth a run. Started by hand once before a merge, with Actions > Rust > Run workflow or
 # `gh workflow run rust.yml --ref <branch>`.
@@ -42,6 +42,12 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy --component rustfmt
           rustup default stable
           rustc --version
+      # SnapLite loads these from the desktop when it runs, and its tests measure and draw real letters.
+      - name: What a Linux desktop has
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpangocairo-1.0-0 libxkbcommon0 fonts-liberation fonts-ipafont-gothic
       - name: Format
         run: cargo fmt --all --check
       - name: Lints
@@ -54,6 +60,33 @@ jobs:
           bytes=$(wc -c < "target/release/${{ matrix.exe }}" | tr -d ' ')
           echo "$bytes of ${{ matrix.most_bytes }} bytes" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$bytes" -le "${{ matrix.most_bytes }}"
+
+  # On an old system, because a program for Linux runs on the one that it was built on and on newer ones.
+  packages:
+    name: Linux packages
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 30
+    steps:
+      - name: Tools
+        working-directory: /
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl gcc git libc6-dev python3 rpm
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v5
+      - name: Build and pack
+        run: python3 ../tools/linux-packages.py ../dist
+      - name: Install and start
+        run: |
+          apt-get install -y --no-install-recommends ../dist/snaplite_*_amd64.deb
+          snaplite --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/*
+          if-no-files-found: error
 
   licences:
     name: Licences
@@ -69,3 +102,5 @@ jobs:
           others=$(jq -r '.packages[] | select(.source != null)
             | select((.license // "none") | test("\\b(MIT|Apache-2\\.0|BSD-[23]-Clause|Zlib|ISC|Unlicense)\\b") | not) | .name' "$RUNNER_TEMP/crates.json")
           test -z "$others" || { echo "::error::not permissive: $others"; exit 1; }
+      - name: The list of them is up to date
+        run: python3 ../tools/third-party.py && git diff --exit-code ../THIRD-PARTY.txt

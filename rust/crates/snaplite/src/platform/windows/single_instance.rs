@@ -16,8 +16,8 @@ use windows::core::{PCWSTR, w};
 
 use super::main_window::{self, SHOW_START};
 use super::recording::BAR_CLASS;
-use super::state::settings;
 use super::{message, window_text};
+use crate::state::settings;
 
 /// How long another copy may take to close; it may be finishing a video.
 const CLOSE_TIME: u32 = 15_000;

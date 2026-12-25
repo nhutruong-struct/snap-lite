@@ -330,6 +330,31 @@ fn typing_text_supports_vietnamese_japanese_editing_and_paste() {
 }
 
 #[test]
+fn what_an_input_method_works_on_is_shown_and_never_lost() {
+    let mut s = Session::new();
+    s.drag(40, 60, 900, 600);
+    s.click(ButtonId::Text);
+    s.drag(700, 300, 700, 300);
+    ["c", "ch", "cha", "chao", "chào"].iter().for_each(|draft| s.o.compose(draft));
+    assert!(s.o.is_composing());
+    s.o.type_text("chào ");
+    assert!(!s.o.is_composing());
+    s.o.compose("bạn");
+    let text = |s: &Session| s.o.typing.as_ref().unwrap().text().to_owned();
+    assert_eq!(text(&s), "chào bạn");
+    s.key(Key::Left);
+    assert!(!s.o.is_composing(), "the keys of the text end it");
+    assert_eq!(text(&s), "chào bạn");
+    s.key(Key::End);
+    s.o.compose("nhé");
+    s.drag(600, 500, 600, 500); // clicked elsewhere: another text begins
+    assert!(!s.o.is_composing());
+    assert_eq!(text(&s), "");
+    s.o.compose("x"); // for the new one
+    assert_eq!(text(&s), "x");
+}
+
+#[test]
 fn copy_includes_text_that_is_still_being_typed() {
     let mut s = Session::new();
     s.drag(40, 60, 900, 600);

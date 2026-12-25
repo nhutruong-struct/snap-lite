@@ -1,7 +1,10 @@
 //! The hidden window that owns the tray icon, the global shortcuts and the pictures that are being saved.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use snaplite_core::app::hotkey::Hotkey;
@@ -26,21 +29,22 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use super::clipboard::Content;
 use super::overlay::Purpose;
-use super::recording::{control, countdown};
+use super::recording::countdown;
 use super::settings_window::{self, Page};
-use super::state::{self, settings};
 use super::tray::{self, TRAY};
 use super::{
     app_icon, appearance, crash, create_window, explorer, keys, local_time, message, mouse, now, overlay, print_screen, register_class,
     registry, screen, single_instance, trim_memory,
 };
 use crate::export::{self, Picture};
-use crate::trace;
+use crate::state::{self, settings};
+use crate::{recording_control as control, trace};
 
 pub const CLASS: PCWSTR = w!("SnapLite.Main");
 /// From an exe that was opened while this one runs. Versions before 1.5.0 send it too.
 pub const SHOW_START: u32 = WM_APP + 1;
 const SAVED: u32 = WM_APP + 3;
+const WORK: u32 = WM_APP + 10;
 
 // Global shortcuts.
 const REGION: i32 = 1;
@@ -60,6 +64,10 @@ const TRAY_TIMER: usize = 7;
 const FADE_TIME: u32 = 250;
 /// Seconds to open a menu or arrange windows before the screen is captured.
 const LATER_SECONDS: i32 = 5;
+
+/// The window for other threads, and what they want done.
+static SHOWN: AtomicIsize = AtomicIsize::new(0);
+static QUEUE: Mutex<VecDeque<fn()>> = Mutex::new(VecDeque::new());
 
 struct Saving {
     path: PathBuf,
@@ -91,6 +99,12 @@ pub fn handle() -> HWND {
     HANDLE.get()
 }
 
+/// Has the main thread do something as soon as it is done with what goes on now. May be called from every thread.
+pub fn soon(work: fn()) {
+    QUEUE.lock().unwrap_or_else(PoisonError::into_inner).push_back(work);
+    let _ = unsafe { PostMessageW(Some(HWND(SHOWN.load(Ordering::Relaxed) as *mut _)), WORK, WPARAM(0), LPARAM(0)) };
+}
+
 /// `silent` when it was started by Windows, not by the user: only problems are reported.
 pub fn run(silent: bool) {
     let _ = unsafe { OleInitialize(None) }; // for the dialogs of Windows
@@ -103,7 +117,10 @@ pub fn run(silent: bool) {
     TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
     register_class(CLASS, window_proc, app_icon(32));
     match create_window(CLASS, &single_instance::title(), WINDOW_EX_STYLE(0), Rect::default()) {
-        Ok(hwnd) => HANDLE.set(hwnd),
+        Ok(hwnd) => {
+            HANDLE.set(hwnd);
+            SHOWN.store(hwnd.0 as isize, Ordering::Relaxed);
+        }
         Err(e) => return message_and_log(&strings::start_failed(&e.message())),
     }
     add_tray_icon();
@@ -169,6 +186,12 @@ fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
         }
         SHOW_START => show_start(),
         SAVED => report_saved(),
+        WORK => {
+            let work = QUEUE.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
+            if let Some(work) = work {
+                work();
+            }
+        }
         TRAY => on_tray(lp.0 as u32 & 0xFFFF),
         WM_ENDSESSION if wp.0 != 0 => {
             save_settings();
@@ -190,7 +213,7 @@ fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
         }
         // Explorer restarted and forgot every tray icon.
         _ if msg == TASKBAR_CREATED.get() && msg != 0 => add_tray_icon(),
-        _ => return control::handle(msg),
+        _ => return false,
     }
     true
 }

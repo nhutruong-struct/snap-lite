@@ -1,5 +1,5 @@
-//! Plays a script of mouse and keys to the overlay without a window, and writes what it paints and asks for. The same is done with
-//! the C# version, so that the two can be compared:
+//! Plays a script of mouse and keys to the overlay without a window, and writes what it paints and asks for, so that two versions
+//! can be compared. The tests of 1.6.1, the last one in C#, play the same script:
 //!
 //! `SNAPLITE_LOOKS=<folder with script.txt> cargo test -p snaplite -- --ignored looks`
 //!
@@ -69,7 +69,7 @@ fn describe(request: Request) -> Option<String> {
 }
 
 #[test]
-#[ignore = "writes pictures to compare with those of the C# version"]
+#[ignore = "writes pictures to compare with those of another version"]
 fn looks() {
     let folder = PathBuf::from(env::var_os("SNAPLITE_LOOKS").expect("SNAPLITE_LOOKS names a folder"));
     install_for_tests();

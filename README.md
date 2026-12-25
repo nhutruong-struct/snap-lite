@@ -4,14 +4,14 @@
 
 # SnapLite
 
-**Capture, mark up and record your screen on Windows, with one 2.3 MB exe**
+**Capture, mark up and record your screen on Windows and Linux, with one file of 1 to 2 MB**
 
 English · [Tiếng Việt](README.vi.md)
 
 [![Latest release](https://img.shields.io/github/v/release/nhutruong-struct/snap-lite?label=release&color=0f62a8)](https://github.com/nhutruong-struct/snap-lite/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-14b8a6)](LICENSE)
-![Platform: Windows](https://img.shields.io/badge/platform-Windows%20x64-33414b)
-![.NET 10 Native AOT](https://img.shields.io/badge/.NET%2010-Native%20AOT-33414b)
+![Platforms: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20x64-33414b)
+![Rust](https://img.shields.io/badge/Rust-native-33414b)
 
 [Website](https://nhutruong-struct.github.io/snap-lite/) ·
 [Download](https://github.com/nhutruong-struct/snap-lite/releases/latest) ·
@@ -24,12 +24,13 @@ English · [Tiếng Việt](README.vi.md)
 
 </div>
 
-SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4 or GIF. It has the everyday features of Lightshot in a single exe that needs no .NET installation and never sends anything over the network.
+SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4 or GIF. It has the everyday features of Lightshot in a single file and never sends anything over the network. This page describes the app on Windows; [Linux](#linux) says what is different there.
 
 ## Contents
 
 - [Features](#features)
 - [Install](#install)
+- [Linux](#linux)
 - [Usage](#usage)
 - [Screen recording](#screen-recording)
 - [Settings](#settings)
@@ -46,7 +47,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 - **Copy, save or pin.** Copy to the clipboard, save as PNG or JPG, or pin the picture to the screen while you work.
 - **Record the screen.** To MP4 at 30 or 60 fps with the sound of the computer and the microphone, or to an animated GIF. With a countdown, pauses, and a ring or a sound for every click.
 - **Date and time, if you want them.** In one of six places in every picture, and as a running clock in every video.
-- **Small.** A 2.3 MB exe that uses 3.5 to 5.5 MB of private memory and no CPU while it waits.
+- **Small.** A 1.1 MB exe that uses 1.8 to 5 MB of private memory and no CPU while it waits.
 - **Private.** No upload, no account, no network access.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
 - **Three languages, light and dark.** Vietnamese (default), English and Japanese. The settings and the menu follow the theme of Windows, or the one you choose.
@@ -64,6 +65,26 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 **Where is it?** SnapLite waits as an icon next to the clock. Windows 11 puts new icons behind the `^` arrow; drag it out of there to keep it in sight. Opening the file again always shows the window. When SnapLite starts with Windows, it shows no window.
 
 **Updating:** open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To put the new file in the place of the old one, which you need to do if you keep a `settings.ini` next to the exe, first right-click the icon and choose **Exit** (**Thoát**): Windows does not replace a file that is running.
+
+## Linux
+
+New in 2.0.0, for x64. The [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest) has a `.deb` for Ubuntu and Debian, an `.rpm` for Fedora, and an archive whose `install.sh` installs SnapLite for you alone. Start SnapLite from the menu of your desktop.
+
+| | X11 | KDE on Wayland | GNOME on Wayland |
+|---|---|---|---|
+| Capture a region or the full screen, draw, copy, save, pin | ✔ | ✔ | ✔, after one question at first |
+| Select a window with a click | ✔ | ✔ | – |
+| Select a part of an app | apps made with GTK or Qt | apps made with GTK; with Qt after a setting | – |
+| `PrtSc` and the other shortcuts | ✔ | ✔ | after one click on **Add keys** in the window that opens first |
+| Record the screen | ✔ | asks at first which screen | asks at first which screen |
+
+- GNOME on Wayland tells no app where the windows of others are, so there you drag over what you want.
+- Browsers keep their parts to themselves on Linux, so their whole window is selected. On Wayland, apps made with Qt, which most apps of KDE are, tell theirs only while accessibility is switched on: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. The same with `false` switches it off again.
+- Recording needs GStreamer, which most desktops have. Without an encoder for H.264 the video is a WebM file instead of an MP4. On Ubuntu, `gstreamer1.0-plugins-ugly` has such an encoder; on Fedora, `gstreamer1-plugin-openh264`.
+- The bar with the buttons stays beside the area that is recorded. When that is the full screen, the bar is hidden: stop with the shortcut or the tray icon. GNOME shows tray icons only with an extension, which Ubuntu has.
+- Where a desktop does not let apps have shortcuts, let a key of your choice run `snaplite --capture`. `snaplite --help` lists the others.
+- Vietnamese, Japanese and other input methods work through IBus and Fcitx.
+- Tested on Ubuntu 24.04 with X11, KDE Plasma 5.27 and GNOME 46, all of them in a container. Newer desktops, Fedora and the encoders of graphics cards have not been tested yet.
 
 ## Usage
 
@@ -190,11 +211,11 @@ Settings are stored in `%APPDATA%\SnapLite\settings.ini`. If there is a `setting
 
 | | Measured | Version and conditions |
 |---|---|---|
-| Size of the exe | 2.3 MB | 1.6.1 |
-| Private memory when idle | 3.5 MB | 1.5.0, started with Windows |
-| | 4.5–4.7 MB | 1.5.0, after closing the window that opens with it |
-| | 5.3–5.5 MB | 1.5.0, after a capture |
-| CPU when idle | 0 ms over 3 seconds | 1.5.0 |
+| Size of the exe | 1.1 MB | 2.0.0 |
+| Private memory when idle | 1.8 MB | 2.0.0, started with Windows |
+| | 2.4 MB | 2.0.0, after closing the window that opens with it |
+| | 4.9 MB | 2.0.0, after running for more than 8 hours |
+| CPU when idle | 0 ms over 20 seconds | 2.0.0 |
 | Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
 
 More measurements, and the decisions behind them, are in the [design notes](PLAN.md).
@@ -204,13 +225,13 @@ More measurements, and the decisions behind them, are in the [design notes](PLAN
 - Windows 11 reserves plain `PrtSc` for Snipping Tool. SnapLite catches that one key with a keyboard hook and passes every other key on untouched. If you choose a different shortcut, the hook is not installed.
 - The parts of an app come from Windows UI Automation, the interface that screen readers use. Browsers and apps built on them can take a second or two to light up the first time. Some apps, such as games, do not offer it; their whole window is selected instead.
 - A window is captured as it appears on the screen, so anything on top of it is in the picture too.
-- Tested on Windows 11 with a single monitor. Windows 10 and several monitors with different scaling have not been tested yet.
+- On Windows, tested with version 11 and a single monitor. Windows 10 and several monitors with different scaling have not been tested yet.
 
 The full list is under [known limitations](PLAN.md#known-limitations).
 
 ## Build from source
 
-You need the .NET 10 SDK and Visual Studio with the C++ build tools.
+You need [Rust](https://rustup.rs) and Visual Studio with the C++ build tools.
 
 ```powershell
 git clone https://github.com/nhutruong-struct/snap-lite.git
@@ -218,29 +239,29 @@ cd snap-lite
 .\build.ps1 -Test
 ```
 
-This runs the tests and writes the exe to `dist\`. Set the `SNAPLITE_TRACE` environment variable to a file path to log how long each step of a capture takes.
+This runs the tests and writes the exe to `dist\`. On Linux you need Rust, gcc and Python; `python3 tools/linux-packages.py` writes the packages to `dist/`. Set the `SNAPLITE_TRACE` environment variable to a file path to log how long each step of a capture takes.
 
 | Folder | Contents |
 |---|---|
-| `src/SnapLite/App` | Start-up, tray icon and menu, shortcuts, pinned pictures and the settings window |
-| [`src/SnapLite/Strings.cs`](src/SnapLite/Strings.cs) | All user-visible text |
-| `src/SnapLite/Overlay` | Choosing an area, the toolbars and the drawing tools |
-| `src/SnapLite/Imaging` | Screen capture, finding windows and parts of apps, image files, the icons |
-| `src/SnapLite/Recording` | Screen recording |
-| `src/SnapLite/Interop` | Win32 and COM declarations |
-| `tests/SnapLite.Tests` | Tests |
+| `rust/crates/snaplite-core` | What needs nothing of the system: the overlay with its toolbars and drawing tools, the icons, settings, the logic of recording, GIF |
+| [`rust/crates/snaplite-core/src/strings.rs`](rust/crates/snaplite-core/src/strings.rs) | All user-visible text |
+| `rust/crates/snaplite` | The app: what is the same on every system, such as the layout of the settings, image files and the control of a recording |
+| `rust/crates/snaplite/src/platform/windows`, `…/linux` | The rest of it, once for each system: tray icon and menu, shortcuts, screen capture, finding windows, pinned pictures, and in `recording` the screen, sound and video |
 | `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/), written by `tools/website/build.mjs` |
-| `tools` | What draws the icon, renders the demo video, writes the website and compiles the shaders |
+| `tools` | What draws the icon, packs the app for Linux, puts the demo video together, writes the website and the list of licences, and compiles the shaders |
+
+SnapLite was written in C# up to 1.6.1. That code is at the tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
+macOS is still to come: see [the plan](PLAN-RUST.md).
 
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome.
 
-- **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with your Windows version, the number of monitors and their scaling, and what you did. Reports from Windows 10 and from several monitors help most, as neither has been tested yet.
+- **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with the version of your system (on Linux also the desktop), the number of monitors and their scaling, and what you did. Reports from Windows 10 and from several monitors help most, as neither has been tested yet.
 - **Code:** for anything larger than a fix, open an issue first. Run `.\build.ps1 -Test` before you send a pull request. SnapLite is meant to stay small and to work offline, so changes that add a dependency or use the network need a good reason.
-- **Translations:** all texts are in [Strings.cs](src/SnapLite/Strings.cs), with the languages side by side. A missing translation is a compile error. The texts of the website are in [build.mjs](tools/website/build.mjs).
-- **Demo video:** `node tools/intro-video/render.mjs` lets SnapLite's own code draw its interface along a script, over a made-up desktop. It needs Node 22 or later, ffmpeg on the PATH, and Edge or Chrome. Run it again when the interface changes, then `node tools/website/build.mjs`.
+- **Translations:** all texts are in [strings.rs](rust/crates/snaplite-core/src/strings.rs), with the languages side by side. A missing translation is a compile error. The texts of the website are in [build.mjs](tools/website/build.mjs).
+- **Demo video:** `node tools/intro-video/render.mjs --reuse` puts it together from a made-up desktop and pictures of the interface. Those pictures were drawn by a program in C#, which is only at the tag `v1.6.1`; one in Rust has to be written before the video can show a changed interface.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The app also contains open-source code of others, listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).

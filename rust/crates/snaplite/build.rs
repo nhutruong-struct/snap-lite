@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::{env, fs};
 
-const ICON: &str = "../../../src/SnapLite/Assets/app.ico";
+const ICON: &str = "assets/app.ico";
 const MANIFEST: &str = "assets/app.manifest";
 /// The number that Windows has for the icon of an app.
 const ICON_ID: u16 = 32512;

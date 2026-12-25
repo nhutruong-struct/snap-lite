@@ -10,9 +10,9 @@ mod front;
 mod keys;
 #[cfg(test)]
 mod looks;
-mod main_window;
+pub mod main_window;
 mod menu;
-mod overlay;
+pub mod overlay;
 mod pin;
 mod print_screen;
 mod recording;
@@ -21,7 +21,6 @@ mod registry;
 mod screen;
 mod settings_window;
 mod single_instance;
-mod state;
 mod text;
 mod tray;
 
@@ -37,7 +36,7 @@ use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerforma
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY};
-use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+use windows::Win32::UI::Shell::{FOLDERID_Pictures, FOLDERID_RoamingAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, GetCursorPos, GetWindowTextLengthW, GetWindowTextW, HICON, IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LoadCursorW,
     LoadImageW, MB_ICONWARNING, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW, RegisterClassExW, WINDOW_EX_STYLE, WNDCLASS_STYLES,
@@ -45,11 +44,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{GUID, HSTRING, PCWSTR};
 
+pub use explorer::show_file;
+pub use main_window as app;
+pub use std::env::current_exe as own_program;
+#[cfg(test)]
+pub use text::install_for_tests;
+
+use crate::recording_control::RECORDER;
+use crate::state;
+
 pub fn run() {
     crash::watch();
     letters::install(Box::new(text::GdiText::new()));
     // The recorder runs as a second process of the same exe, started by the tray app.
-    if std::env::args().nth(1).as_deref() == Some(recording::RECORDER) {
+    if std::env::args().nth(1).as_deref() == Some(RECORDER) {
         std::process::exit(recording::recorder::run());
     }
     let silent = std::env::args().any(|a| a == registry::AUTOSTART);
@@ -170,7 +178,7 @@ fn is_down(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(key.0 as i32) < 0 }
 }
 
-fn local_time() -> Moment {
+pub fn local_time() -> Moment {
     moment_of(unsafe { GetLocalTime() })
 }
 
@@ -194,6 +202,18 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
         CoTaskMemFree(Some(path.0.cast()));
         Some(copy.to_os_string().into())
     }
+}
+
+pub fn settings_folder() -> PathBuf {
+    known_folder(&FOLDERID_RoamingAppData).unwrap_or_default()
+}
+
+pub fn pictures_folder() -> PathBuf {
+    known_folder(&FOLDERID_Pictures).unwrap_or_default()
+}
+
+pub fn videos_folder() -> PathBuf {
+    known_folder(&FOLDERID_Videos).unwrap_or_default()
 }
 
 /// Hands back memory that is not in use, before the app sits idle, possibly for hours.

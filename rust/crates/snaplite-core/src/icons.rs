@@ -1,8 +1,9 @@
 //! All icons, as thin rounded lines on a 20×20 grid. Drawn rather than loaded: they stay sharp at every scale, take any
 //! colour, and there is no file to ship.
 
-use crate::canvas::Canvas;
+use crate::canvas::{Align, Canvas};
 use crate::geometry::{PointF, Rect};
+use crate::pixels::Bitmap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
@@ -54,6 +55,24 @@ pub enum Glyph {
     Folder,
     Info,
     Exit,
+}
+
+/// On an empty ground, with premultiplied alpha, as menus want it.
+pub fn picture(glyph: Glyph, size: i32, ink: u32) -> Vec<u32> {
+    // Drawing only goes over a picture. What an icon looks like on black and on white tells how much it covers.
+    let [black, white] = [0, 0x00FF_FFFF].map(|ground| {
+        let mut b = Bitmap::new(size, size);
+        b.fill(ground);
+        let area = b.bounds();
+        draw(&mut Canvas::new(&mut b.surface(), Align::Edges), glyph, area, ink, size as f32 / 20.0, 0);
+        b
+    });
+    let cover = |black: u32, white: u32| {
+        let green = |c: u32| c >> 8 & 255;
+        let alpha = 255 - green(white).saturating_sub(green(black));
+        alpha << 24 | black & 0x00FF_FFFF
+    };
+    black.iter().zip(white.iter()).map(|(&b, &w)| cover(b, w)).collect()
 }
 
 /// Draws an icon in the middle of an area.
@@ -300,6 +319,24 @@ pub fn draw(g: &mut Canvas, glyph: Glyph, area: Rect, ink: u32, scale: f32, fill
         Glyph::Exit => {
             g.arc(ink, w, x(3.4), y(3.8), 13.2 * k, 13.2 * k, -55.0, 290.0);
             g.lines(ink, w, &[p(10.0, 2.8), p(10.0, 9.4)]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_in_menus_have_soft_edges_and_an_empty_ground() {
+        for ink in [0xFFF1_F4F8, 0xFF1B_1E24] {
+            let pixels = picture(Glyph::Region, 27, ink);
+            let alphas: Vec<u32> = pixels.iter().map(|p| p >> 24).collect();
+            assert_eq!(alphas[0], 0);
+            assert!(alphas.iter().any(|&a| a > 200));
+            assert!(alphas.iter().any(|&a| a > 20 && a < 235));
+            // Premultiplied: no colour is brighter than its alpha.
+            assert!(pixels.iter().all(|p| (0..3).all(|i| p >> (8 * i) & 255 <= (p >> 24) + 1)));
         }
     }
 }

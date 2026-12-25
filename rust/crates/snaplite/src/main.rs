@@ -2,13 +2,33 @@
 //! on.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
-// Until the other systems are there too.
-#![cfg_attr(not(windows), allow(dead_code))]
 
+#[cfg(any(windows, target_os = "linux"))]
+mod error_log;
+#[cfg(any(windows, target_os = "linux"))]
 mod export;
+#[cfg(any(windows, target_os = "linux"))]
 mod platform;
+#[cfg(any(windows, target_os = "linux"))]
+mod recording_control;
+#[cfg(any(windows, target_os = "linux"))]
+mod regions;
+#[cfg(any(windows, target_os = "linux"))]
+mod settings_layout;
+#[cfg(target_os = "linux")]
+mod settings_view;
+#[cfg(any(windows, target_os = "linux"))]
+mod state;
+#[cfg(any(windows, target_os = "linux"))]
 mod trace;
 
+#[cfg(any(windows, target_os = "linux"))]
 fn main() {
     platform::run();
+}
+
+// Until macOS is there too.
+#[cfg(not(any(windows, target_os = "linux")))]
+fn main() {
+    eprintln!("SnapLite does not run on this system yet.");
 }

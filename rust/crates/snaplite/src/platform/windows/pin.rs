@@ -21,11 +21,11 @@ use windows::core::{PCWSTR, w};
 use super::clipboard::Content;
 use super::dib::Dib;
 use super::menu::PopupMenu;
-use super::state::settings;
 use super::{
     appearance, crash, create_window, dialogs, from_win, is_down, main_window, point_in, register_class_with, to_win, trim_memory, warn,
 };
 use crate::export::Picture;
+use crate::state::settings;
 
 const CLASS: PCWSTR = w!("SnapLite.Pin");
 const EDGE: i32 = 1;

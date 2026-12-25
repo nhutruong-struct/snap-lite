@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows</title>
-<meta name="description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 2,3 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
+<meta name="description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 1,1 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
 <link rel="canonical" href="https://nhutruong-struct.github.io/snap-lite/vi/">
 <link rel="alternate" hreflang="en" href="https://nhutruong-struct.github.io/snap-lite/">
 <link rel="alternate" hreflang="vi" href="https://nhutruong-struct.github.io/snap-lite/vi/">
@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="SnapLite">
 <meta property="og:locale" content="vi_VN">
 <meta property="og:title" content="SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows">
-<meta property="og:description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 2,3 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
+<meta property="og:description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 1,1 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
 <meta property="og:url" content="https://nhutruong-struct.github.io/snap-lite/vi/">
 <meta property="og:image" content="https://nhutruong-struct.github.io/snap-lite/media/poster-vi.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -195,7 +195,7 @@
   <svg class="art" aria-hidden="true"></svg>
   <div class="wrap stage">
     <div class="words">
-      <h1>Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 2,3 MB</h1>
+      <h1>Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1,1 MB</h1>
       <p>SnapLite nằm chờ cạnh đồng hồ và mở ra khi bạn nhấn Print Screen. Miễn phí, mã nguồn mở, ảnh và video chỉ nằm trên máy của bạn.</p>
       <div class="frame" aria-hidden="true"><span class="size"></span><i style="left:0%;top:0%"></i><i style="left:0%;top:50%"></i><i style="left:0%;top:100%"></i><i style="left:50%;top:0%"></i><i style="left:50%;top:100%"></i><i style="left:100%;top:0%"></i><i style="left:100%;top:50%"></i><i style="left:100%;top:100%"></i></div>
     </div>
@@ -294,12 +294,12 @@
 <section id="light"><div class="wrap">
   <h2>Chạy mà như không chạy</h2>
   <dl class="figures">
-    <div><dt>Dung lượng tệp exe</dt><dd>2,3 MB</dd><dd>Không cần cài .NET.</dd></div>
-    <div><dt>Bộ nhớ khi chờ</dt><dd>3,5 MB</dd><dd>Bộ nhớ riêng khi mở cùng Windows; tới 5,5 MB sau khi chụp.</dd></div>
-    <div><dt>CPU khi chờ</dt><dd>0%</dd><dd>0 ms trong 3 giây.</dd></div>
+    <div><dt>Dung lượng tệp exe</dt><dd>1,1 MB</dd><dd>Không cần cài thêm gì.</dd></div>
+    <div><dt>Bộ nhớ khi chờ</dt><dd>1,8 MB</dd><dd>Bộ nhớ riêng khi mở cùng Windows; 4,9 MB sau khi chạy hơn 8 giờ.</dd></div>
+    <div><dt>CPU khi chờ</dt><dd>0%</dd><dd>0 ms trong 20 giây.</dd></div>
     <div><dt>Từ lúc nhấn phím tới lúc chọn được</dt><dd>0,2 giây</dd><dd>143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.</dd></div>
   </dl>
-  <p>Viết bằng C#, biên dịch thẳng ra mã máy, chỉ dùng những gì Windows có sẵn, không thêm thư viện nào khác. Cách đo các con số nằm trong <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).</p>
+  <p>Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong tệp exe. Cách đo các con số nằm trong <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).</p>
 </div></section>
 
 <section id="shortcuts" style="padding-top:0"><div class="wrap">
@@ -329,7 +329,7 @@
 <section class="source" id="build"><div class="wrap duo">
   <div>
     <h2>Đọc, sửa và tự build</h2>
-    <p>Toàn bộ mã nguồn nằm trên <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a> theo giấy phép MIT. Bạn cần .NET 10 SDK và Visual Studio có bộ công cụ build C++. Rất hoan nghênh báo lỗi và pull request.</p>
+    <p>Toàn bộ mã nguồn nằm trên <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a> theo giấy phép MIT. Bạn cần Rust và Visual Studio có bộ công cụ build C++. Rất hoan nghênh báo lỗi và pull request.</p>
   </div>
   <pre tabindex="0"><code>git clone https://github.com/nhutruong-struct/snap-lite.git
 cd snap-lite

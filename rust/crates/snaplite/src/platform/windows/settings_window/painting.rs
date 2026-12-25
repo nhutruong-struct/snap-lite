@@ -22,8 +22,8 @@ use windows::core::{PCWSTR, w};
 
 use super::super::dib::Dib;
 use super::super::{app_icon, appearance, from_win, window_text};
-use super::layout::{ABOUT_ICON, Card, Control, Kind, NAV_WIDTH, Page, START_ICON};
 use super::{STATE, client, control_of, invalidate, is_field, is_start, items, page, px, px_rect, send};
+use crate::settings_layout::{ABOUT_ICON, Card, Control, Kind, NAV_WIDTH, Page, START_ICON};
 
 #[derive(Clone, Copy, Default)]
 pub struct Fonts {

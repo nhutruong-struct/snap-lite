@@ -1,12 +1,6 @@
-//! Finds the regions inside an app's window, such as its side bar, toolbar or document, by asking UI Automation. Apps answer at
-//! their own pace, so everything happens on a thread of its own and only the latest request counts.
+//! What UI Automation tells about the parts of an app's window.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread;
-use std::time::{Duration, Instant};
-
-use snaplite_core::geometry::{Point, Rect};
+use snaplite_core::geometry::Rect;
 use snaplite_core::overlay::AppWindow;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
@@ -16,240 +10,90 @@ use windows::Win32::UI::Accessibility::{
 };
 
 use super::from_win;
+use crate::regions::{MAX_CHILDREN, PATIENCE, Parts};
 
-const MAX_DEPTH: usize = 64;
-const MAX_CHILDREN: i32 = 2000;
-const MIN_SIZE: i32 = 8;
-const TIMEOUT_MS: u32 = 1000;
+/// Keeps COM ready on a thread. Everything made with it has to be gone before.
+struct Com;
 
-/// Browsers and apps built on them list their regions only after someone asks, and need a moment for it. So the first answers
-/// are not final: ask again this long after the first time.
-const ASK_AGAIN_MS: [u64; 4] = [250, 600, 1200, 2500];
-
-#[derive(Default)]
-struct Wanted {
-    next: Option<(AppWindow, Point)>,
-    stop: bool,
-}
-
-#[derive(Default)]
-struct Shared {
-    wanted: Mutex<Wanted>,
-    changed: Condvar,
-}
-
-impl Shared {
-    fn wanted(&self) -> MutexGuard<'_, Wanted> {
-        self.wanted.lock().unwrap_or_else(PoisonError::into_inner)
+impl Com {
+    /// Not the thread type of the main thread: UI Automation asks for one without a message loop.
+    fn new() -> Option<Self> {
+        // SAFETY: undone when it is dropped, on the same thread.
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok().then_some(Self)
     }
 }
 
-/// Dropping it ends the search.
-pub struct RegionFinder(Arc<Shared>);
-
-impl RegionFinder {
-    /// `screen` is the captured area; points and regions are relative to its top left corner. `found` receives the window and
-    /// its regions at the point, from outside to inside, on another thread.
-    pub fn new(screen: Rect, found: impl Fn(isize, Vec<Rect>) + Send + 'static) -> Self {
-        let shared = Arc::new(Shared::default());
-        let theirs = shared.clone();
-        // Nobody waits for it, so that an app that does not answer cannot keep SnapLite from exiting. Without it, whole windows
-        // can still be picked.
-        let _ = thread::Builder::new().name("Regions".into()).stack_size(512 * 1024).spawn(move || {
-            // SAFETY: not the thread type of the main thread: UI Automation asks for one without a message loop. Everything it
-            // made is gone before the end.
-            unsafe {
-                if CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() {
-                    if let Ok(mut search) = Search::new(screen, &theirs) {
-                        search.run(found);
-                    }
-                    CoUninitialize();
-                }
-            }
-        });
-        Self(shared)
-    }
-
-    pub fn request(&self, window: AppWindow, p: Point) {
-        self.0.wanted().next = Some((window, p));
-        self.0.changed.notify_one();
-    }
-}
-
-impl Drop for RegionFinder {
+impl Drop for Com {
     fn drop(&mut self) {
-        self.0.wanted().stop = true;
-        self.0.changed.notify_one();
+        // SAFETY: it was initialized on this thread.
+        unsafe { CoUninitialize() };
     }
 }
 
-/// An element of the app. Its children are fetched when the mouse first gets there, and kept.
-struct Node {
-    element: IUIAutomationElement,
-    bounds: Rect,
-    children: Option<Vec<Node>>,
-}
-
-struct Tree {
-    opened: Instant,
-    root: Option<Node>,
-    times_asked_again: usize,
-}
-
-impl Tree {
-    fn expires(&self) -> Option<Instant> {
-        ASK_AGAIN_MS.get(self.times_asked_again).map(|&ms| self.opened + Duration::from_millis(ms))
-    }
-
-    fn is_expired(&self) -> bool {
-        self.expires().is_some_and(|at| at <= Instant::now())
-    }
-}
-
-struct Search<'a> {
+pub struct Automation {
     screen: Rect,
-    shared: &'a Shared,
     automation: IUIAutomation2,
     request: IUIAutomationCacheRequest,
     everything: IUIAutomationCondition,
-    windows: HashMap<isize, Tree>,
+    /// The last one, so that it goes last.
+    _com: Com,
 }
 
-/// The way to the smallest region at a point.
-struct Way {
-    p: Point,
-    path: Vec<Rect>,
-    best: Vec<Rect>,
-}
-
-fn size(r: Rect) -> i64 {
-    r.width() as i64 * r.height() as i64
-}
-
-impl<'a> Search<'a> {
-    fn new(screen: Rect, shared: &'a Shared) -> windows::core::Result<Self> {
+impl Automation {
+    /// `screen` is the captured area.
+    pub fn new(screen: Rect) -> Option<Self> {
+        let com = Com::new()?;
         // SAFETY: COM is ready on this thread.
-        unsafe {
-            let automation: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
-            automation.SetConnectionTimeout(TIMEOUT_MS)?;
-            automation.SetTransactionTimeout(TIMEOUT_MS)?;
-            let request = automation.CreateCacheRequest()?;
-            request.AddProperty(UIA_BoundingRectanglePropertyId)?;
-            let everything = automation.CreateTrueCondition()?;
-            Ok(Self { screen, shared, automation, request, everything, windows: HashMap::new() })
-        }
-    }
-
-    fn run(&mut self, found: impl Fn(isize, Vec<Rect>)) {
-        let mut current: Option<(AppWindow, Point)> = None;
-        let mut known = Vec::new();
-        while let Some((now, asked)) = self.next(current) {
-            current = Some(now);
-            let regions = self.regions_at(now.0, now.1);
-            if asked || regions != known {
-                found(now.0.handle, regions.clone());
-            }
-            known = regions;
-        }
-    }
-
-    /// Waits until there is something to look for: a new request, or the last one again because the app may know more by now.
-    /// `None` when the search is over.
-    fn next(&self, current: Option<(AppWindow, Point)>) -> Option<((AppWindow, Point), bool)> {
-        let again = current.and_then(|c| self.windows.get(&c.0.handle)?.expires());
-        let mut wanted = self.shared.wanted();
-        loop {
-            if wanted.stop {
-                return None;
-            }
-            if let Some(next) = wanted.next.take() {
-                return Some((next, true));
-            }
-            let wait = again.map(|at| at.saturating_duration_since(Instant::now()));
-            wanted = match (current, wait) {
-                (Some(current), Some(Duration::ZERO)) => return Some((current, false)),
-                (_, Some(wait)) => self.shared.changed.wait_timeout(wanted, wait).unwrap_or_else(PoisonError::into_inner).0,
-                (_, None) => self.shared.changed.wait(wanted).unwrap_or_else(PoisonError::into_inner),
-            };
-        }
-    }
-
-    fn regions_at(&mut self, window: AppWindow, p: Point) -> Vec<Rect> {
-        let mut tree = self.windows.remove(&window.handle).unwrap_or_else(|| Tree {
-            opened: Instant::now(),
-            root: self.open(window),
-            times_asked_again: 0,
-        });
-        if tree.is_expired() {
-            while tree.is_expired() {
-                tree.times_asked_again += 1;
-            }
-            tree.root = self.open(window);
-        }
-        let mut way = Way { p, path: Vec::new(), best: Vec::new() };
-        if let Some(root) = &mut tree.root {
-            self.explore(root, &mut way, window);
-        }
-        self.windows.insert(window.handle, tree);
-        way.best
-    }
-
-    /// Layers can cover each other, and some are empty, so all of them are followed to find the smallest region.
-    fn explore(&self, node: &mut Node, way: &mut Way, window: AppWindow) {
-        if let Some(&last) = way.path.last()
-            && way.best.last().is_none_or(|&best| size(last) < size(best))
-        {
-            way.best.clone_from(&way.path);
-        }
-        if way.path.len() == MAX_DEPTH || self.is_outdated(window) {
-            return;
-        }
-        if node.children.is_none() {
-            node.children = Some(self.children_of(node).unwrap_or_default());
-        }
-        let p = way.p;
-        for child in node.children.iter_mut().flatten().filter(|c| c.bounds.contains(p)) {
-            way.path.push(child.bounds);
-            self.explore(child, way, window);
-            way.path.pop();
-        }
-    }
-
-    /// The user has moved on to another window or closed the overlay.
-    fn is_outdated(&self, window: AppWindow) -> bool {
-        let wanted = self.shared.wanted();
-        wanted.stop || wanted.next.is_some_and(|next| next.0.handle != window.handle)
-    }
-
-    fn open(&self, window: AppWindow) -> Option<Node> {
-        let element = unsafe { self.automation.ElementFromHandle(HWND(window.handle as *mut _)) }.ok()?;
-        Some(Node { element, bounds: window.bounds, children: None })
+        let made = unsafe {
+            || -> windows::core::Result<_> {
+                let automation: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+                automation.SetConnectionTimeout(PATIENCE.as_millis() as u32)?;
+                automation.SetTransactionTimeout(PATIENCE.as_millis() as u32)?;
+                let request = automation.CreateCacheRequest()?;
+                request.AddProperty(UIA_BoundingRectanglePropertyId)?;
+                let everything = automation.CreateTrueCondition()?;
+                Ok((automation, request, everything))
+            }()
+        };
+        let (automation, request, everything) = made.ok()?;
+        Some(Self { screen, automation, request, everything, _com: com })
     }
 
     /// Asks the app for all children and their positions in one go.
-    fn children_of(&self, parent: &Node) -> windows::core::Result<Vec<Node>> {
+    fn children_of(&self, parent: &IUIAutomationElement) -> windows::core::Result<Vec<(IUIAutomationElement, Rect)>> {
         // SAFETY: calls of COM objects that live on this thread.
         unsafe {
-            let all = parent.element.FindAllBuildCache(TreeScope_Children, &self.everything, &self.request)?;
-            let mut nodes = Vec::new();
-            for i in 0..all.Length()?.min(MAX_CHILDREN) {
+            let all = parent.FindAllBuildCache(TreeScope_Children, &self.everything, &self.request)?;
+            let mut found = Vec::new();
+            for i in 0..all.Length()?.min(MAX_CHILDREN as i32) {
                 let Ok(element) = all.GetElement(i) else { continue };
                 let Ok(r) = element.CachedBoundingRectangle() else { continue };
-                // Scrolled content can reach far outside the part of the window it is seen through.
-                let bounds = from_win(r).offset(-self.screen.l, -self.screen.t).intersect(parent.bounds);
-                if bounds.width() >= MIN_SIZE && bounds.height() >= MIN_SIZE {
-                    nodes.push(Node { element, bounds, children: None });
-                }
+                found.push((element, from_win(r).offset(-self.screen.l, -self.screen.t)));
             }
-            Ok(nodes)
+            Ok(found)
         }
+    }
+}
+
+impl Parts for Automation {
+    type Part = IUIAutomationElement;
+
+    fn of_window(&mut self, window: AppWindow) -> Option<IUIAutomationElement> {
+        // SAFETY: a window that is gone is refused.
+        unsafe { self.automation.ElementFromHandle(HWND(window.handle as *mut _)) }.ok()
+    }
+
+    fn inside(&mut self, part: &IUIAutomationElement) -> Vec<(IUIAutomationElement, Rect)> {
+        self.children_of(part).unwrap_or_default()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{Receiver, channel};
+    use std::time::{Duration, Instant};
 
+    use snaplite_core::geometry::Point;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SW_SHOWNOACTIVATE, ShowWindow, WINDOW_EX_STYLE,
         WS_CHILD, WS_EX_TOOLWINDOW, WS_VISIBLE,
@@ -258,6 +102,7 @@ mod tests {
 
     use super::super::create_window;
     use super::*;
+    use crate::regions::RegionFinder;
 
     /// The window has to answer meanwhile.
     fn wait_for(answers: &Receiver<(isize, Vec<Rect>)>) -> Option<(isize, Vec<Rect>)> {
@@ -290,7 +135,7 @@ mod tests {
         let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
 
         let (tell, answers) = channel();
-        let finder = RegionFinder::new(screen, move |window, regions| _ = tell.send((window, regions)));
+        let finder = RegionFinder::new(move || Automation::new(screen), move |window, regions| _ = tell.send((window, regions)));
         let app = AppWindow { handle: window.0 as isize, bounds: Rect::from_size(0, 0, 1000, 800) };
         let side = Rect::from_size(0, 100, 200, 700);
         for (p, regions) in [

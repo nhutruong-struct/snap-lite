@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SnapLite: capture, mark up and record your screen on Windows</title>
-<meta name="description" content="Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 2.3 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.">
+<meta name="description" content="Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 1.1 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.">
 <link rel="canonical" href="https://nhutruong-struct.github.io/snap-lite/">
 <link rel="alternate" hreflang="en" href="https://nhutruong-struct.github.io/snap-lite/">
 <link rel="alternate" hreflang="vi" href="https://nhutruong-struct.github.io/snap-lite/vi/">
@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="SnapLite">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="SnapLite: capture, mark up and record your screen on Windows">
-<meta property="og:description" content="Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 2.3 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.">
+<meta property="og:description" content="Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 1.1 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.">
 <meta property="og:url" content="https://nhutruong-struct.github.io/snap-lite/">
 <meta property="og:image" content="https://nhutruong-struct.github.io/snap-lite/media/poster-en.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -195,7 +195,7 @@
   <svg class="art" aria-hidden="true"></svg>
   <div class="wrap stage">
     <div class="words">
-      <h1>Capture, mark up and record your screen with one 2.3 MB app</h1>
+      <h1>Capture, mark up and record your screen with one 1.1 MB app</h1>
       <p>SnapLite waits next to the clock and opens when you press Print Screen. It is free and open source, and your pictures and videos stay on your computer.</p>
       <div class="frame" aria-hidden="true"><span class="size"></span><i style="left:0%;top:0%"></i><i style="left:0%;top:50%"></i><i style="left:0%;top:100%"></i><i style="left:50%;top:0%"></i><i style="left:50%;top:100%"></i><i style="left:100%;top:0%"></i><i style="left:100%;top:50%"></i><i style="left:100%;top:100%"></i></div>
     </div>
@@ -294,12 +294,12 @@
 <section id="light"><div class="wrap">
   <h2>You will not notice it is running</h2>
   <dl class="figures">
-    <div><dt>Size of the exe</dt><dd>2.3 MB</dd><dd>Needs no .NET installation.</dd></div>
-    <div><dt>Memory while it waits</dt><dd>3.5 MB</dd><dd>Private memory when it started with Windows; up to 5.5 MB after a capture.</dd></div>
-    <div><dt>CPU while it waits</dt><dd>0%</dd><dd>0 ms over 3 seconds.</dd></div>
+    <div><dt>Size of the exe</dt><dd>1.1 MB</dd><dd>Nothing else has to be installed.</dd></div>
+    <div><dt>Memory while it waits</dt><dd>1.8 MB</dd><dd>Private memory when it started with Windows; 4.9 MB after running for more than 8 hours.</dd></div>
+    <div><dt>CPU while it waits</dt><dd>0%</dd><dd>0 ms over 20 seconds.</dd></div>
     <div><dt>From the key to the overlay</dt><dd>0.2 s</dd><dd>143 to 196 ms on a 5120×2626 screen, version 1.0.0.</dd></div>
   </dl>
-  <p>It is written in C#, compiled to native code, and built on what Windows already has, without any other library. How the numbers were measured is in the <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/PLAN.md">design notes</a>.</p>
+  <p>It is written in Rust, compiled to native code, and built on what Windows already has, with only a few small libraries inside the exe. How the numbers were measured is in the <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/PLAN.md">design notes</a>.</p>
 </div></section>
 
 <section id="shortcuts" style="padding-top:0"><div class="wrap">
@@ -329,7 +329,7 @@
 <section class="source" id="build"><div class="wrap duo">
   <div>
     <h2>Read it, change it, build it</h2>
-    <p>All of it is on <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a> under the MIT license. You need the .NET 10 SDK and Visual Studio with the C++ build tools. Bug reports and pull requests are welcome.</p>
+    <p>All of it is on <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a> under the MIT license. You need Rust and Visual Studio with the C++ build tools. Bug reports and pull requests are welcome.</p>
   </div>
   <pre tabindex="0"><code>git clone https://github.com/nhutruong-struct/snap-lite.git
 cd snap-lite

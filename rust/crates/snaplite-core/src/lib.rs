@@ -10,6 +10,7 @@ pub mod overlay;
 pub mod pixels;
 pub mod raster;
 pub mod recording;
+pub mod scaling;
 pub mod stamp;
 pub mod strings;
 pub mod taskbars;

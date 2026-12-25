@@ -26,10 +26,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::HSTRING;
 
 use super::super::dib::Dib;
-use super::super::state::settings;
 use super::super::{crash, create_window, from_win, mouse, now, point_in, register_class, screen};
 use super::session::{Event, RecordingSession};
 use super::{BAR_CLASS, countdown, discard, is_over, keep_out_of_captures, place_in, tip};
+use crate::state::settings;
 
 /// The app has said something.
 const HEARD: u32 = WM_APP + 1;

@@ -29,14 +29,15 @@ use windows::core::{PCWSTR, w};
 
 use super::clipboard::{self, Content};
 use super::dib::Dib;
-use super::regions::RegionFinder;
-use super::state::settings;
+use super::regions::Automation;
 use super::{
-    crash, create_window, dialogs, front, is_down, keys, local_time, main_window, mouse, pin, point_in, recording, register_class, screen,
-    to_win, trim_memory, warn,
+    crash, create_window, dialogs, front, is_down, keys, local_time, main_window, mouse, pin, point_in, register_class, screen, to_win,
+    trim_memory, warn,
 };
 use crate::export::Picture;
-use crate::trace;
+use crate::regions::RegionFinder;
+use crate::state::settings;
+use crate::{recording_control, trace};
 
 const CLASS: PCWSTR = w!("SnapLite.Overlay");
 const TILE_ROWS: i32 = 256;
@@ -122,7 +123,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let overlay = Overlay::new(image, settings.style, screen::monitors(area), options);
     register_class(CLASS, window_proc, HICON::default());
     let hwnd = create_window(CLASS, "SnapLite", WS_EX_TOPMOST | WS_EX_TOOLWINDOW, area).map_err(|e| strings::window_failed(e.code().0))?;
-    let _ = unsafe { ImmAssociateContext(hwnd, HIMC::default()) };
+    enable_ime(hwnd, false);
     let window = Window {
         hwnd,
         purpose,
@@ -183,7 +184,7 @@ pub fn hide() {
 /// Nothing was chosen, if there was something to choose.
 pub fn close() {
     if close_window() == Some(Purpose::Record) {
-        recording::control::chosen(None);
+        recording_control::chosen(None);
     }
 }
 
@@ -212,6 +213,16 @@ fn close_window() -> Option<Purpose> {
 
 // ---- what the overlay is told, and what it asks for
 
+fn enable_ime(hwnd: HWND, on: bool) {
+    unsafe {
+        if on {
+            let _ = ImmAssociateContextEx(hwnd, HIMC::default(), IACE_DEFAULT);
+        } else {
+            ImmAssociateContext(hwnd, HIMC::default());
+        }
+    }
+}
+
 /// Tells the overlay something, then shows what changed and does what it asks for.
 fn act<R>(tell: impl FnOnce(&mut Overlay) -> R) -> Option<R> {
     let (result, requests, ime) = with(|w| {
@@ -226,13 +237,7 @@ fn act<R>(tell: impl FnOnce(&mut Overlay) -> R) -> Option<R> {
         (result, w.overlay.take_requests(), ime)
     })?;
     if let Some((hwnd, on)) = ime {
-        unsafe {
-            if on {
-                let _ = ImmAssociateContextEx(hwnd, HIMC::default(), IACE_DEFAULT);
-            } else {
-                ImmAssociateContext(hwnd, HIMC::default());
-            }
-        }
+        enable_ime(hwnd, on);
     }
     requests.into_iter().for_each(perform);
     Some(result)
@@ -282,7 +287,7 @@ fn perform(request: Request) {
         Request::Record(area) => {
             remember(area);
             close_window();
-            recording::control::chosen(Some(LAST.get()));
+            recording_control::chosen(Some(LAST.get()));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
@@ -318,12 +323,13 @@ fn find_regions(window: AppWindow, p: Point) {
             return;
         }
         let finder = w.finder.get_or_insert_with(|| {
-            let (found, hwnd) = (w.found.clone(), w.hwnd.0 as isize);
-            RegionFinder::new(w.screen, move |window, regions| {
+            let (screen, found, hwnd) = (w.screen, w.found.clone(), w.hwnd.0 as isize);
+            let found = move |window, regions| {
                 *found.lock().unwrap_or_else(PoisonError::into_inner) = Some((window, regions));
                 // The window may be gone by now, which does no harm.
                 let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), REGIONS_FOUND, WPARAM(0), LPARAM(0)) };
-            })
+            };
+            RegionFinder::new(move || Automation::new(screen), found)
         });
         finder.request(window, p);
     });
@@ -512,5 +518,28 @@ impl Window {
             self.overlay.paint(&mut tile.bitmap.surface_for(band));
             tile.copy_to(dc, band);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_input_method_can_be_turned_off_and_on_again() {
+        let hwnd =
+            unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WS_POPUP, 0, 0, 10, 10, None, None, None, None) }.unwrap();
+        let has_ime = || unsafe {
+            let context = ImmGetContext(hwnd);
+            let _ = ImmReleaseContext(hwnd, context);
+            !context.is_invalid()
+        };
+        let at_first = has_ime();
+        enable_ime(hwnd, false);
+        let off = has_ime();
+        enable_ime(hwnd, true);
+        let on = has_ime();
+        let _ = unsafe { DestroyWindow(hwnd) };
+        assert_eq!((at_first, off, on), (true, false, true));
     }
 }

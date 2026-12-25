@@ -15,7 +15,7 @@ const CHAPTERS = JSON.parse(readFileSync(join(docs, 'media/chapters.json'), 'utf
 // In the page itself, so that it also shows in previews that load nothing from the folder above.
 const LOGO = 'data:image/svg+xml,' + encodeURIComponent(readFileSync(join(docs, 'icon.svg'), 'utf8').replace(/\s*\n\s*/g, ''));
 
-// ---- icons, from Icons.cs
+// ---- icons, from icons.rs
 const line = (d, more = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d.startsWith('<') ? d : `<path d="${d}"/>`}${more}</svg>`;
 const ICON = {
   pen: line('M3.5 16.5L4.4 12.6L13.1 3.9L16.1 6.9L7.4 15.6zM11 6L14 9'),
@@ -47,8 +47,8 @@ function page(lang) {
   const url = SITE + (vi ? 'vi/' : ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const title = t('SnapLite: capture, mark up and record your screen on Windows', 'SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows');
   const description = t(
-    'Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 2.3 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.',
-    'Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 2,3 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.');
+    'Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 1.1 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.',
+    'Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 1,1 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.');
 
   /** A short silent clip that plays while it can be seen. */
   const clip = (name, label) => `<figure class="clip"><video muted loop playsinline preload="none" width="1280" height="720" poster="${base}media/${name}-${lang}.webp" aria-label="${label}"><source src="${base}media/${name}-${lang}.mp4" type="video/mp4"></video><button type="button" aria-label="${t('Pause the clip', 'Dừng đoạn phim')}">${ICON.pause}${ICON.play}</button></figure>`;
@@ -77,9 +77,9 @@ function page(lang) {
     [t('Ready when you stop', 'Dừng là có ngay'), t('It is encoded while you record. The folder opens with the new file selected.', 'Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.')],
   ];
   const figures = [
-    [t('2.3 MB', '2,3 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('Needs no .NET installation.', 'Không cần cài .NET.')],
-    [t('3.5 MB', '3,5 MB'), t('Memory while it waits', 'Bộ nhớ khi chờ'), t('Private memory when it started with Windows; up to 5.5 MB after a capture.', 'Bộ nhớ riêng khi mở cùng Windows; tới 5,5 MB sau khi chụp.')],
-    ['0%', t('CPU while it waits', 'CPU khi chờ'), t('0 ms over 3 seconds.', '0 ms trong 3 giây.')],
+    [t('1.1 MB', '1,1 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('Nothing else has to be installed.', 'Không cần cài thêm gì.')],
+    [t('1.8 MB', '1,8 MB'), t('Memory while it waits', 'Bộ nhớ khi chờ'), t('Private memory when it started with Windows; 4.9 MB after running for more than 8 hours.', 'Bộ nhớ riêng khi mở cùng Windows; 4,9 MB sau khi chạy hơn 8 giờ.')],
+    ['0%', t('CPU while it waits', 'CPU khi chờ'), t('0 ms over 20 seconds.', '0 ms trong 20 giây.')],
     [t('0.2 s', '0,2 giây'), t('From the key to the overlay', 'Từ lúc nhấn phím tới lúc chọn được'), t('143 to 196 ms on a 5120×2626 screen, version 1.0.0.', '143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.')],
   ];
   const or = t('or', 'hoặc');
@@ -323,7 +323,7 @@ function page(lang) {
   <svg class="art" aria-hidden="true"></svg>
   <div class="wrap stage">
     <div class="words">
-      <h1>${t('Capture, mark up and record your screen with one 2.3 MB app', 'Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 2,3 MB')}</h1>
+      <h1>${t('Capture, mark up and record your screen with one 1.1 MB app', 'Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1,1 MB')}</h1>
       <p>${t('SnapLite waits next to the clock and opens when you press Print Screen. It is free and open source, and your pictures and videos stay on your computer.', 'SnapLite nằm chờ cạnh đồng hồ và mở ra khi bạn nhấn Print Screen. Miễn phí, mã nguồn mở, ảnh và video chỉ nằm trên máy của bạn.')}</p>
       <div class="frame" aria-hidden="true"><span class="size"></span>${[0, 50, 100].flatMap(x => [0, 50, 100].map(y => x === 50 && y === 50 ? '' : `<i style="left:${x}%;top:${y}%"></i>`)).join('')}</div>
     </div>
@@ -397,7 +397,7 @@ function page(lang) {
   <dl class="figures">
     ${figures.map(([n, h, p]) => `<div><dt>${h}</dt><dd>${n}</dd><dd>${p}</dd></div>`).join('\n    ')}
   </dl>
-  <p>${t(`It is written in C#, compiled to native code, and built on what Windows already has, without any other library. How the numbers were measured is in the <a href="${REPO}/blob/master/PLAN.md">design notes</a>.`, `Viết bằng C#, biên dịch thẳng ra mã máy, chỉ dùng những gì Windows có sẵn, không thêm thư viện nào khác. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).`)}</p>
+  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows already has, with only a few small libraries inside the exe. How the numbers were measured is in the <a href="${REPO}/blob/master/PLAN.md">design notes</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong tệp exe. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).`)}</p>
 </div></section>
 
 <section id="shortcuts" style="padding-top:0"><div class="wrap">
@@ -418,7 +418,7 @@ function page(lang) {
 <section class="source" id="build"><div class="wrap duo">
   <div>
     <h2>${t('Read it, change it, build it', 'Đọc, sửa và tự build')}</h2>
-    <p>${t(`All of it is on <a href="${REPO}">GitHub</a> under the MIT license. You need the .NET 10 SDK and Visual Studio with the C++ build tools. Bug reports and pull requests are welcome.`, `Toàn bộ mã nguồn nằm trên <a href="${REPO}">GitHub</a> theo giấy phép MIT. Bạn cần .NET 10 SDK và Visual Studio có bộ công cụ build C++. Rất hoan nghênh báo lỗi và pull request.`)}</p>
+    <p>${t(`All of it is on <a href="${REPO}">GitHub</a> under the MIT license. You need Rust and Visual Studio with the C++ build tools. Bug reports and pull requests are welcome.`, `Toàn bộ mã nguồn nằm trên <a href="${REPO}">GitHub</a> theo giấy phép MIT. Bạn cần Rust và Visual Studio có bộ công cụ build C++. Rất hoan nghênh báo lỗi và pull request.`)}</p>
   </div>
   <pre tabindex="0"><code>git clone ${REPO}.git
 cd snap-lite

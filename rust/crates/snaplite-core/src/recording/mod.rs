@@ -8,6 +8,7 @@ pub mod flow;
 pub mod frame;
 pub mod gif;
 pub mod mixer;
+pub mod mp4;
 pub mod mp4_lengths;
 pub mod plan;
 pub mod pointer_path;

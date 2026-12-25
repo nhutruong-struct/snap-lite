@@ -11,6 +11,8 @@ pub struct TextEditor {
     text: String,
     /// Where the next letter goes, in bytes.
     caret: usize,
+    /// How many bytes before the caret an input method is still working on, and may replace.
+    draft: usize,
     pub color: u32,
     pub size: i32,
     pub caret_visible: bool,
@@ -18,7 +20,7 @@ pub struct TextEditor {
 
 impl TextEditor {
     pub fn new(position: Point, color: u32, size: i32) -> Self {
-        Self { position, text: String::new(), caret: 0, color, size, caret_visible: true }
+        Self { position, text: String::new(), caret: 0, draft: 0, color, size, caret_visible: true }
     }
 
     pub fn text(&self) -> &str {
@@ -45,6 +47,22 @@ impl TextEditor {
             self.position.x + text::width(&self.text[start..self.caret], self.font()),
             self.position.y + line * text::line_height(self.font()),
         )
+    }
+
+    /// Puts what an input method has made of the keys so far in the place of what it had made before. It is nothing once that is over.
+    pub fn compose(&mut self, s: &str) {
+        let start = self.caret - self.draft;
+        self.text.replace_range(start..self.caret, s);
+        (self.caret, self.draft) = (start + s.len(), s.len());
+    }
+
+    pub fn is_composing(&self) -> bool {
+        self.draft > 0
+    }
+
+    /// What the input method was working on stays as it is.
+    pub fn keep_draft(&mut self) {
+        self.draft = 0;
     }
 
     pub fn insert(&mut self, s: &str) {
@@ -89,6 +107,13 @@ impl TextEditor {
 
     pub fn draw(&self, s: &mut Surface) {
         text::draw(s, &self.text, self.position.x, self.position.y, self.font(), self.color);
+        if self.draft > 0 {
+            let (end, thickness) = (self.caret_position(), (self.size / 14).max(1));
+            let width = text::width(&self.text[self.line_start()..self.caret], self.font());
+            let start = text::width(&self.text[self.line_start()..self.caret - self.draft], self.font());
+            let y = end.y + text::line_height(self.font()) - thickness;
+            s.fill(Rect::from_size(end.x - (width - start), y, width - start, thickness), self.color & 0x00FF_FFFF);
+        }
         if !self.caret_visible {
             return;
         }
@@ -111,6 +136,26 @@ mod tests {
             let font = Font::typed(24);
             assert_eq!(t.caret_position(), Point::new(50 + text::width("x", font), 40 + text::line_height(font)), "{end:?}");
         }
+    }
+
+    #[test]
+    fn an_input_method_replaces_its_draft_until_it_is_done() {
+        let mut t = TextEditor::new(Point::default(), 0, 20);
+        t.insert("là t");
+        t.left();
+        for draft in ["V", "Vi", "Viê", "Việ", "Việt"] {
+            t.compose(draft);
+            assert!(t.is_composing());
+        }
+        assert_eq!(t.text(), "là Việtt");
+        t.compose("");
+        t.insert("Việt ");
+        assert!(!t.is_composing());
+        assert_eq!(t.text(), "là Việt t");
+        t.compose("n");
+        t.keep_draft();
+        t.compose("");
+        assert_eq!(t.text(), "là Việt nt");
     }
 
     #[test]

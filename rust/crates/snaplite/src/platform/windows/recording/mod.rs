@@ -4,7 +4,6 @@
 
 mod audio;
 mod clicks;
-pub mod control;
 pub mod countdown;
 mod discard;
 mod frame_painter;
@@ -26,8 +25,6 @@ use windows::core::{PCWSTR, w};
 
 use super::appearance;
 
-/// The argument that makes the exe a recorder.
-pub const RECORDER: &str = "--record";
 /// The window with the bar, by which other copies of the app see that something is recorded.
 pub const BAR_CLASS: PCWSTR = w!("SnapLite.Recorder");
 

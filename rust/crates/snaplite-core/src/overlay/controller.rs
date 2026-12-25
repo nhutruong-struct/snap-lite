@@ -509,13 +509,29 @@ impl Overlay {
     /// Letters typed by the user. Keys that write nothing, such as Enter, come with [`Self::key_down`].
     pub fn type_text(&mut self, text: &str) {
         if !text.is_empty() && !text.contains(char::is_control) {
-            self.insert_text(text);
+            self.edit_text(|t| {
+                t.compose("");
+                t.insert(text);
+            });
         }
+    }
+
+    /// What an input method has made of the keys so far, or nothing when it is done; then the text comes with [`Self::type_text`].
+    pub fn compose(&mut self, text: &str) {
+        self.edit_text(|t| t.compose(text));
+    }
+
+    /// Whether some of the text may still be replaced by the input method. Else it has to forget what it was working on.
+    pub fn is_composing(&self) -> bool {
+        self.typing.as_ref().is_some_and(TextEditor::is_composing)
     }
 
     /// Text from the clipboard, which may have several lines.
     pub fn insert_text(&mut self, text: &str) {
-        self.edit_text(|t| t.insert(text));
+        self.edit_text(|t| {
+            t.keep_draft();
+            t.insert(text);
+        });
     }
 
     pub fn blink_caret(&mut self) {
@@ -542,6 +558,9 @@ impl Overlay {
     }
 
     fn text_key(&mut self, key: Key) -> bool {
+        if self.is_composing() {
+            self.edit_text(TextEditor::keep_draft);
+        }
         match key {
             Key::Enter => self.edit_text(|t| t.insert("\n")),
             Key::Backspace => self.edit_text(TextEditor::backspace),
@@ -887,7 +906,7 @@ impl Overlay {
         }
         if wanted {
             let m = self.monitor_with_mouse();
-            let bar = StartBar::new(m.bounds, m.scale, self.setup.is_some(), !self.last.is_empty());
+            let bar = StartBar::new(m.bounds, m.scale, self.setup.is_some(), !self.windows.is_empty(), !self.last.is_empty());
             self.invalidate_panel(bar.panel, bar.scale);
             self.start = Some(bar);
         }

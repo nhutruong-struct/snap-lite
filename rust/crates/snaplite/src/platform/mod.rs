@@ -1,12 +1,15 @@
-//! What each system does in its own way.
+//! What each system does in its own way. All of them have the same few things for the rest of the app.
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "linux")]
+use linux as system;
 #[cfg(windows)]
-pub use windows::run;
+use windows as system;
 
-#[cfg(not(windows))]
-pub fn run() {
-    eprintln!("SnapLite does not run on this system yet.");
-}
+#[cfg(test)]
+pub use system::install_for_tests;
+pub use system::{app, local_time, overlay, own_program, pictures_folder, run, settings_folder, show_file, videos_folder};

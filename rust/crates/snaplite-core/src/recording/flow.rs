@@ -510,10 +510,11 @@ mod tests {
     }
 
     #[test]
-    fn without_media_foundation_the_user_is_told_to_add_the_media_feature_pack() {
+    fn without_an_encoder_the_user_is_told_what_to_install() {
         let r = report(RecordingEnd::NoMediaFoundation, RecordingIssues::NONE, "", false).unwrap();
-        assert!(r.title.contains("Media Feature Pack"));
-        assert!(r.text.contains("Media Feature Pack"));
+        let missing = if cfg!(windows) { "Media Feature Pack" } else { "GStreamer" };
+        assert!(r.title.contains(missing));
+        assert!(r.text.contains(missing));
         assert_eq!(r.file, None);
     }
 

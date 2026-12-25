@@ -89,7 +89,7 @@ fn write(picture: &Picture, path: &Path, format: ImageFormat, jpeg_quality: i32)
     file.flush()
 }
 
-fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_quality: i32) -> io::Result<()> {
+pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_quality: i32) -> io::Result<()> {
     match format {
         ImageFormat::Png => {
             let mut encoder = png::Encoder::new(to, picture.width, picture.height);

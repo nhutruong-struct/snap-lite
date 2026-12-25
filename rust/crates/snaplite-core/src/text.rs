@@ -140,6 +140,24 @@ pub fn measure(text: &str, font: Font) -> (i32, i32) {
     (widest, lines * line_height(font))
 }
 
+/// A text in lines of at most that width, if its words allow it.
+pub fn wrap(text: &str, room: i32, font: Font) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        // Japanese has no spaces, so it may break after every letter.
+        for word in paragraph.split_inclusive(|c: char| c == ' ' || c as u32 >= 0x3000) {
+            if !line.is_empty() && width((line.clone() + word).trim_end(), font) > room {
+                lines.push(line.trim_end().to_owned());
+                line.clear();
+            }
+            line.push_str(word);
+        }
+        lines.push(line.trim_end().to_owned());
+    }
+    lines
+}
+
 /// Draws text that may contain line breaks, with its top left corner at a point.
 pub fn draw(s: &mut Surface, text: &str, x: i32, y: i32, font: Font, argb: u32) {
     if s.area().is_empty() || text.is_empty() {
@@ -211,6 +229,17 @@ pub(crate) mod tests {
         }
 
         fn release(&self) {}
+    }
+
+    #[test]
+    fn long_texts_are_broken_into_lines_that_fit() {
+        let font = Font::label(14);
+        let text = "A rather long sentence that does not fit into one line.\n\n長い文章も同じように折り返されなければなりません。";
+        let lines = wrap(text, 120, font);
+        assert!(lines.len() > 6 && lines.iter().any(String::is_empty));
+        assert!(lines.iter().all(|l| width(l, font) <= 120), "{lines:?}");
+        let letters = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        assert_eq!(letters(&lines.concat()), letters(text));
     }
 
     #[test]

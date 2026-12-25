@@ -1,15 +1,14 @@
 // Renders the demo video in English and Vietnamese to docs/media/, with what the website and the README cut from it.
-// Needs Windows, Node 22+, the .NET SDK, ffmpeg, and Edge or Chrome.
+// Needs Node 22+, ffmpeg, and Edge or Chrome.
 //
-//   node tools/intro-video/render.mjs                              everything
-//   node tools/intro-video/render.mjs --lang vi                    only one language
-//   node tools/intro-video/render.mjs --lang vi --stills 3,12 out  single frames, to check the scene
-//   … --reuse                                                      without letting the app draw its pictures again
-//   … --cuts                                                       only what is cut from the videos
+//   node tools/intro-video/render.mjs --reuse                              everything
+//   node tools/intro-video/render.mjs --reuse --lang vi                    only one language
+//   node tools/intro-video/render.mjs --reuse --lang vi --stills 3,12 out  single frames, to check the scene
+//   node tools/intro-video/render.mjs --cuts                               only what is cut from the videos
 //
-// First the scene draws a made-up desktop, then the app draws its own interface over it (app/Program.cs), then the scene
-// puts everything together. The pictures in between stay in dist/intro-video/. Set BROWSER to use another Chromium
-// browser.
+// The scene puts a made-up desktop together with pictures of the interface in dist/intro-video/. SnapLite itself drew them,
+// with a program in C# (tools/intro-video/app) that is only at the tag v1.6.1, where this script runs it. The version in
+// Rust has none yet, so without --reuse there is nothing to do here. Set BROWSER to use another Chromium browser.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,13 +19,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const FPS = 30, WIDTH = 1920, HEIGHT = 1080, WINDOWS = 4;
-const here = fileURLToPath(new URL('.', import.meta.url)), media = resolve(here, '../../docs/media'), work = resolve(here, '../../dist/intro-video');
+const here = fileURLToPath(new URL('.', import.meta.url)), media = resolve(here, '../../docs/media');
 
 const { values: options, positionals: [stillsFolder, ...others] } = parseArgs({ allowPositionals: true,
   options: { lang: { type: 'string' }, stills: { type: 'string' }, reuse: { type: 'boolean' }, cuts: { type: 'boolean' } } });
 if (options.lang !== undefined && options.lang !== 'en' && options.lang !== 'vi') throw new Error('--lang is en or vi');
 if ((options.stills === undefined) !== (stillsFolder === undefined) || others.length) throw new Error('--stills takes times and one folder');
-const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts, reuse = cutsOnly || !!options.reuse;
+const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts;
+if (!cutsOnly && !options.reuse) throw new Error('The pictures of the interface can only be drawn at the tag v1.6.1, see above. Pass --reuse to use those in dist/intro-video/.');
 
 // Moments of the scene, see moment() there, with seconds after them.
 const POSTER = ['capture/copy', .4];
@@ -145,22 +145,7 @@ try {
   const { webSocketDebuggerUrl } = await retry(async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).json());
   control = await connect(webSocketDebuggerUrl);
 
-  if (!reuse) await program('dotnet', ['build', join(here, 'app'), '-c', 'Release', '-m:4', '-nodeReuse:false', '-v', 'q', '--nologo']);
   for (const lang of languages) {
-    const folder = join(work, lang);
-    if (!reuse) {
-      rmSync(folder, { recursive: true, force: true });
-      mkdirSync(folder, { recursive: true });
-      const scene = await openScene(port, control, `desktop&lang=${lang}`);
-      for (const kind of ['report', 'menu']) {
-        await scene.evaluate(`desktop('${kind}')`);
-        const png = await scene.picture();
-        await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', '-', '-pix_fmt', 'bgra', '-f', 'rawvideo', join(folder, `${kind}.raw`)], async to => to.end(png));
-      }
-      await scene.close();
-      await program(join(here, 'app/bin/Release/net10.0-windows/win-x64/SnapLite.IntroVideo.exe'), [folder, lang]);
-    }
-
     const scenes = await Promise.all(Array.from({ length: stills || cutsOnly ? 1 : WINDOWS }, () => openScene(port, control, `render&lang=${lang}`)));
     if (stills) {
       const to = resolve(stillsFolder);

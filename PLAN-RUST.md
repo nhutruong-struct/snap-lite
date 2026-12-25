@@ -1,6 +1,6 @@
 # SnapLite in Rust, for Windows, macOS and Linux: plan
 
-Status: approved by the owner on 2026-12-24, written against 1.6.1 (`5859757`). The shared core and the whole Windows app exist, to be tried by the owner; [section 10](#10-state) says what is done and what is next.
+Status: approved by the owner on 2026-12-24, written against 1.6.1 (`5859757`). The Windows app is done and is version 2.0.0; on 2026-12-25 the owner decided to make it the official one and to remove the C# code. The Linux app followed on the same day; sections 3 to 5 keep the plan for it as it was, and [section 11](#11-linux-as-it-was-built) says what became of it. [Section 10](#10-state) says what is done and what is next. "Today" below means 1.6.1.
 
 Marks: **[measured]** on this machine or counted in this repository; **[estimate]** not measured yet. A link is the source of what it stands on.
 
@@ -9,7 +9,7 @@ Marks: **[measured]** on this machine or counted in this repository; **[estimate
 1. **The whole app moves to Rust, in one code base.** What the app does (41% of today's lines) is written once; each system gets its own thin layer that calls its own APIs. No webview, no UI framework.
 2. **Windows users gain nothing they would notice.** The app already calls Windows directly and is already small. The port pays off only through macOS and Linux. If those are not really wanted, stay with C#.
 3. **The three versions will not be equal.** macOS can come close. On Linux, KDE can come close, while GNOME does not let an app see other windows or keep its recording bar out of a video (section 4).
-4. **The C# app stays the released one until the Rust app beats or equals it on Windows** in every number of section 7. Until then nothing changes for users.
+4. **The Rust app replaces the C# one as 2.0.0.** The C# code is only at the tag `v1.6.1`. A fix for 1.6.x, should one be needed, starts there.
 5. **First come three small trials (phase 0)**, because the largest unknowns are not in the language but in the overlay, the permissions and the shortcuts of macOS and GNOME.
 6. **A real Mac is needed** from phase 0.2 on. Linux can be tried in virtual machines.
 
@@ -63,7 +63,7 @@ Two crates, not one per system: the compiler already leaves out the other system
 |---|---|---|---|
 | **Painted window**: shows pixels, reports mouse, keys and typed text. The overlay, pin, recording bar, countdown, tooltip and discard dialog are all this one thing | Win32 window | `NSWindow` + `NSView`, text through `NSTextInputClient` | Wayland: layer-shell, or a full-screen window per monitor on GNOME |
 | **Screen**: monitors, still picture, windows from front to back | GDI, `EnumWindows` | `SCScreenshotManager`, window list | Screenshot portal; window list only where the desktop gives one |
-| **Regions** in an app | UI Automation | Accessibility API | none in the first version |
+| **Regions** in an app | UI Automation | Accessibility API | AT-SPI, where the desktop tells where windows are |
 | **Text**: measure and draw a line | GDI | CoreText | `parley` with the installed fonts |
 | **Shell**: tray and menu, shortcuts, notification, clipboard, file dialog, start at login, single instance | Win32 | `NSStatusItem`, Carbon `RegisterEventHotKey`, `SMAppService` | StatusNotifierItem (`ksni`), GlobalShortcuts portal, `.desktop` file |
 | **Recorder**: screen and sound in, file out | WGC, Direct3D 11, Media Foundation, WASAPI | ScreenCaptureKit, Metal, `AVAssetWriter` | ScreenCast portal, PipeWire, GStreamer |
@@ -92,7 +92,7 @@ Two crates, not one per system: the compiler already leaves out the other system
 |---|---|---|---|---|
 | Frozen overlay, region, all drawing tools, magnifier | ✔ | ✔ | ✔ | ◐ as full-screen windows, to be proven in 0.3 |
 | Select a window with a click | ✔ | ✔ | ◐ through a KWin script | ✘ GNOME tells no app where windows are |
-| Select a part of an app | ✔ | ◐ after allowing Accessibility | ✘ at first | ✘ |
+| Select a part of an app | ✔ | ◐ after allowing Accessibility | ◐ not in browsers; apps made with Qt only while accessibility is on | ✘ |
 | Shortcut | `PrtSc` | ◐ Macs have no such key: `⌘⇧2` | ◐ the user confirms it once | ◐ the user must first free `PrtSc` in GNOME's settings |
 | First use | nothing to allow | ◐ Screen Recording permission, asked again from time to time | ◐ possibly one question | ◐ one question for pictures, a picker for recording |
 | Copy, save, PNG/JPG | ✔ | ✔ | ✔ | ✔ |
@@ -135,9 +135,11 @@ Each phase ends with something that can be tried, and with a decision whether to
 3. Recorder: MP4 on the GPU and in memory, sound, pointer, clicks, clock, GIF, all endings in `PLAN.md`.
 4. Side by side with 1.6.1: the tests, the theme and language checks, the real exe on a real screen, all numbers of section 7.
 
-**Done when** every row of section 7 holds and the owner has used it for some days. Then it is released as 2.0.0 for Windows, first as a pre-release, and the C# code leaves `master`; the tag `v1.6.1` keeps it.
+**Done.** The plan was to let the owner use it for some days, then to release it as a pre-release and only then to remove the C# code. The owner chose to do all of it at once: 2.0.0 is a full release for Windows, and the C# code leaves `master` with it; the tag `v1.6.1` keeps it.
 
 ### Phase 3: macOS
+
+How it is done, step by step, is in [PLAN-MACOS.md](PLAN-MACOS.md). Where the two differ, that one counts.
 
 1. Painted window, screen, text, menu bar, shortcut, permission guide for the first start.
 2. Clipboard, export, pins, settings window, start at login, window list, Accessibility regions.
@@ -165,8 +167,8 @@ Phases 3 and 4 do not depend on each other and can swap places, for example if t
 ## 6. Working on it
 
 - The code lives in `rust/` on `master` and arrives in small pull requests. A branch kept for the whole port would drift away from fixes.
-- During phases 1 and 2 the C# app gets fixes only. Every new feature would have to be written twice.
-- A fix in C# comes with a test, and that test is ported too.
+- New features go into the Rust app.
+- A fix for 1.6.x starts from the tag `v1.6.1` and comes with a test, and that test is ported too.
 
 ## 7. Numbers that must hold
 
@@ -202,9 +204,11 @@ The whole Windows app **[measured]** on 2026-12-24 on the same screen. Recording
 
 | | 1.6.1 | Rust |
 |---|---|---|
-| Exe | 2,387,456 bytes | 1,180,160 bytes |
+| Exe | 2,387,456 bytes | 1,185,280 bytes (2.0.0) |
 | Private memory while waiting, after start at login | 3.56–3.58 MB | 1.80–1.82 MB |
 | … after the start window was shown | – | 2.35 MB |
+| … after running for 8.6 hours, on 2026-12-25 | – | 4.89 MB |
+| CPU while waiting | 0 ms over 3 s (1.5.0) | 0 ms over 20 s |
 | Private memory of the recorder | 209–212 MB, most of it the driver of the encoder | 204–207 MB |
 | Processor cycles of the recorder, five rounds | 167–191 million a second, median 189 | 178–223 million a second, median 191 |
 | Its share of a core as Windows samples it, seven rounds | 3.1–8.0%, median 5.3% | 6.1–10.4%, median 7.6% |
@@ -231,22 +235,62 @@ The cycles are the better measure: Windows samples the share of a core at its cl
 | 2 | A Mac to test on | Settled. Still to be checked: Apple silicon with macOS 15 or later |
 | 3 | Apple Developer Program, [99 USD a year](https://developer.apple.com/programs/whats-included/) | Settled |
 | 4 | macOS or Linux first after Windows | macOS: fewer differences and one desktop instead of several |
-| 5 | New features meanwhile | Fixes only until 2.0.0 |
+| 5 | New features meanwhile | Fixes only until 2.0.0 (settled: the C# code is gone) |
 
 ## 10. State
 
 | Phase | Done | Open |
 |---|---|---|
 | 0.1 | all | |
-| 0.2, 0.3 | | all |
-| 1 | `snaplite-core`. CI (`.github/workflows/rust.yml`), started by hand: Windows, Linux and the licences pass for `0b74ebb` | The run on macOS was cancelled, so nothing is known about it. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
-| 2.1 to 2.3 | everything that 1.6.1 does | |
-| 2.4 | On one PC with Windows 11, one screen and an NVIDIA encoder: tests, looks, and the real exe driven by messages | Use by the owner. Windows 10, several monitors, a microphone, encoders of Intel and AMD, a real press of `PrtSc`, taking over from 1.6.1, longer recordings |
+| 0.2 | | all |
+| 0.3 | answered by phase 4 itself: every cell "to be proven" was tried | |
+| 1 | `snaplite-core`. CI (`.github/workflows/rust.yml`), started by hand: Windows, Linux and the licences pass for `0b74ebb` | The run on macOS never started, because GitHub had no machine free, so nothing is known about it; the app itself only says there that it does not run yet. Pictures of 22 overlay states were compared with those of the C# version by hand, not by files in the repository |
+| 2.1 to 2.3 | everything that 1.6.1 does. Its tests are ported; only the one on how C# prints records has no counterpart | |
+| 2.4 | On one PC with Windows 11, one screen and an NVIDIA encoder: tests, looks, and the real exe driven by messages | Longer use by the owner. Windows 10, several monitors, a microphone, encoders of Intel and AMD, a real press of `PrtSc`, taking over from 1.6.1, longer recordings |
+| 3 | the plan, [PLAN-MACOS.md](PLAN-MACOS.md) | all of the code |
+| 4 | everything in section 11, tried by driving the real program with mouse and keyboard on Ubuntu 24.04: X11 with Openbox, KDE Plasma 5.27 and GNOME 46 on Wayland, at 100, 150 and 200% and with two monitors. `.deb`, `.rpm` and an archive, by `tools/linux-packages.py` | Real hardware, the encoders of graphics cards, Plasma 6, GNOME 48 and later, Fedora, Ubuntu 26.04. The `.rpm` was built, never installed. Parts of apps made with Qt 6. The names that KWin 6 has for things in `kwin_windows.js` were compared with its source, not tried |
 
-The app uses the window classes, the shortcuts and the `settings.ini` of 1.6.1, so only one of the two runs at a time.
+The app uses the window classes, the shortcuts and the `settings.ini` of 1.6.1, so only one of the two runs at a time, and 2.0.0 offers to replace a running 1.6.1.
 
 One GIF of 17 showed a picture that stood still although the screen moved. It was made right after the audio service of Windows had started, and did not happen again.
 
-To compare the looks with the C# version, see `rust/crates/snaplite/src/platform/windows/looks.rs`.
+To compare the looks with 1.6.1 or between two versions, see `rust/crates/snaplite/src/platform/windows/looks.rs`.
 
-Before a release: a file with the licences of all crates goes with the app (MIT and BSD ask for it, and the JPG encoder for a line naming the Independent JPEG Group).
+The pictures of the interface in the demo video were drawn by a program in C# (`tools/intro-video/app` at `v1.6.1`). One in Rust is still to be written; until then the video can be put together again, but not show a changed interface.
+
+`THIRD-PARTY.txt` goes with every release, inside the Linux packages too: MIT and BSD ask for their texts, and the JPG encoder for a line naming the Independent JPEG Group. `tools/third-party.py` writes it, and CI fails when it is out of date.
+
+## 11. Linux as it was built
+
+| Part | How | Why not as planned |
+|---|---|---|
+| Windows | Own ones through X11 (`x11rb`); on Wayland through XWayland | One way for all desktops. On Wayland the overlay is a full-screen window that the desktop manages, which GNOME allows as well as KDE, so layer-shell gains nothing. Pins, the recording bar and the countdown can be put where they belong only through X11 |
+| Text | Pango and Cairo of the desktop, loaded when the app starts | Already there on every desktop, with its fonts and its rules for missing letters; no text code in the app |
+| Settings and start window | Drawn by SnapLite (`settings_view.rs`), from the same layout as on Windows (`settings_layout.rs`) | as planned |
+| D-Bus | An own small client | The usual crate for it brings an async runtime |
+| Pictures of the screen | X11: from the X server. KDE: from KWin at once, if the `.desktop` file is installed. Otherwise: the portal | KWin does not ask, does not put the mouse pointer in, and is faster |
+| Windows of other apps | X11: from the window manager. KDE on Wayland: a small script inside KWin tells once for each capture, in 4 ms | GNOME tells nobody |
+| Parts of an app | AT-SPI, on the bus that desktops have for screen readers (`linux/regions.rs`); how they are searched is the same as on Windows (`regions.rs`) | |
+| Shortcuts | X11: grabbed. KDE: `kglobalaccel`. GNOME before 48: its own list of shortcuts, after a click of the user. Others: the portal. Nobody helps: the user binds `snaplite --capture` | The portal exists only on newer desktops, and KDE's own way needs no question |
+| Typing | IBus and Fcitx through the portal of IBus. What is being typed is shown in the text and stays when the user goes elsewhere | |
+| Recorder | A second process, as on Windows. X11: pictures from the X server; Wayland: ScreenCast portal and PipeWire. GStreamer only encodes | |
+| MP4 | Written by SnapLite (`recording/mp4.rs` in the core), in pieces of a second | GStreamer's writer leaves nothing that can be played when the recorder is killed. Now all but the last second is there |
+| Encoder | The first of NVIDIA, VA-API, x264 and OpenH264 that really encodes a frame; without any, VP8 in a WebM file | |
+
+Measured on 2026-12-25 in a container, without a graphics card:
+
+| | Linux | Target |
+|---|---|---|
+| The program | 2,127,040 bytes; `.deb` 0.9 MB | ≤ 6 MB |
+| Private memory while waiting, after start at login (KDE) | 1.2 MB, and 1.9 MB of it unchanged from the file | ≤ 15 MB |
+| CPU while waiting | 0 ms over 20 s; never woken | 0 |
+| Full HD at 60 fps by x264 | 421 frames, none skipped | ≤ 1% |
+
+What desktops do that SnapLite has to live with:
+
+- GNOME 46: its portal crashes whenever an app withdraws a question about sharing the screen, for example because the user cancelled with a shortcut. GNOME starts it again, and asks once more at the next picture whether SnapLite may have it.
+- GNOME shows the overlay only after the user has left its overview of all windows. The picture is the one from the moment of the key press.
+- A picture from the portal of KDE always has the mouse pointer in it. SnapLite gets pictures that way only when its `.desktop` file is not installed.
+- Toolkits tell different things about places. GTK 4 does not know where it is on the screen; Qt 5 is wrong about places inside the window, even about sizes; GTK 3 counts its own shadow. With the desktop enlarged, all of them count in units of their own. So the size of the window decides what an answer means (`Place` in `linux/regions.rs`).
+- Qt tells about parts at any time on X11, but on Wayland only while accessibility is on. Chrome 148 tells about nothing but its window even then; only when it is started with `--force-renderer-accessibility` as well, it tells about the page.
+- KDE on Wayland passes on what an X11 program copies only while one of them has the keyboard. After a shortcut that saves the whole screen, SnapLite opens a window of one invisible pixel for a moment.

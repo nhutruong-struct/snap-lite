@@ -69,7 +69,11 @@ pub fn capture_screen() -> &'static str {
     t("Capture full screen", "Chụp toàn màn hình", "全画面をキャプチャ")
 }
 pub fn capture_screen_no_taskbar() -> &'static str {
-    t("Capture full screen without taskbar", "Chụp toàn màn hình, không TaskBar", "タスク バーを除いて全画面をキャプチャ")
+    if cfg!(windows) {
+        t("Capture full screen without taskbar", "Chụp toàn màn hình, không TaskBar", "タスク バーを除いて全画面をキャプチャ")
+    } else {
+        t("Capture full screen without panels", "Chụp toàn màn hình, không thanh tác vụ", "パネルを除いて全画面をキャプチャ")
+    }
 }
 pub fn record_screen() -> &'static str {
     t("Record the screen", "Quay video màn hình", "画面を録画")
@@ -116,6 +120,8 @@ pub fn exit() -> &'static str {
 }
 
 // ---- overlay
+/// What stands between two things that a hint says.
+pub const BETWEEN_HINTS: &str = "  ·  ";
 pub fn start_hint() -> &'static str {
     t(
         "Click the lit area or drag  ·  Wheel: resize  ·  A: whole window",
@@ -129,6 +135,13 @@ pub fn record_hint() -> &'static str {
         "Bấm vùng sáng hoặc kéo để quay  ·  Lăn chuột: đổi cỡ  ·  A: cả ứng dụng",
         "クリックまたはドラッグで録画  ·  ホイール: 大きさ  ·  A: ウィンドウ全体",
     )
+}
+// where the desktop tells nobody about its windows, only dragging does something
+pub fn drag_hint() -> &'static str {
+    t("Drag to choose an area", "Kéo để chọn vùng", "ドラッグで範囲を選択")
+}
+pub fn drag_record_hint() -> &'static str {
+    t("Drag over what to record", "Kéo để chọn vùng cần quay", "ドラッグで録画する範囲を選択")
 }
 // the bar at the area to record: what is said about the icon under the mouse
 pub fn record_tip() -> &'static str {
@@ -185,7 +198,11 @@ pub fn full_screen() -> &'static str {
     t("Full screen", "Toàn màn hình", "全画面")
 }
 pub fn no_taskbar() -> &'static str {
-    t("Without taskbar", "Không TaskBar", "タスク バーなし")
+    if cfg!(windows) {
+        t("Without taskbar", "Không TaskBar", "タスク バーなし")
+    } else {
+        t("Without panels", "Không thanh tác vụ", "パネルなし")
+    }
 }
 pub fn last_area() -> &'static str {
     t("Last area", "Vùng vừa chụp", "前回の範囲")
@@ -333,10 +350,6 @@ pub fn bottom_middle() -> &'static str {
 pub fn bottom_right() -> &'static str {
     t("Bottom right", "Dưới, bên phải", "右下")
 }
-/// As it is written into a picture or a video.
-pub fn date_and_time() -> &'static str {
-    t("yyyy-MM-dd  HH:mm:ss", "dd/MM/yyyy  HH:mm:ss", "yyyy/MM/dd  HH:mm:ss")
-}
 pub fn when_capturing() -> &'static str {
     t("While capturing", "Khi chụp", "撮影時")
 }
@@ -350,7 +363,11 @@ pub fn theme() -> &'static str {
     t("Appearance", "Giao diện", "外観")
 }
 pub fn theme_system() -> &'static str {
-    t("As Windows", "Theo Windows", "Windows と同じ")
+    if cfg!(windows) {
+        t("As Windows", "Theo Windows", "Windows と同じ")
+    } else {
+        t("As the system", "Theo hệ thống", "システムと同じ")
+    }
 }
 pub fn theme_light() -> &'static str {
     t("Light", "Sáng", "ライト")
@@ -362,13 +379,25 @@ pub fn capture_cursor() -> &'static str {
     t("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める")
 }
 pub fn include_taskbar() -> &'static str {
-    t("Include the taskbar when capturing the full screen", "Chụp toàn màn hình gồm cả TaskBar", "全画面のキャプチャにタスク バーを含める")
+    if cfg!(windows) {
+        t(
+            "Include the taskbar when capturing the full screen",
+            "Chụp toàn màn hình gồm cả TaskBar",
+            "全画面のキャプチャにタスク バーを含める",
+        )
+    } else {
+        t("Include panels when capturing the full screen", "Chụp toàn màn hình gồm cả thanh tác vụ", "全画面のキャプチャにパネルを含める")
+    }
 }
 pub fn show_magnifier() -> &'static str {
     t("Magnify the pixels under the mouse", "Phóng to điểm ảnh dưới con trỏ khi chọn vùng", "選択中にマウスの位置を拡大表示する")
 }
 pub fn start_with_windows() -> &'static str {
-    t("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する")
+    if cfg!(windows) {
+        t("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する")
+    } else {
+        t("Start when I log in", "Mở khi đăng nhập", "ログイン時に開始する")
+    }
 }
 pub fn recording() -> &'static str {
     t("Screen recording", "Quay video", "画面の録画")
@@ -402,11 +431,19 @@ pub fn shortcuts_must_differ() -> &'static str {
     t("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。")
 }
 pub fn folder_must_be_full_path() -> &'static str {
-    t(
-        "The folder must be a full path, for example D:\\Images.",
-        "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ D:\\Images.",
-        "フォルダーは完全なパスで指定してください (例: D:\\Images)。",
-    )
+    if cfg!(windows) {
+        t(
+            "The folder must be a full path, for example D:\\Images.",
+            "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ D:\\Images.",
+            "フォルダーは完全なパスで指定してください (例: D:\\Images)。",
+        )
+    } else {
+        t(
+            "The folder must be a full path, for example /home/me/Pictures.",
+            "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ /home/toi/Pictures.",
+            "フォルダーは完全なパスで指定してください (例: /home/me/Pictures)。",
+        )
+    }
 }
 pub fn folder_unusable(reason: &str) -> String {
     tf!("This folder cannot be used:\n{reason}", "Không dùng được thư mục này:\n{reason}", "このフォルダーは使用できません:\n{reason}")
@@ -436,22 +473,65 @@ pub fn taken_by_other(shortcuts: &str) -> String {
 pub fn change_shortcut() -> &'static str {
     t("Change…", "Đổi phím…", "変更…")
 }
+/// Where the desktop has a list of shortcuts, and SnapLite is not in it.
+pub fn keys_not_listed() -> &'static str {
+    t("GNOME does not know these keys yet", "GNOME chưa nhận các phím này", "GNOME にまだ登録されていません")
+}
+pub fn list_keys() -> &'static str {
+    t("Add keys", "Thêm phím", "登録する")
+}
+pub fn use_listed_keys() -> &'static str {
+    t("Use these keys in GNOME, instead of its own", "Dùng các phím này trong GNOME, thay phím có sẵn", "GNOME の既定のキーの代わりに使う")
+}
+pub fn keys_refused(command: &str) -> String {
+    tf!(
+        "Give “{command}” a key in the system settings",
+        "Hãy gán phím cho lệnh “{command}” trong cài đặt hệ thống",
+        "システム設定で「{command}」にキーを割り当てます"
+    )
+}
+pub fn no_icon() -> &'static str {
+    t("This desktop has no place for its icon", "Desktop này không có chỗ cho biểu tượng", "このデスクトップにはアイコンの場所がありません")
+}
+pub fn no_icon_hint() -> &'static str {
+    t("Open SnapLite again to see this window.", "Mở lại SnapLite để hiện lại cửa sổ này.", "SnapLite をもう一度開くとこの画面が出ます。")
+}
 pub fn where_icon() -> &'static str {
-    t("Its icon is next to the clock", "Biểu tượng nằm cạnh đồng hồ", "アイコンは時計の横にあります")
+    if cfg!(windows) {
+        t("Its icon is next to the clock", "Biểu tượng nằm cạnh đồng hồ", "アイコンは時計の横にあります")
+    } else {
+        t(
+            "Its icon is in the panel, next to the clock",
+            "Biểu tượng nằm trên thanh hệ thống, cạnh đồng hồ",
+            "アイコンはパネルの時計の近くにあります",
+        )
+    }
 }
 pub fn where_icon_hint() -> &'static str {
-    t(
-        "Not there? Click the ^ arrow near the clock.",
-        "Không thấy thì bấm dấu ^ gần đồng hồ.",
-        "見つからないときは、時計の近くの ^ をクリックします。",
-    )
+    if cfg!(windows) {
+        t(
+            "Not there? Click the ^ arrow near the clock.",
+            "Không thấy thì bấm dấu ^ gần đồng hồ.",
+            "見つからないときは、時計の近くの ^ をクリックします。",
+        )
+    } else {
+        t(
+            "Not there? Open SnapLite again to see this window.",
+            "Không thấy thì mở lại SnapLite, cửa sổ này sẽ hiện ra.",
+            "見つからないときは、SnapLite をもう一度開くとこの画面が出ます。",
+        )
+    }
 }
 pub fn nothing_installed() -> &'static str {
-    t(
-        "Nothing to install: opening the file is enough",
-        "Không phải cài vào máy, mở tệp là chạy",
-        "インストール不要。ファイルを開くだけです",
-    )
+    if cfg!(windows) {
+        t(
+            "Nothing to install: opening the file is enough",
+            "Không phải cài vào máy, mở tệp là chạy",
+            "インストール不要。ファイルを開くだけです",
+        )
+    } else {
+        t("SnapLite is a single file", "SnapLite chỉ gồm một tệp", "SnapLite は 1 つのファイルだけです")
+    }
 }
 pub fn this_file(path: &str) -> String {
     tf!("This file: {path}", "Tệp đang dùng: {path}", "使用中のファイル: {path}")
@@ -490,18 +570,34 @@ pub fn replace_stops_recording() -> &'static str {
     )
 }
 pub fn older_still_runs() -> &'static str {
-    t(
-        "The old version could not be closed. Right-click its icon next to the clock (perhaps behind the ^ arrow), choose Exit, then open this file again.",
-        "Không tắt được bản cũ. Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ (có thể nằm sau dấu ^), chọn Thoát, rồi mở lại tệp này.",
-        "古いバージョンを終了できませんでした。時計の横 (^ の中にあることもあります) のアイコンを右クリックして [終了] を選び、このファイルをもう一度開いてください。",
-    )
+    if cfg!(windows) {
+        t(
+            "The old version could not be closed. Right-click its icon next to the clock (perhaps behind the ^ arrow), choose Exit, then open this file again.",
+            "Không tắt được bản cũ. Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ (có thể nằm sau dấu ^), chọn Thoát, rồi mở lại tệp này.",
+            "古いバージョンを終了できませんでした。時計の横 (^ の中にあることもあります) のアイコンを右クリックして [終了] を選び、このファイルをもう一度開いてください。",
+        )
+    } else {
+        t(
+            "The old version could not be closed. Choose Exit in the menu of its icon, then open this one again.",
+            "Không tắt được bản cũ. Hãy chọn Thoát trong menu của biểu tượng SnapLite, rồi mở lại bản này.",
+            "古いバージョンを終了できませんでした。アイコンのメニューで [終了] を選び、もう一度開いてください。",
+        )
+    }
 }
 pub fn running_out_of_reach() -> &'static str {
-    t(
-        "SnapLite is already running, but its window could not be opened. Its icon is next to the clock, perhaps behind the ^ arrow.",
-        "SnapLite đang chạy nhưng không mở được cửa sổ. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
-        "SnapLite はすでに起動していますが、ウィンドウを開けませんでした。アイコンは時計の横か、^ の中にあります。",
-    )
+    if cfg!(windows) {
+        t(
+            "SnapLite is already running, but its window could not be opened. Its icon is next to the clock, perhaps behind the ^ arrow.",
+            "SnapLite đang chạy nhưng không mở được cửa sổ. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
+            "SnapLite はすでに起動していますが、ウィンドウを開けませんでした。アイコンは時計の横か、^ の中にあります。",
+        )
+    } else {
+        t(
+            "SnapLite is already running, but its window could not be opened.",
+            "SnapLite đang chạy nhưng không mở được cửa sổ.",
+            "SnapLite はすでに起動していますが、ウィンドウを開けませんでした。",
+        )
+    }
 }
 pub fn still_closing() -> &'static str {
     t(
@@ -511,7 +607,19 @@ pub fn still_closing() -> &'static str {
     )
 }
 
-// ---- save dialog
+// ---- dialogs
+pub fn yes() -> &'static str {
+    t("Yes", "Có", "はい")
+}
+pub fn no() -> &'static str {
+    t("No", "Không", "いいえ")
+}
+pub fn close_dialog() -> &'static str {
+    t("Close", "Đóng", "閉じる")
+}
+pub fn save_title() -> &'static str {
+    t("Save the image", "Lưu ảnh", "画像を保存")
+}
 pub fn png_files() -> &'static str {
     t("PNG image", "Ảnh PNG", "PNG 画像")
 }
@@ -538,6 +646,12 @@ pub fn ready_text(shortcut: &str) -> String {
             "時計の横 (または ^ の中) のアイコンをクリックするとキャプチャできます。",
         )
         .to_owned()
+    } else if !cfg!(windows) {
+        tf!(
+            "Press {shortcut} to capture. Open SnapLite again to see its window.",
+            "Bấm {shortcut} để chụp. Mở lại SnapLite để hiện cửa sổ của nó.",
+            "{shortcut} でキャプチャできます。もう一度開くとウィンドウが表示されます。"
+        )
     } else {
         tf!(
             "Press {shortcut} to capture. The icon is next to the clock, perhaps behind the ^ arrow.",
@@ -592,14 +706,26 @@ pub fn recording_cut_short(path: &str) -> String {
     )
 }
 pub fn no_media_foundation_title() -> &'static str {
-    t("Recording needs the Media Feature Pack", "Cần Media Feature Pack để quay video", "録画には Media Feature Pack が必要です")
+    if cfg!(windows) {
+        t("Recording needs the Media Feature Pack", "Cần Media Feature Pack để quay video", "録画には Media Feature Pack が必要です")
+    } else {
+        t("Recording needs GStreamer", "Cần GStreamer để quay video", "録画には GStreamer が必要です")
+    }
 }
 pub fn no_media_foundation_text() -> &'static str {
-    t(
-        "This edition of Windows comes without Media Foundation. Add Media Feature Pack under Settings > Apps > Optional features, then restart the computer.",
-        "Phiên bản Windows này không có Media Foundation. Hãy thêm Media Feature Pack trong Cài đặt > Ứng dụng > Tính năng tùy chọn, rồi khởi động lại máy.",
-        "この Windows には Media Foundation が含まれていません。[設定] > [アプリ] > [オプション機能] で Media Feature Pack を追加し、PC を再起動してください。",
-    )
+    if cfg!(windows) {
+        t(
+            "This edition of Windows comes without Media Foundation. Add Media Feature Pack under Settings > Apps > Optional features, then restart the computer.",
+            "Phiên bản Windows này không có Media Foundation. Hãy thêm Media Feature Pack trong Cài đặt > Ứng dụng > Tính năng tùy chọn, rồi khởi động lại máy.",
+            "この Windows には Media Foundation が含まれていません。[設定] > [アプリ] > [オプション機能] で Media Feature Pack を追加し、PC を再起動してください。",
+        )
+    } else {
+        t(
+            "Install GStreamer with its base and good plugins, then try again.",
+            "Hãy cài GStreamer cùng bộ plugin base và good, rồi thử lại.",
+            "GStreamer と base・good プラグインをインストールしてから、もう一度お試しください。",
+        )
+    }
 }
 pub fn recorder_failed(code: i32) -> String {
     tf!(
@@ -652,6 +778,23 @@ pub fn resume() -> &'static str {
 pub fn saving_video() -> &'static str {
     t("Saving…", "Đang lưu…", "保存中…")
 }
+/// Where the bar would be in the video itself.
+pub fn bar_hides(stop_key: &str) -> String {
+    if stop_key.is_empty() {
+        t(
+            "This bar hides while recording. Stop with the SnapLite icon",
+            "Thanh này ẩn trong lúc quay. Dừng bằng biểu tượng SnapLite",
+            "このバーは録画中は隠れます。停止は SnapLite のアイコンから",
+        )
+        .into()
+    } else {
+        tf!(
+            "This bar hides while recording. Stop with {stop_key}",
+            "Thanh này ẩn trong lúc quay. Dừng bằng {stop_key}",
+            "このバーは録画中は隠れます。停止: {stop_key}"
+        )
+    }
+}
 pub fn preparing_video() -> &'static str {
     t("Preparing…", "Đang chuẩn bị…", "準備中…")
 }
@@ -682,11 +825,19 @@ pub fn no_microphone_text() -> &'static str {
     )
 }
 pub fn microphone_blocked_text() -> &'static str {
-    t(
-        "Windows does not let apps use the microphone. Allow it under Settings > Privacy & security > Microphone.",
-        "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
-        "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。",
-    )
+    if cfg!(windows) {
+        t(
+            "Windows does not let apps use the microphone. Allow it under Settings > Privacy & security > Microphone.",
+            "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
+            "Windows がアプリのマイク使用を許可していません。[設定] > [プライバシーとセキュリティ] > [マイク] で許可してください。",
+        )
+    } else {
+        t(
+            "The system does not let SnapLite use the microphone. Check its sound settings.",
+            "Hệ thống không cho SnapLite dùng micro. Hãy kiểm tra cài đặt âm thanh.",
+            "システムが SnapLite のマイク使用を許可していません。サウンド設定を確認してください。",
+        )
+    }
 }
 pub fn audio_failed_text() -> &'static str {
     t("The sound could not be recorded.", "Không ghi được âm thanh.", "音を録音できませんでした。")
@@ -733,9 +884,6 @@ pub fn crashed(file: &str) -> String {
 pub fn start_failed(reason: &str) -> String {
     tf!("SnapLite could not start:\n{reason}", "SnapLite không khởi động được:\n{reason}", "SnapLite を起動できませんでした:\n{reason}")
 }
-pub fn capture_failed(reason: &str) -> String {
-    tf!("The capture failed:\n{reason}", "SnapLite gặp lỗi khi chụp:\n{reason}", "キャプチャに失敗しました:\n{reason}")
-}
 pub fn clipboard_busy() -> &'static str {
     t(
         "The image was not copied because another app is using the clipboard. Please try again.",
@@ -744,11 +892,19 @@ pub fn clipboard_busy() -> &'static str {
     )
 }
 pub fn screen_unreadable() -> &'static str {
-    t(
-        "Windows does not allow the screen to be captured right now.",
-        "Windows không cho chụp màn hình lúc này.",
-        "現在、Windows により画面のキャプチャが許可されていません。",
-    )
+    if cfg!(windows) {
+        t(
+            "Windows does not allow the screen to be captured right now.",
+            "Windows không cho chụp màn hình lúc này.",
+            "現在、Windows により画面のキャプチャが許可されていません。",
+        )
+    } else {
+        t(
+            "The desktop does not allow the screen to be captured right now.",
+            "Hệ thống không cho chụp màn hình lúc này.",
+            "現在、デスクトップにより画面のキャプチャが許可されていません。",
+        )
+    }
 }
 pub fn window_failed(code: i32) -> String {
     tf!(
@@ -762,16 +918,6 @@ pub fn bitmap_failed(width: i32, height: i32) -> String {
         "Could not create a {width}×{height} image.",
         "Không tạo được ảnh {width}×{height}.",
         "{width}×{height} の画像を作成できませんでした。"
-    )
-}
-pub fn gdi_plus_failed(code: i32) -> String {
-    tf!("GDI+ could not start (code {code}).", "GDI+ không khởi động được (mã {code}).", "GDI+ を開始できませんでした (コード {code})。")
-}
-pub fn encode_failed(code: i32) -> String {
-    tf!(
-        "The image file could not be written (GDI+ code {code}).",
-        "Không ghi được ảnh (mã GDI+ {code}).",
-        "画像ファイルを書き込めませんでした (GDI+ コード {code})。"
     )
 }
 
@@ -789,5 +935,64 @@ mod chosen {
 
     pub fn set_language(language: Language) {
         LANGUAGE.set(language);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The languages stand side by side, so that a missing text does not compile. One that was copied but not translated does, and so
+    /// does one that lost a value on the way.
+    #[test]
+    fn every_text_differs_in_every_language_and_keeps_its_values() {
+        let source = include_str!("strings.rs").split("#[cfg(test)]").next().unwrap();
+        let calls = source.split(" t(").skip(1).filter(|call| !call.starts_with("en:")).chain(source.split("tf!(").skip(1));
+        let mut count = 0;
+        for call in calls {
+            let texts: Vec<&str> = call.split('"').skip(1).step_by(2).take(3).collect();
+            let [en, vi, ja] = texts[..] else { panic!("not three texts: {texts:?}") };
+            assert!(texts.iter().all(|t| !t.trim().is_empty()), "{texts:?}");
+            assert!(en != ja && vi != ja && (en != vi || en.starts_with("Copy")), "not translated: {texts:?}");
+            let values = |text: &str| {
+                let mut names: Vec<String> = text.split('{').skip(1).map(|t| t.split('}').next().unwrap().into()).collect();
+                names.sort();
+                names
+            };
+            assert!(values(en) == values(vi) && values(en) == values(ja), "a value is missing: {texts:?}");
+            count += 1;
+        }
+        assert!(count > 100, "only {count} texts found");
+    }
+
+    /// Windows has room for 63 letters in the title of a notification, for 255 in its text and for 127 beside the tray icon.
+    #[test]
+    fn notifications_are_shown_whole() {
+        let length = |text: &str| text.encode_utf16().count();
+        for language in Language::ALL {
+            set_language(language);
+            let longest = "Ctrl+Shift+Alt+PrtSc";
+            for title in [
+                ready_title(),
+                saved_title(),
+                error_title(),
+                save_failed_title(),
+                video_saved_title(),
+                display_changed_title(),
+                disk_full_title(),
+                recording_failed_title(),
+                no_media_foundation_title(),
+                &shortcut_taken_title(longest),
+            ] {
+                assert!(length(title) < 64, "{title}");
+            }
+            for text in [&ready_text(longest), &ready_text(""), no_media_foundation_text(), shortcut_taken_text(), clipboard_busy()] {
+                assert!(length(text) < 256, "{text}");
+            }
+            // These leave room for the path of the video.
+            for text in [no_speakers_text(), no_microphone_text(), microphone_blocked_text(), tray_tip_recording(), tray_tip_paused()] {
+                assert!(length(text) < 116, "{text}");
+            }
+        }
     }
 }

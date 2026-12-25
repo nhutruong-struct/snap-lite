@@ -5,7 +5,6 @@
 //! Almost every call of Windows sends messages back to the window before it returns. What the window knows is therefore only looked
 //! at in short: nothing of it is borrowed while Windows is called.
 
-mod layout;
 mod painting;
 
 use std::cell::{Cell, RefCell};
@@ -35,15 +34,15 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
-pub use layout::Page;
-use layout::{Card, Control, Kind, LINE, Layout, id};
 use painting::{Brushes, Fonts};
 
-use super::state::{self, settings};
 use super::{
     app_icon, appearance, crash, dialogs, explorer, from_win, front, is_down, keys, main_window, message, module, mouse, point_in,
     register_class, registry, screen, single_instance, to_win, trim_memory, warn, window_text,
 };
+pub use crate::settings_layout::Page;
+use crate::settings_layout::{Card, Control, Desktop, Kind, LINE, Layout, Shortened, id};
+use crate::state::{self, settings};
 
 const CLASS: PCWSTR = w!("SnapLite.Settings");
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_CLIPCHILDREN.0);
@@ -254,9 +253,9 @@ fn create_controls() {
     let layout = if is_start() {
         let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
         let taken = STATE.with(|s| s.taken.borrow().clone());
-        settings(|s| Layout::start(s, autostart, &taken, &exe))
+        settings(|s| Layout::start(s, autostart, &Desktop::usual(taken), &exe))
     } else {
-        settings(|s| Layout::settings(s, autostart, &single_instance::version()))
+        settings(|s| Layout::settings(s, autostart, &single_instance::version(), &Desktop::usual(String::new())))
     };
     let (parent, lines, controls) = (window(), (layout.inner(), layout.inner_right()), layout.controls);
     STATE.with(|s| {
@@ -277,7 +276,7 @@ fn create_controls() {
             _ => w!("STATIC"),
         };
         let visible = if control.page.is_none() { WS_VISIBLE.0 } else { 0 };
-        let style = WINDOW_STYLE(WS_CHILD.0 | visible | control.style);
+        let style = WINDOW_STYLE(WS_CHILD.0 | visible | style_of(&control));
         let (text, menu) = (HSTRING::from(&control.text), HMENU(control.id as *mut _));
         // SAFETY: the texts live until the call returns.
         let created =
@@ -300,6 +299,34 @@ fn create_controls() {
     }
     if !is_start() {
         enable_for_format();
+    }
+}
+
+/// What Windows calls the style of a control, besides what all of them have.
+fn style_of(control: &Control) -> u32 {
+    // Of texts: SS_CENTER, SS_CENTERIMAGE, SS_NOPREFIX, SS_ENDELLIPSIS, SS_PATHELLIPSIS.
+    const CENTRED: u32 = 0x1;
+    const LINE_IN_MIDDLE: u32 = 0x200;
+    const NO_PREFIX: u32 = 0x80;
+    const END_ELLIPSIS: u32 = 0x4000;
+    const PATH_ELLIPSIS: u32 = 0x8000;
+    let shortened = match control.shortened {
+        Shortened::Never => 0,
+        Shortened::AtEnd => END_ELLIPSIS,
+        Shortened::InPath => PATH_ELLIPSIS,
+    };
+    let tab = WS_TABSTOP.0 | if control.group { WS_GROUP.0 } else { 0 };
+    match control.kind {
+        Kind::Hint | Kind::Paragraph => NO_PREFIX | shortened,
+        Kind::Header | Kind::Label | Kind::Title => LINE_IN_MIDDLE | shortened,
+        Kind::Key => LINE_IN_MIDDLE | CENTRED,
+        Kind::Field if control.id == id::QUALITY => tab | ES_NUMBER as u32,
+        Kind::Field => tab | ES_AUTOHSCROLL as u32,
+        Kind::Shortcut => tab | (ES_AUTOHSCROLL | ES_READONLY) as u32,
+        Kind::Button => tab,
+        Kind::Primary => tab | BS_DEFPUSHBUTTON as u32,
+        Kind::Switch => tab | BS_AUTOCHECKBOX as u32,
+        Kind::Segment | Kind::Nav => tab | BS_AUTORADIOBUTTON as u32,
     }
 }
 
