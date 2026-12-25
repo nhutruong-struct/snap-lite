@@ -12,6 +12,7 @@ use snaplite_core::recording::frame;
 use snaplite_core::recording::plan::VideoPlan;
 use snaplite_core::stamp::{Stamp, StampPlace};
 use snaplite_core::strings;
+use snaplite_core::watermark::Watermark;
 
 use super::super::local_time;
 use super::super::picture::Picture;
@@ -129,6 +130,8 @@ pub struct Extras {
     pub pointer: bool,
     /// The clicks, if they are to be marked.
     pub rings: Option<Arc<ClickRings>>,
+    /// What is all over it, if anything.
+    pub watermark: Watermark,
     pub stamp: StampPlace,
 }
 
@@ -215,6 +218,8 @@ impl Source {
             }
         }
         self.draw_rings(&mut picture.bitmap, moment);
+        self.extras.watermark.fit(picture.bitmap.bounds(), self.scale);
+        self.extras.watermark.draw(&mut picture.bitmap.surface());
         self.draw_time(&mut picture.bitmap);
         true
     }

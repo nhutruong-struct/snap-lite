@@ -11,18 +11,21 @@ use crate::recording::setup::RecordingSetup;
 use crate::stamp::Stamp;
 use crate::strings;
 use crate::text::{self, Font};
+use crate::watermark::Watermark;
 
 use super::buttons::{self, Button, ButtonId};
+use super::crosshair::Crosshair;
+use super::flyout::{self, Flyout};
 use super::history::History;
 use super::magnifier;
 use super::painter::{self, ToolbarState};
 use super::palette::{COLORS, Palette, WIDTHS};
 use super::record_bar::{self, RecordBar};
 use super::selection::{Edge, HitZone, Selection};
-use super::shapes::{Form, Shape};
+use super::shapes::{Form, Shape, Sign};
 use super::start_bar::StartBar;
 use super::text_editor::TextEditor;
-use super::toolbar::Toolbar;
+use super::toolbar::{self, Toolbar};
 use super::{AppWindow, DrawingStyle, Monitor, monitor_at};
 
 const MIN_WIDTH: i32 = 1;
@@ -41,6 +44,8 @@ pub enum Request {
     Save(Rect),
     /// Close the overlay and leave the area where it is, in a small window that stays in front.
     Pin(Rect),
+    /// Close the overlay and look at the area while the user scrolls it, for one long picture.
+    Scroll(Rect),
     /// Close the overlay and record the area.
     Record(Rect),
     /// The user changed what goes into the video.
@@ -57,10 +62,14 @@ pub struct Options {
     pub setup: Option<RecordingSetup>,
     /// The area of the capture before, to choose it again; empty if there is none.
     pub last: Rect,
+    /// Whether the screen can be looked at again and again, for long pictures.
+    pub scrolls: bool,
     /// Whether the pixels at the mouse are shown enlarged while choosing.
     pub magnify: bool,
     /// The date and time that the picture will have, shown at the selection already.
     pub stamp: Option<Stamp>,
+    /// What the picture will have all over it, shown at the selection while it is not being changed.
+    pub watermark: Watermark,
     /// Whether the system says nothing of clicks in other windows, so that there is nothing to choose about them for a video.
     pub clicks_unknown: bool,
 }
@@ -69,6 +78,14 @@ pub struct Options {
 struct Label {
     text: String,
     rect: Rect,
+}
+
+/// Where the user has to aim at a pixel: what helps with it belongs on this monitor.
+struct Aim {
+    monitor: Rect,
+    scale: f32,
+    /// Nothing is selected yet.
+    is_choosing: bool,
 }
 
 /// The enlarged pixels, if they are shown.
@@ -88,8 +105,10 @@ pub struct Overlay {
     monitors: Vec<Monitor>,
     windows: Vec<AppWindow>,
     last: Rect,
+    scrolls: bool,
     magnify: bool,
     stamp: Option<Stamp>,
+    watermark: Watermark,
     setup: Option<RecordingSetup>,
     clicks_unknown: bool,
 
@@ -104,9 +123,11 @@ pub struct Overlay {
     toolbar: Option<Toolbar>,
     record_bar: Option<RecordBar>,
     palette: Option<Palette>,
+    flyout: Option<Flyout>,
     label: Label,
     tip: Label,
     lens: Lens,
+    crosshair: Crosshair,
     /// Where a colour was copied last.
     copied_at: Option<Point>,
     mouse: Point,
@@ -132,8 +153,10 @@ impl Overlay {
             monitors,
             windows: options.windows,
             last: options.last.intersect(image.bounds()),
+            scrolls: options.scrolls,
             magnify: options.magnify,
             stamp: options.stamp,
+            watermark: options.watermark,
             setup: options.setup,
             clicks_unknown: options.clicks_unknown,
             selection: Selection::new(image.bounds()),
@@ -147,9 +170,11 @@ impl Overlay {
             toolbar: None,
             record_bar: None,
             palette: None,
+            flyout: None,
             label: Label::default(),
             tip: Label::default(),
             lens: Lens::default(),
+            crosshair: Crosshair::default(),
             copied_at: None,
             mouse: Point::default(),
             monitor: Rect::default(),
@@ -182,7 +207,7 @@ impl Overlay {
         }
         let p = self.mouse;
         if !self.is_busy() {
-            if self.palette.as_ref().is_some_and(|x| x.panel.contains(p)) || self.button_at(p).is_some() {
+            if self.popup_panel().is_some_and(|x| x.contains(p)) || self.button_at(p).is_some() {
                 return Cursor::Hand;
             }
             if self.is_on_bar(p) {
@@ -204,7 +229,7 @@ impl Overlay {
         }
     }
 
-    /// Colour and width, as the user left them.
+    /// Colour, width and tools, as the user left them.
     pub fn style(&self) -> DrawingStyle {
         self.style
     }
@@ -226,16 +251,18 @@ impl Overlay {
         self.typing.as_ref().map_or(Point::default(), TextEditor::caret_position)
     }
 
-    /// Lets the picture be copied with the date and time in it, if there are to be any.
+    /// Lets the picture be copied with the watermark and the date and time in it, if there are to be any.
     pub fn with_stamp<R>(&mut self, area: Rect, copy: impl FnOnce(&Bitmap) -> R) -> R {
         let scale = monitor_at(&self.monitors, area).scale;
-        match &mut self.stamp {
+        self.watermark.fit(area, scale);
+        let stamp = &mut self.stamp;
+        self.watermark.while_on(&mut self.image, |image| match stamp {
             Some(stamp) => {
                 stamp.fit(area, scale);
-                stamp.while_on(&mut self.image, copy)
+                stamp.while_on(image, copy)
             }
-            None => copy(&self.image),
-        }
+            None => copy(image),
+        })
     }
 
     fn is_busy(&self) -> bool {
@@ -254,7 +281,7 @@ impl Overlay {
 
     pub fn mouse_down(&mut self, p: Point) {
         self.press(p);
-        self.update_magnifier();
+        self.update_aim();
     }
 
     fn press(&mut self, p: Point) {
@@ -263,11 +290,17 @@ impl Overlay {
         if self.palette.as_ref().is_some_and(|x| x.panel.contains(p)) {
             return self.pick_from_palette(p);
         }
+        if let Some(list) = self.flyout.as_ref().filter(|x| x.panel.contains(p)) {
+            if let Some(tool) = list.tool_at(p) {
+                self.set_tool(Some(tool));
+            }
+            return;
+        }
         self.pressed = self.button_at(p);
         if self.pressed.is_some() {
             return;
         }
-        self.close_palette();
+        self.close_popup();
         if self.is_on_bar(p) {
             return;
         }
@@ -302,11 +335,11 @@ impl Overlay {
         } else {
             self.update_start();
             self.set_hover(self.button_at(p));
-            if let Some(palette) = &self.palette {
-                self.invalidate(palette.panel);
+            if let Some(popup) = self.popup_panel() {
+                self.invalidate(popup);
             }
         }
-        self.update_magnifier();
+        self.update_aim();
     }
 
     pub fn mouse_up(&mut self, p: Point, shift: bool) {
@@ -389,6 +422,10 @@ impl Overlay {
             ButtonId::Pen => Shape::stroke(p, color, width * scale),
             ButtonId::Marker => Shape::stroke(p, 0x6600_0000 | color & 0xFF_FFFF, (width * 4.0 + 8.0) * scale),
             ButtonId::Step => Shape::Step { center: p, number: self.history.last_step() + 1, color, radius: (width * 1.5 + 9.0) * scale },
+            ButtonId::Tick | ButtonId::Cross => {
+                let sign = if tool == ButtonId::Tick { Sign::Tick } else { Sign::Cross };
+                Shape::Mark { center: p, sign, size: (width * 2.0 + 9.0) * scale }
+            }
             ButtonId::Line => stretched(Form::Line),
             ButtonId::Arrow => stretched(Form::Arrow),
             ButtonId::Box => stretched(Form::Box),
@@ -417,8 +454,8 @@ impl Overlay {
         if key == Key::Escape {
             if self.is_busy() {
                 self.cancel_drag();
-            } else if self.palette.is_some() {
-                self.close_palette();
+            } else if self.popup_panel().is_some() {
+                self.close_popup();
             } else if self.typing.is_some() {
                 self.commit_text();
             } else {
@@ -450,6 +487,7 @@ impl Overlay {
                     'A' if !chosen => return self.done(Self::select_window),
                     'C' if !chosen => return self.done(Self::copy_color),
                     'R' if !chosen => return self.done(Self::select_last),
+                    'S' if chosen && self.scrolls => return self.done(Self::scroll),
                     'P' => ButtonId::Pen,
                     'L' => ButtonId::Line,
                     'A' => ButtonId::Arrow,
@@ -459,6 +497,8 @@ impl Overlay {
                     'H' => ButtonId::Marker,
                     'T' => ButtonId::Text,
                     'B' => ButtonId::Pixelate,
+                    'V' => ButtonId::Tick,
+                    'X' => ButtonId::Cross,
                     _ => return false,
                 };
                 return self.toggle(tool);
@@ -614,15 +654,18 @@ impl Overlay {
     // ---- commands
 
     fn run(&mut self, id: ButtonId) {
-        if id != ButtonId::Color {
-            self.close_palette();
+        // The buttons that open something close it themselves when it is open.
+        if !matches!(id, ButtonId::Color | ButtonId::MorePens | ButtonId::MoreForms | ButtonId::MoreMarks) {
+            self.close_popup();
         }
         match id {
             ButtonId::Color => self.toggle_palette(),
+            ButtonId::MorePens | ButtonId::MoreForms | ButtonId::MoreMarks => self.toggle_flyout(id),
             ButtonId::Undo => self.undo(),
             ButtonId::Redo => self.redo(),
             ButtonId::Copy => self.copy(),
             ButtonId::Save => self.save(),
+            ButtonId::Scroll => self.scroll(),
             ButtonId::Pin => self.pin(),
             ButtonId::Close => self.requests.push(Request::Close),
             ButtonId::Record => self.record(),
@@ -638,13 +681,27 @@ impl Overlay {
         if !self.selection.exists() {
             return false;
         }
+        self.set_tool((self.tool != Some(tool)).then_some(tool));
+        true
+    }
+
+    fn set_tool(&mut self, tool: Option<ButtonId>) {
         self.commit_text();
+        if self.flyout.is_some() {
+            self.close_popup();
+        }
         self.invalidate_button(self.tool);
-        self.tool = if self.tool == Some(tool) { None } else { Some(tool) };
+        self.tool = tool;
+        if let Some(tool) = tool
+            && toolbar::remember(&mut self.style.tools, tool)
+            && let Some(ui) = &mut self.toolbar
+        {
+            ui.show(tool);
+            self.set_hover(self.button_at(self.mouse)); // it may be on that button
+        }
         self.invalidate_button(self.tool);
         self.invalidate_button(Some(ButtonId::Color));
         self.update_label();
-        true
     }
 
     fn copy(&mut self) {
@@ -657,6 +714,12 @@ impl Overlay {
 
     fn pin(&mut self) {
         self.hand_over(Request::Pin);
+    }
+
+    fn scroll(&mut self) {
+        if self.scrolls {
+            self.hand_over(Request::Scroll);
+        }
     }
 
     fn hand_over(&mut self, request: fn(Rect) -> Request) {
@@ -675,7 +738,7 @@ impl Overlay {
     /// The colour under the mouse is on the clipboard; the magnifier says so.
     pub fn color_copied(&mut self) {
         self.copied_at = Some(self.mouse);
-        self.update_magnifier();
+        self.update_aim();
     }
 
     fn undo(&mut self) {
@@ -748,7 +811,7 @@ impl Overlay {
             }
             self.invalidate_button(Some(ButtonId::Color));
             self.edit_text(|t| t.color = color);
-            self.close_palette();
+            self.close_popup();
         } else if let Some(i) = palette.width_cells.iter().position(|c| c.contains(p)) {
             self.set_width(WIDTHS[i]);
         }
@@ -769,8 +832,10 @@ impl Overlay {
     }
 
     fn toggle_palette(&mut self) {
-        if self.palette.is_some() {
-            return self.close_palette();
+        let was_open = self.palette.is_some();
+        self.close_popup();
+        if was_open {
+            return;
         }
         self.set_tip(Label::default());
         if let Some(ui) = &self.toolbar {
@@ -780,9 +845,29 @@ impl Overlay {
         }
     }
 
-    fn close_palette(&mut self) {
-        if let Some(palette) = self.palette.take() {
-            self.invalidate_panel(palette.panel, self.scale);
+    fn toggle_flyout(&mut self, more: ButtonId) {
+        let was_open = self.flyout.as_ref().is_some_and(|x| x.more == more);
+        self.close_popup();
+        if was_open {
+            return;
+        }
+        self.set_tip(Label::default());
+        if let Some(ui) = &self.toolbar {
+            let list = Flyout::new(more, ui, self.monitor);
+            self.invalidate_panel(list.panel, self.scale);
+            self.flyout = Some(list);
+        }
+    }
+
+    /// Of the palette or the list of tools. Never are both open.
+    fn popup_panel(&self) -> Option<Rect> {
+        self.palette.as_ref().map(|x| x.panel).or(self.flyout.as_ref().map(|x| x.panel))
+    }
+
+    fn close_popup(&mut self) {
+        if let Some(panel) = self.popup_panel() {
+            (self.palette, self.flyout) = (None, None);
+            self.invalidate_panel(panel, self.scale);
         }
     }
 
@@ -830,12 +915,18 @@ impl Overlay {
                 self.invalidate(is);
             }
         }
+        let was = self.watermark.area();
+        let area = if self.selection.is_dragging() { Rect::default() } else { after };
+        if self.watermark.fit(area, self.scale) {
+            self.invalidate_in_selection(was);
+            self.invalidate(area);
+        }
         if before != after || had_bar == self.selection.is_dragging() {
             self.lay_out_bars();
         }
         self.update_start();
         self.update_label();
-        self.update_magnifier();
+        self.update_aim();
     }
 
     /// While nothing is selected, shows the start bar and highlights what a click would select.
@@ -930,36 +1021,46 @@ impl Overlay {
         }
     }
 
-    /// Shows the enlarged pixels where the user has to aim: before there is a selection, and while its edges are being dragged.
-    /// Moving the whole selection needs no aim.
-    fn update_magnifier(&mut self) {
+    /// Before there is a selection, and while its edges are being dragged. Moving the whole selection needs no aim.
+    fn aim(&self) -> Option<Aim> {
+        if !self.image.bounds().contains(self.mouse) {
+            return None;
+        }
+        if self.selection.exists() {
+            return self.selection.is_shaping().then_some(Aim { monitor: self.monitor, scale: self.scale, is_choosing: false });
+        }
+        let bar = self.start.as_ref().filter(|_| !self.is_on_bar(self.mouse))?;
+        Some(Aim { monitor: bar.monitor, scale: bar.scale, is_choosing: true })
+    }
+
+    /// Shows the enlarged pixels and the lines through the mouse where the user has to aim.
+    fn update_aim(&mut self) {
         let mouse = self.mouse;
         if self.copied_at != Some(mouse) {
             self.copied_at = None;
         }
-        let lens = |monitor: Rect, scale: f32, hint: bool, copied: bool| Lens {
-            rect: magnifier::place(mouse, monitor, scale, hint),
-            at: mouse,
-            scale,
-            hint,
-            copied,
-        };
-        let next = match &self.start {
-            _ if !self.magnify || !self.image.bounds().contains(mouse) => Lens::default(),
-            _ if self.selection.exists() => {
-                if self.selection.is_shaping() {
-                    lens(self.monitor, self.scale, false, false)
-                } else {
-                    Lens::default()
-                }
+        let aim = self.aim();
+        let lens = match &aim {
+            Some(aim) if self.magnify => {
+                let hint = aim.is_choosing && self.setup.is_none();
+                let copied = aim.is_choosing && self.copied_at.is_some();
+                Lens { rect: magnifier::place(mouse, aim.monitor, aim.scale, hint), at: mouse, scale: aim.scale, hint, copied }
             }
-            Some(bar) if !self.is_on_bar(mouse) => lens(bar.monitor, bar.scale, self.setup.is_none(), self.copied_at.is_some()),
             _ => Lens::default(),
         };
-        if next != self.lens {
+        if lens != self.lens {
             self.invalidate_panel(self.lens.rect, self.lens.scale);
-            self.lens = next;
-            self.invalidate_panel(next.rect, next.scale);
+            self.lens = lens;
+            self.invalidate_panel(lens.rect, lens.scale);
+        }
+        let crosshair = aim.map_or(Crosshair::default(), |_| {
+            // On the monitor with the mouse, which may be another one than that of the selection.
+            let Monitor { bounds, scale, .. } = self.monitor_with_mouse();
+            Crosshair { at: mouse, monitor: bounds, scale }
+        });
+        if crosshair != self.crosshair {
+            let was = std::mem::replace(&mut self.crosshair, crosshair);
+            was.lines().into_iter().chain(crosshair.lines()).for_each(|line| self.invalidate(line));
         }
     }
 
@@ -970,7 +1071,7 @@ impl Overlay {
         if let Some(bar) = self.record_bar.take() {
             self.invalidate_panel(bar.panel, bar.scale);
         }
-        self.close_palette();
+        self.close_popup();
         self.set_hover(None);
     }
 
@@ -985,7 +1086,7 @@ impl Overlay {
             let work = monitor_at(&self.monitors, selection).work;
             self.record_bar.insert(RecordBar::new(selection, work, scale, self.clicks_unknown)).panel
         } else {
-            self.toolbar.insert(Toolbar::new(selection, self.monitor, scale)).panel
+            self.toolbar.insert(Toolbar::new(selection, self.monitor, scale, self.style.tools, self.scrolls)).panel
         };
         self.invalidate_panel(panel, scale);
     }
@@ -1025,7 +1126,7 @@ impl Overlay {
     /// Says what the button under the mouse does. The buttons of the start bar do so themselves.
     fn update_tip(&mut self) {
         let mut tip = Label::default();
-        if let (Some(id), Some(bar), None) = (self.hover, self.bar_panel(), &self.palette) {
+        if let (Some(id), Some(bar), None) = (self.hover, self.bar_panel(), self.popup_panel()) {
             tip.text = self.tip_for(id);
             tip.rect = painter::tip_rect(&tip.text, buttons::rect_of(self.buttons(), id), bar, self.monitor, self.scale);
         }
@@ -1042,24 +1143,20 @@ impl Overlay {
 
     fn tip_for(&self, id: ButtonId) -> String {
         let text = match id {
-            ButtonId::Pen => strings::pen(),
-            ButtonId::Line => strings::line(),
-            ButtonId::Arrow => strings::arrow(),
-            ButtonId::Box => strings::rectangle(),
-            ButtonId::Ellipse => strings::ellipse(),
-            ButtonId::Marker => strings::marker(),
-            ButtonId::Text => strings::text_tool(),
-            ButtonId::Step => strings::step(),
-            ButtonId::Pixelate => strings::pixelate(),
             ButtonId::Color => strings::color_and_width(),
             ButtonId::Undo => strings::undo(),
             ButtonId::Redo => strings::redo(),
+            ButtonId::Scroll => strings::scroll_capture(),
             ButtonId::Pin => strings::pin(),
             ButtonId::Copy => strings::copy(),
             ButtonId::Save => strings::save(),
             ButtonId::Close => strings::close(),
             ButtonId::Record => strings::record_tip(),
-            _ => return self.setup.map_or(String::new(), |setup| record_bar::tip_of(id, setup)),
+            ButtonId::MorePens | ButtonId::MoreForms | ButtonId::MoreMarks => strings::more_tools(),
+            _ => match self.setup {
+                Some(setup) => return record_bar::tip_of(id, setup),
+                None => flyout::text_of(id),
+            },
         };
         text.into()
     }
@@ -1132,6 +1229,7 @@ impl Overlay {
             painter::target(s, self.target, self.scale);
             painter::label(s, &self.label.text, self.label.rect, self.scale);
         }
+        self.crosshair.paint(s); // below the selection, which has a frame of its own
         if let Some(bar) = &self.start {
             painter::start(s, bar, self.hover);
         }
@@ -1156,6 +1254,7 @@ impl Overlay {
             if let Some(typing) = &self.typing {
                 typing.draw(&mut inside);
             }
+            self.watermark.draw(&mut inside);
             if let Some(stamp) = &self.stamp {
                 stamp.draw(&mut inside);
             }
@@ -1177,6 +1276,9 @@ impl Overlay {
         }
         if let Some(palette) = &self.palette {
             painter::palette(s, palette, self.tool_color(), self.style.width, self.mouse, scale);
+        }
+        if let Some(list) = &self.flyout {
+            painter::flyout(s, list, self.tool, self.mouse, scale);
         }
         painter::label(s, &self.tip.text, self.tip.rect, scale);
     }

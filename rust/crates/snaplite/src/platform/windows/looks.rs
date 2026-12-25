@@ -48,9 +48,10 @@ fn open(record: bool, scale: f32) -> Overlay {
         windows: vec![AppWindow { handle: 5, bounds: Rect::new(200, 150, 1500, 900) }, AppWindow { handle: 6, bounds: work }],
         setup: record.then(RecordingSetup::default),
         last: Rect::new(50, 60, 700, 500),
+        scrolls: true,
         magnify: true,
         stamp: (!record).then(|| Stamp::new(StampPlace::TopRight, time)),
-        clicks_unknown: false,
+        ..Options::default()
     };
     Overlay::new(image, DrawingStyle::default(), vec![Monitor { bounds: Rect::new(0, 0, W, H), work, scale }], options)
 }
@@ -63,6 +64,7 @@ fn describe(request: Request) -> Option<String> {
         Request::Copy(r) => area("copy", r),
         Request::Save(r) => area("save", r),
         Request::Pin(r) => area("pin", r),
+        Request::Scroll(r) => area("scroll", r),
         Request::Record(r) => area("record", r),
         Request::SetupChanged(s) => Some(format!("setup {} {} {}", s.fps, s.countdown, if s.gif { "True" } else { "False" })),
         Request::Close => Some("close".into()),

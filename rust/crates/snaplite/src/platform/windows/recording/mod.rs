@@ -30,19 +30,19 @@ pub const BAR_CLASS: PCWSTR = w!("SnapLite.Recorder");
 
 /// For windows shown on the screen but left out of every capture, including the recording itself; versions of Windows before 10 2004
 /// cannot do this. Rounds their corners too, where Windows does that.
-fn keep_out_of_captures(hwnd: HWND) {
+pub fn keep_out_of_captures(hwnd: HWND) {
     let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
     appearance::set_attribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND);
 }
 
 /// A point of the screen as seen from the top left corner of a window.
-fn place_in(hwnd: HWND, p: Point) -> Point {
+pub fn place_in(hwnd: HWND, p: Point) -> Point {
     let mut r = RECT::default();
     let _ = unsafe { GetWindowRect(hwnd, &mut r) };
     Point::new(p.x - r.left, p.y - r.top)
 }
 
 /// Whether nothing else covers a window at a point of the screen.
-fn is_over(hwnd: HWND, p: Point) -> bool {
+pub fn is_over(hwnd: HWND, p: Point) -> bool {
     unsafe { WindowFromPoint(POINT { x: p.x, y: p.y }) == hwnd }
 }

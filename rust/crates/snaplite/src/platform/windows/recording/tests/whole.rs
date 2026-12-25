@@ -47,7 +47,7 @@ fn record(
     install_for_tests();
     let (tell, heard) = mpsc::channel();
     let session = RecordingSession::new(setup(gif), min_free, move |event| _ = tell.send(event)).unwrap();
-    session.begin(RecordingRequest { area: Rect::new(0, 0, 320, 240), setup: setup(gif), path }, 0);
+    session.begin(RecordingRequest { area: Rect::new(0, 0, 320, 240), setup: setup(gif), watermark: String::new(), path }, 0);
     let first = heard.recv_timeout(PATIENCE);
     if first == Ok(Event::Started) {
         thread::sleep(Duration::from_millis(500));
@@ -126,7 +126,8 @@ fn a_recording_that_ends_around_its_first_frame_is_not_called_saved() {
         let folder = Folder::new();
         let path = folder.file("around.gif");
         let session = RecordingSession::new(setup(true), 0, |_| {}).unwrap();
-        session.begin(RecordingRequest { area: Rect::new(0, 0, 64, 64), setup: setup(true), path: path.clone() }, 0);
+        session
+            .begin(RecordingRequest { area: Rect::new(0, 0, 64, 64), setup: setup(true), watermark: String::new(), path: path.clone() }, 0);
         let until = Instant::now() + PATIENCE;
         while !path.exists() && Instant::now() < until {
             hint::spin_loop();

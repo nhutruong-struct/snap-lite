@@ -33,8 +33,8 @@ use super::recording::countdown;
 use super::settings_window::{self, Page};
 use super::tray::{self, TRAY};
 use super::{
-    app_icon, appearance, crash, create_window, explorer, keys, local_time, message, mouse, now, overlay, print_screen, register_class,
-    registry, screen, single_instance, trim_memory,
+    app_icon, appearance, crash, create_window, desktop_shortcut, explorer, keys, local_time, message, mouse, now, overlay, print_screen,
+    register_class, registry, screen, scroll_capture, single_instance, trim_memory,
 };
 use crate::export::{self, Picture};
 use crate::state::{self, settings};
@@ -114,6 +114,7 @@ pub fn run(silent: bool) {
         return message_and_log(&strings::start_failed(&e.to_string()));
     }
     registry::refresh_start_with_windows();
+    desktop_shortcut::refresh();
     TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
     register_class(CLASS, window_proc, app_icon(32));
     match create_window(CLASS, &single_instance::title(), WINDOW_EX_STYLE(0), Rect::default()) {
@@ -262,6 +263,9 @@ pub fn try_capture() {
 }
 
 fn capture_region() {
+    if scroll_capture::is_open() {
+        return scroll_capture::copy(); // the same keys that began it end it
+    }
     if overlay::is_open() {
         return;
     }
@@ -288,7 +292,8 @@ fn capture_screen(with_taskbar: bool) {
     }
     trace::start("capture screen");
     let area = screen::all();
-    let (pointer, place, folder, format) = settings(|s| (s.capture_cursor, s.image_stamp, s.save_folder.clone(), s.format));
+    let (pointer, place, mut watermark) = settings(|s| (s.capture_cursor, s.image_stamp, s.watermark()));
+    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let mut image = match screen::capture(area, pointer) {
         Ok(image) => image,
         Err(reason) => return report_error(&reason),
@@ -297,8 +302,11 @@ fn capture_screen(with_taskbar: bool) {
     let shown = if with_taskbar { image.bounds() } else { taskbars::remove(&mut image, &monitors) };
     trace::mark("captured");
     let mut stamp = Stamp::new(place, local_time());
-    stamp.fit(shown, monitor_at(&monitors, shown).scale);
-    let (content, picture) = stamp.while_on(&mut image, |image| (Content::picture(image, shown), Picture::new(image, shown)));
+    let scale = monitor_at(&monitors, shown).scale;
+    stamp.fit(shown, scale);
+    watermark.fit(shown, scale);
+    let (content, picture) =
+        watermark.while_on(&mut image, |image| stamp.while_on(image, |image| (Content::picture(image, shown), Picture::new(image, shown))));
     drop(image);
     let copied = content.is_some_and(|c| c.hand_over(handle()));
     trace::mark("copied");

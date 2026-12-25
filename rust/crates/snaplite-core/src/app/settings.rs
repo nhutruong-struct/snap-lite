@@ -5,11 +5,15 @@ use std::path::{Path, PathBuf};
 
 use super::hotkey::{Hotkey, Modifiers};
 use super::theme::ThemeChoice;
+use crate::geometry::Rect;
 use crate::input::Key;
 use crate::overlay::DrawingStyle;
+use crate::overlay::buttons::ButtonId;
+use crate::overlay::toolbar;
 use crate::recording::setup::{COUNTDOWNS, RecordingSetup};
 use crate::stamp::StampPlace;
 use crate::strings::Language;
+use crate::watermark::Watermark;
 
 pub const FILE_NAME: &str = "settings.ini";
 
@@ -17,6 +21,19 @@ pub const FILE_NAME: &str = "settings.ini";
 const STAMPS: [&str; 7] = ["None", "TopLeft", "Top", "TopRight", "BottomLeft", "Bottom", "BottomRight"];
 const THEMES: [&str; 3] = ["System", "Light", "Dark"];
 const LANGUAGES: [&str; 3] = ["Vietnamese", "English", "Japanese"];
+
+/// The tools that share a button of the toolbar.
+const TOOLS: [(ButtonId, &str); 9] = [
+    (ButtonId::Pen, "Pen"),
+    (ButtonId::Marker, "Marker"),
+    (ButtonId::Line, "Line"),
+    (ButtonId::Arrow, "Arrow"),
+    (ButtonId::Box, "Box"),
+    (ButtonId::Ellipse, "Ellipse"),
+    (ButtonId::Tick, "Tick"),
+    (ButtonId::Cross, "Cross"),
+    (ButtonId::Step, "Step"),
+];
 
 const LINE_END: &str = if cfg!(windows) { "\r\n" } else { "\n" };
 
@@ -43,6 +60,9 @@ pub struct Settings {
     pub capture_cursor: bool,
     /// Where the date and time go in a picture that is copied, saved or pinned. For videos see [`RecordingSetup::stamp`].
     pub image_stamp: StampPlace,
+    /// Whether pictures and videos have the text below all over them.
+    pub watermark: bool,
+    pub watermark_text: String,
     /// Whether the full-screen shortcut keeps the taskbar in the picture.
     pub include_taskbar: bool,
     pub notify_after_save: bool,
@@ -56,6 +76,9 @@ pub struct Settings {
     /// Whether opening the app shows the start window. Opening it while SnapLite runs always does.
     pub show_start_window: bool,
     pub style: DrawingStyle,
+    /// What was captured last, and what was recorded last, to choose it again. Empty if nothing was.
+    pub last_area: Rect,
+    pub last_video_area: Rect,
 }
 
 /// A value of a list by its name or its place in the list; several names separated by commas add up their places.
@@ -93,6 +116,13 @@ fn color(to: &mut u32, value: &str) {
         && let Ok(rgb) = u32::from_str_radix(value, 16)
     {
         *to = 0xFF00_0000 | rgb;
+    }
+}
+
+fn area(to: &mut Rect, value: &str) {
+    let numbers: Result<Vec<i32>, _> = value.split(',').map(|n| n.trim().parse()).collect();
+    if let Ok(&[l, t, r, b]) = numbers.as_deref() {
+        *to = Rect::new(l, t, r, b);
     }
 }
 
@@ -138,6 +168,8 @@ impl Settings {
             ask_where_to_save: true,
             capture_cursor: false,
             image_stamp: StampPlace::None,
+            watermark: false,
+            watermark_text: String::new(),
             include_taskbar: true,
             notify_after_save: true,
             magnifier: true,
@@ -147,7 +179,19 @@ impl Settings {
             show_video_in_folder: true,
             show_start_window: true,
             style: DrawingStyle::default(),
+            last_area: Rect::default(),
+            last_video_area: Rect::default(),
         }
+    }
+
+    /// The area of the last video or of the last picture. Each is chosen for another reason, so neither replaces the other.
+    pub fn last_area_of(&mut self, is_video: bool) -> &mut Rect {
+        if is_video { &mut self.last_video_area } else { &mut self.last_area }
+    }
+
+    /// What pictures and videos have all over them, or nothing.
+    pub fn watermark(&self) -> Watermark {
+        Watermark::new(if self.watermark { &self.watermark_text } else { "" })
     }
 
     /// Takes over what the content of a settings file says.
@@ -182,6 +226,8 @@ impl Settings {
             "AskWhereToSave" => switch(&mut self.ask_where_to_save, value),
             "CaptureCursor" => switch(&mut self.capture_cursor, value),
             "ImageStamp" => set(&mut self.image_stamp, choice(value, &STAMPS).map(|i| StampPlace::ALL[i])),
+            "Watermark" => switch(&mut self.watermark, value),
+            "WatermarkText" => self.watermark_text = value.to_owned(),
             "IncludeTaskbar" => switch(&mut self.include_taskbar, value),
             "NotifyAfterSave" => switch(&mut self.notify_after_save, value),
             "Magnifier" => switch(&mut self.magnifier, value),
@@ -205,6 +251,15 @@ impl Settings {
             "Color" => color(&mut self.style.color, value),
             "MarkerColor" => color(&mut self.style.marker_color, value),
             "LineWidth" => set(&mut self.style.width, value.parse().ok().map(|w: i32| w.clamp(1, 20))),
+            "Tools" => {
+                for name in value.split(',').map(str::trim) {
+                    if let Some((tool, _)) = TOOLS.iter().find(|t| t.1 == name) {
+                        toolbar::remember(&mut self.style.tools, *tool);
+                    }
+                }
+            }
+            "LastArea" => area(&mut self.last_area, value),
+            "LastVideoArea" => area(&mut self.last_video_area, value),
             _ => {}
         }
     }
@@ -249,6 +304,13 @@ impl Settings {
         line("Color", &format_args!("{:06X}", self.style.color & 0x00FF_FFFF));
         line("MarkerColor", &format_args!("{:06X}", self.style.marker_color & 0x00FF_FFFF));
         line("LineWidth", &self.style.width);
+        let tools = self.style.tools.map(|tool| TOOLS.iter().find(|t| t.0 == tool).map_or("", |t| t.1));
+        line("Tools", &tools.join(","));
+        for (key, r) in [("LastArea", self.last_area), ("LastVideoArea", self.last_video_area)] {
+            line(key, &format_args!("{},{},{},{}", r.l, r.t, r.r, r.b));
+        }
+        line("Watermark", &switch(self.watermark));
+        line("WatermarkText", &self.watermark_text);
         text
     }
 }
@@ -319,6 +381,11 @@ mod tests {
         };
         s.style.color = 0xFF0A_84FF;
         s.style.width = 8;
+        s.style.tools = [ButtonId::Marker, ButtonId::Ellipse, ButtonId::Step];
+        s.watermark = true;
+        s.watermark_text = "© Cty = Ảnh 画像 100%".into();
+        s.last_area = Rect::new(-1920, 10, 5, 900);
+        s.last_video_area = Rect::new(1, 2, 3, 4);
         assert_eq!(back(&s), s);
         assert_eq!(back(&s).to_text(), s.to_text());
     }
@@ -361,6 +428,11 @@ mod tests {
             "Color=FF3B30",
             "MarkerColor=FFD60A",
             "LineWidth=3",
+            "Tools=Pen,Arrow,Tick",
+            "LastArea=0,0,0,0",
+            "LastVideoArea=0,0,0,0",
+            "Watermark=False",
+            "WatermarkText=",
         ];
         let expected: String = lines.iter().map(|l| format!("{l}{LINE_END}")).collect();
         assert_eq!(defaults().to_text(), expected);
@@ -424,14 +496,27 @@ mod tests {
             "Magnifier=perhaps",
             "ImageStamp=Middle",
             "RecordStamp=9",
+            "Tools=Hammer,Pixelate",
+            "LastArea=1,2,3",
+            "LastVideoArea=a,b,c,d",
         ]);
         assert_eq!(s.region_hotkey, defaults().region_hotkey);
         assert_eq!(s.jpeg_quality, 90);
         assert_eq!(s.save_folder, defaults().save_folder);
         assert_eq!(s.style.width, 20);
+        assert_eq!(s.style.tools, DrawingStyle::default().tools);
+        assert!(s.last_area.is_empty() && s.last_video_area.is_empty());
         assert_eq!((s.theme, s.magnifier), (ThemeChoice::System, true));
         assert_eq!((s.image_stamp, s.recording.stamp), (StampPlace::None, StampPlace::None));
         assert_eq!(s.language, Language::Vietnamese);
+    }
+
+    #[test]
+    fn a_watermark_that_is_off_keeps_its_text() {
+        let s = parsed(&["WatermarkText=ABC"]);
+        assert!(s.watermark().is_empty() && s.watermark_text == "ABC");
+        assert!(!parsed(&["WatermarkText=ABC", "Watermark=True"]).watermark().is_empty());
+        assert!(parsed(&["Watermark=True"]).watermark().is_empty());
     }
 
     #[test]

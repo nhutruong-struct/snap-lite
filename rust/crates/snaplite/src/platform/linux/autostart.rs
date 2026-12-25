@@ -33,7 +33,7 @@ fn remove() -> io::Result<()> {
 
 /// The program may have been moved since.
 pub fn refresh() {
-    if is_on() && fs::read_to_string(file()).is_ok_and(|text| text != content(&program())) {
+    if is_on() && fs::read_to_string(file()).is_ok_and(|text| text != entry_that_starts_it()) {
         set(true);
     }
 }
@@ -55,10 +55,15 @@ fn write() -> io::Result<()> {
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }
-    fs::write(file, content(&program()))
+    fs::write(file, entry_that_starts_it())
 }
 
-fn content(program: &std::path::Path) -> String {
+fn entry_that_starts_it() -> String {
+    content(&program(), AUTOSTART, APP_ID) + "X-GNOME-Autostart-enabled=true\n"
+}
+
+/// What tells a desktop of a program.
+pub fn content(program: &std::path::Path, arguments: &str, icon: &str) -> String {
     // Characters with a meaning there, first for the line and then for the file.
     let quoted = program.to_string_lossy().chars().fold(String::new(), |mut all, c| {
         match c {
@@ -70,9 +75,7 @@ fn content(program: &std::path::Path) -> String {
         all.push(c);
         all
     });
-    format!(
-        "[Desktop Entry]\nType=Application\nName=SnapLite\nExec=\"{quoted}\" {AUTOSTART}\nIcon={APP_ID}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
-    )
+    format!("[Desktop Entry]\nType=Application\nName=SnapLite\nExec=\"{quoted}\" {arguments}\nIcon={icon}\nTerminal=false\n")
 }
 
 #[cfg(test)]
@@ -90,7 +93,9 @@ mod tests {
 
     #[test]
     fn the_path_of_the_program_may_have_any_characters() {
-        assert!(content(Path::new("/opt/Snap Lite/snaplite")).contains("\nExec=\"/opt/Snap Lite/snaplite\" --autostart\n"));
-        assert!(content(Path::new("/a$b%c")).contains("\nExec=\"/a\\\\$b%%c\" "));
+        assert!(
+            content(Path::new("/opt/Snap Lite/snaplite"), AUTOSTART, APP_ID).contains("\nExec=\"/opt/Snap Lite/snaplite\" --autostart\n")
+        );
+        assert!(content(Path::new("/a$b%c"), "", APP_ID).contains("\nExec=\"/a\\\\$b%%c\" "));
     }
 }

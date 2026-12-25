@@ -270,7 +270,7 @@ Open:
 | What is not ticked in section 7 | a person at the Mac |
 | The website still speaks of Windows and Linux only | to be done with the release |
 
-All 53 scenarios of the end-to-end test in `rust/crates/e2e` pass on the Mac. What it found, and what is corrected:
+The end-to-end test in `rust/crates/e2e` has 59 scenarios. On 2026-12-25, with the features of section 12 in [PLAN-RUST.md](PLAN-RUST.md), all of them passed on the Mac. What the test found, and what is corrected:
 
 - With a program for typing Vietnamese such as OpenKey, `R` after `A` did nothing and `W` chose a window: such programs replace the key by a letter. `vietnamese.rs` in the core finds the key behind it.
 - The settings and the page about SnapLite came to the front without the keyboard. macOS refuses `activate` to an app in the menu bar.

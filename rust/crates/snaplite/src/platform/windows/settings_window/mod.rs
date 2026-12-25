@@ -20,6 +20,7 @@ use snaplite_core::recording::setup::{COUNTDOWNS, RecordingSetup};
 use snaplite_core::stamp::StampPlace;
 use snaplite_core::strings::{self, Language};
 use snaplite_core::text::{self, Font};
+use snaplite_core::watermark;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::DWMWA_TRANSITIONS_FORCEDISABLED;
 use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect};
@@ -37,8 +38,8 @@ use windows::core::{BOOL, HSTRING, PCWSTR, w};
 use painting::{Brushes, Fonts};
 
 use super::{
-    app_icon, appearance, crash, dialogs, explorer, from_win, front, is_down, keys, main_window, message, module, mouse, point_in,
-    register_class, registry, screen, single_instance, to_win, trim_memory, warn, window_text,
+    app_icon, appearance, crash, desktop_shortcut, dialogs, explorer, from_win, front, is_down, keys, main_window, message, module, mouse,
+    point_in, register_class, registry, screen, single_instance, to_win, trim_memory, warn, window_text,
 };
 pub use crate::settings_layout::Page;
 use crate::settings_layout::{Card, Control, Desktop, Kind, LINE, Layout, Shortened, id};
@@ -255,7 +256,14 @@ fn create_controls() {
         let taken = STATE.with(|s| s.taken.borrow().clone());
         settings(|s| Layout::start(s, autostart, &Desktop::usual(taken), &exe))
     } else {
-        settings(|s| Layout::settings(s, autostart, &single_instance::version(), &Desktop::usual(String::new())))
+        settings(|s| {
+            Layout::settings(
+                s,
+                autostart,
+                &single_instance::version(),
+                &Desktop { shortcut: Some(desktop_shortcut::exists()), ..Desktop::usual(String::new()) },
+            )
+        })
     };
     let (parent, lines, controls) = (window(), (layout.inner(), layout.inner_right()), layout.controls);
     STATE.with(|s| {
@@ -657,6 +665,10 @@ fn apply() -> bool {
     let Some(quality) = window_text(item(id::QUALITY)).trim().parse().ok().filter(|q| (10..=100).contains(q)) else {
         return fail(id::QUALITY, strings::quality_out_of_range());
     };
+    let (watermark, watermark_text) = (is_checked(id::WATERMARK), window_text(item(id::WATERMARK_TEXT)).trim().to_owned());
+    if !watermark::is_usable(&watermark_text, watermark) {
+        return fail(id::WATERMARK_TEXT, &strings::watermark_needs_text(watermark::MAX_LETTERS));
+    }
 
     let setup = RecordingSetup {
         fps: if is_checked(id::FPS_60) { 60 } else { 30 },
@@ -685,6 +697,7 @@ fn apply() -> bool {
     new.include_taskbar = is_checked(id::TASKBAR);
     new.magnifier = is_checked(id::MAGNIFIER);
     new.image_stamp = chosen(id::IMAGE_STAMP, &StampPlace::ALL);
+    (new.watermark, new.watermark_text) = (watermark, watermark_text);
     new.language = chosen(id::LANGUAGE, &Language::ALL);
     new.theme = chosen(id::THEME, &ThemeChoice::ALL);
     strings::set_language(new.language);
@@ -693,6 +706,10 @@ fn apply() -> bool {
     let autostart = is_checked(id::AUTOSTART);
     if autostart != registry::starts_with_windows() {
         registry::start_with_windows(autostart);
+    }
+    let shortcut = is_checked(id::SHORTCUT);
+    if shortcut != desktop_shortcut::exists() {
+        desktop_shortcut::set(shortcut);
     }
     if let Err(e) = state::save() {
         crash::log(&format!("settings: {e}"));

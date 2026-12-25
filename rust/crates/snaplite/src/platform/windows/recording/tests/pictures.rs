@@ -12,6 +12,7 @@ use snaplite_core::recording::clock::SECOND;
 use snaplite_core::recording::plan::VideoPlan;
 use snaplite_core::recording::pointer_path::{self, PointerPath};
 use snaplite_core::stamp::{Stamp, StampPlace};
+use snaplite_core::watermark::Watermark;
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DrawIconEx, HICON, IDC_ARROW, IDC_IBEAM, IDC_WAIT, LoadCursorW};
 use windows::core::PCWSTR;
@@ -105,7 +106,7 @@ fn paint(gpu: &Gpu, plan: VideoPlan, at: Point, cursor: isize, moment: i64, ring
     let frame = InMemory::new(gpu, plan.width, plan.height).unwrap();
     let path = Arc::new(PointerPath::default());
     path.add(0, at, Some(cursor));
-    let extras = Extras { path: Some(path), rings, stamp: StampPlace::None };
+    let extras = Extras { path: Some(path), rings, ..Default::default() };
     FramePainter::new(gpu, plan, &picture, extras, 1.0).unwrap().paint(&frame.frame, 0, moment + pointer_path::DELAY).unwrap();
     pixels_of(gpu, &frame)
 }
@@ -277,6 +278,25 @@ fn the_time_runs_along_in_the_video() {
         }
         assert_eq!(texts.len(), 3);
     }
+}
+
+/// The GPU lays it over the picture as the processor does.
+#[test]
+fn the_watermark_is_all_over_the_video() {
+    install_for_tests();
+    let (gpu, plan) = (gpu(), VideoPlan { source: AREA, width: 1280, height: 720 });
+    let original = all_under(1280, 720);
+    let picture = gpu.texture(&texture_of(1280, 720)).unwrap();
+    put(&gpu, &picture, &original, 1280);
+    let frame = InMemory::new(&gpu, 1280, 720).unwrap();
+    let extras = Extras { watermark: Watermark::new("© ABC"), ..Default::default() };
+    FramePainter::new(&gpu, plan, &picture, extras, 1.0).unwrap().paint(&frame.frame, 0, now()).unwrap();
+    let mut expected = Bitmap::new(1280, 720);
+    expected.copy_from_slice(&original);
+    let mut watermark = Watermark::new("© ABC");
+    watermark.fit(expected.bounds(), 2.0);
+    watermark.draw(&mut expected.surface());
+    assert!(pixels_of(&gpu, &frame).iter().zip(expected.iter()).all(|(&a, &b)| channels(a, b).all(|d| d <= 1)));
 }
 
 #[test]

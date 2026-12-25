@@ -49,8 +49,13 @@ pub const ALL: &[Scenario] = &[
     case("window", "a window with a click and with its key", pictures::window).needs(&[Feature::PickWindows]),
     case("part", "a part of an app, and the wheel to its window", pictures::part).needs(&[Feature::PickWindows, Feature::PickParts]),
     case("color", "the colour under the mouse as text", pictures::color),
+    case("crosshair", "two dashed lines through the mouse", pictures::crosshair),
+    case("last_area", "the area of the last picture, after a new start too", pictures::last_area),
     case("magnifier", "enlarged pixels at the mouse, and without them", pictures::magnifier),
     case("stamp", "date and time in all places of a picture", pictures::stamp),
+    case("watermark", "a text all over a picture, copied and saved", pictures::watermark),
+    case("scroll", "a long picture of a page that scrolls: copied, saved, by its shortcut, cancelled", pictures::scroll)
+        .needs(&[Feature::LongPictures]),
     case("pointer", "the pointer in a picture, and not in it", pictures::pointer),
     case("screen", "everything at once by its shortcut, saved and copied", pictures::screen),
     case("no_taskbar", "the same without the taskbar", pictures::no_taskbar),
@@ -68,6 +73,8 @@ pub const ALL: &[Scenario] = &[
     case("settings_fields", "folders, quality and all shortcuts typed into the settings", windows::settings_fields)
         .needs(&[Feature::TrayIcon, Feature::OwnShortcuts]),
     case("settings_cancel", "leaving the settings without saving", windows::settings_cancel).needs(&[Feature::TrayIcon]),
+    case("desktop_shortcut", "a shortcut on the desktop, and none again", windows::desktop_shortcut)
+        .needs(&[Feature::TrayIcon, Feature::DesktopShortcut]),
     case("theme", "light and dark", windows::theme).needs(&[Feature::TrayIcon]),
     case("shortcuts", "four other shortcuts", windows::shortcuts).needs(&[Feature::OwnShortcuts]),
     case("resources", "memory and processor time after many captures", windows::resources),
@@ -83,6 +90,7 @@ pub const ALL: &[Scenario] = &[
     case("video_pointer", "the pointer in a video", videos::pointer).needs(VIDEO),
     case("clicks", "a ring and a sound for each click", videos::clicks).needs(&[Feature::Mp4, Feature::Clicks]),
     case("video_stamp", "date and time in a video", videos::stamp).needs(VIDEO),
+    case("video_watermark", "a text all over a video", videos::watermark).needs(VIDEO),
     case("system_sound", "what the computer plays", videos::system_sound).needs(VIDEO),
     case("microphone", "a sound track from the microphone", videos::microphone).needs(&[Feature::Mp4, Feature::Microphone]),
     case("pin_in_video", "a pin is in the video, the bar is not", videos::pin_in_video).needs(VIDEO),

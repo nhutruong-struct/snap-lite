@@ -28,8 +28,11 @@ fn of_button(id: ButtonId) -> By {
     Scenario(match id {
         ButtonId::Pen | ButtonId::Line | ButtonId::Arrow | ButtonId::Box | ButtonId::Ellipse => "draw_buttons",
         ButtonId::Marker | ButtonId::Text | ButtonId::Step | ButtonId::Pixelate => "draw_buttons",
+        ButtonId::Tick | ButtonId::Cross => "draw_buttons",
+        ButtonId::MorePens | ButtonId::MoreForms | ButtonId::MoreMarks => "draw_buttons",
         ButtonId::Color => "palette",
         ButtonId::Undo | ButtonId::Redo => "undo",
+        ButtonId::Scroll => "scroll",
         ButtonId::Pin => "pin",
         ButtonId::Save => "save",
         ButtonId::Copy => "copy",
@@ -75,6 +78,9 @@ fn of_setting(key: &str) -> Option<By> {
         "RecordClickMark" | "RecordClickSound" => "clicks",
         "RecordGif" => "record_gif",
         "RecordStamp" => "video_stamp",
+        "Tools" => "draw_buttons",
+        "LastArea" | "LastVideoArea" => "last_area",
+        "Watermark" | "WatermarkText" => "watermark",
         "ShowVideoInFolder" => "show_video",
         "ShowStartWindow" => "start_window",
         "Color" | "MarkerColor" | "LineWidth" => "palette",
@@ -87,6 +93,8 @@ fn of_control(control: i32) -> Option<By> {
         id::OK | id::NAV..=234 => Scenario("settings_choices"),
         id::CANCEL => Scenario("settings_cancel"),
         id::REGION..=id::FOLDER | id::VIDEO_FOLDER | id::QUALITY => Scenario("settings_fields"),
+        id::WATERMARK | id::WATERMARK_TEXT => Scenario("settings_fields"),
+        id::SHORTCUT => Scenario("desktop_shortcut"),
         id::PNG | id::JPG | id::ASK..=id::MAGNIFIER | id::FPS_30..=id::SHOW_VIDEO => Scenario("settings_choices"),
         id::COUNTDOWN..=203 | id::THEME..=212 | id::LANGUAGE..=222 => Scenario("settings_choices"),
         id::IMAGE_STAMP..=246 | id::VIDEO_STAMP..=256 => Scenario("settings_choices"),
@@ -114,9 +122,15 @@ fn every_button_of_the_overlay_is_tried() {
             ButtonId::Text,
             ButtonId::Step,
             ButtonId::Pixelate,
+            ButtonId::Tick,
+            ButtonId::Cross,
+            ButtonId::MorePens,
+            ButtonId::MoreForms,
+            ButtonId::MoreMarks,
             ButtonId::Color,
             ButtonId::Undo,
             ButtonId::Redo,
+            ButtonId::Scroll,
             ButtonId::Pin,
             ButtonId::Save,
             ButtonId::Copy,
@@ -156,7 +170,7 @@ fn every_setting_is_tried() {
 fn every_control_of_the_windows_is_tried() {
     crate::letters::install();
     let settings = Settings::new("/a".into(), "/b".into());
-    let desktop = Desktop::usual(String::new());
+    let desktop = Desktop { shortcut: Some(false), ..Desktop::usual(String::new()) };
     let layouts = [Layout::settings(&settings, false, "", &desktop), Layout::start(&settings, false, &desktop, "")];
     for control in layouts.iter().flat_map(|l| &l.controls).filter(|c| c.id != 0) {
         let what = format!("{} ({})", control.id, control.text);

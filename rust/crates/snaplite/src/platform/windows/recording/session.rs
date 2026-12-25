@@ -18,6 +18,7 @@ use snaplite_core::recording::plan::{FrameClock, RecordingEnd, RecordingIssues, 
 use snaplite_core::recording::session::FirstFrame;
 use snaplite_core::recording::setup::RecordingSetup;
 use snaplite_core::strings;
+use snaplite_core::watermark::Watermark;
 use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL, ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, HANDLE, POINT, WAIT_OBJECT_0, WIN32_ERROR};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_NOSOCKET, MFShutdown, MFStartup};
@@ -207,6 +208,7 @@ struct Recording {
     min_free: u64,
     /// As expected before the user has chosen, then as chosen.
     setup: RecordingSetup,
+    watermark: String,
     area: Rect,
     path: PathBuf,
     first_frame: (i64, i64),
@@ -227,6 +229,7 @@ impl Recording {
             shared,
             min_free,
             setup,
+            watermark: String::new(),
             area: Rect::default(),
             path: PathBuf::new(),
             first_frame: (0, 0),
@@ -275,8 +278,8 @@ impl Recording {
             return Ok(());
         }
         let Some(begin) = self.shared.begin.lock().unwrap_or_else(PoisonError::into_inner).take() else { return Ok(()) };
-        let RecordingRequest { area, setup, path } = begin.request;
-        (self.area, self.setup, self.path) = (area, setup.effective(), path);
+        let RecordingRequest { area, setup, watermark, path } = begin.request;
+        (self.area, self.setup, self.watermark, self.path) = (area, setup.effective(), watermark, path);
         self.first_frame = (begin.chosen_at, begin.starts_at);
         if (self.setup.system_sound, self.setup.microphone) != (expected.system_sound, expected.microphone) {
             self.sound = Some(AudioCapture::new(self.setup.system_sound, self.setup.microphone));
@@ -380,6 +383,7 @@ impl Recording {
         let extras = Extras {
             path: watch.as_ref().filter(|_| is_drawn).map(|w| w.path.clone()),
             rings: watch.as_ref().and_then(|w| w.rings.clone()),
+            watermark: Watermark::new(&self.watermark),
             stamp: self.setup.stamp,
         };
         let mut source = ScreenSource::new(gpu, &monitors, *plan, self.setup.pointer && !is_drawn, extras)?;

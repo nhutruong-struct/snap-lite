@@ -12,11 +12,13 @@ use snaplite_core::app::settings_layout::{Desktop, Layout};
 use snaplite_core::geometry::{Point, Rect, scaled};
 use snaplite_core::input::Key;
 use snaplite_core::overlay::buttons::{self, Button as BarButton, ButtonId};
+use snaplite_core::overlay::flyout::Flyout;
 use snaplite_core::overlay::record_bar::RecordBar;
 use snaplite_core::overlay::start_bar::StartBar;
-use snaplite_core::overlay::toolbar::Toolbar;
+use snaplite_core::overlay::toolbar::{self, Toolbar};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::recording::recorder_bar::{RecorderBarLayout, RecorderButton};
+use snaplite_core::scroll::bar::{ScrollBar, ScrollButton};
 use snaplite_core::stamp::StampPlace;
 use snaplite_core::strings::{self, Language};
 
@@ -81,6 +83,8 @@ pub struct Stage {
     scene: Option<Scene>,
     /// Where this put the mouse last.
     mouse: Option<Point>,
+    /// What the buttons of the toolbar show that several tools share.
+    tools: [ButtonId; 3],
 }
 
 pub fn play(scenario: &Scenario, app: &Path, folder: &Path) -> Done {
@@ -103,7 +107,8 @@ pub fn play(scenario: &Scenario, app: &Path, folder: &Path) -> Done {
     (settings.show_start_window, settings.show_video_in_folder) = (false, false);
     let r = &mut settings.recording;
     (r.countdown, r.system_sound, r.microphone, r.pointer) = (0, false, false, false);
-    let mut stage = Stage { app: app.into(), folder: folder.into(), process: None, settings, display, scene: None, mouse: None };
+    let tools = settings.style.tools;
+    let mut stage = Stage { app: app.into(), folder: folder.into(), process: None, settings, display, scene: None, mouse: None, tools };
 
     let mut result = (scenario.play)(&mut stage);
     if result.is_err() {
@@ -203,8 +208,17 @@ impl Stage {
     }
 
     pub fn show_scene_at(&mut self, area: Rect) -> Done {
+        self.show_scene_with(area, false)
+    }
+
+    /// One that goes down and up again by itself all the time, as if somebody scrolled.
+    pub fn show_scrolling_scene(&mut self) -> Done {
+        self.show_scene_with(self.scene_area(), true)
+    }
+
+    fn show_scene_with(&mut self, area: Rect, scrolls: bool) -> Done {
         self.move_mouse(Point::new(area.l - 30, area.t - 30))?;
-        self.scene = Some(Scene::show(area)?);
+        self.scene = Some(Scene::show(area, scrolls)?);
         let file = self.folder.join("scene.png");
         // Its colours at the edge: then all of it is there.
         wait_for("the scene does not show", seconds(10.0), || {
@@ -428,7 +442,17 @@ impl Stage {
 
     /// Where the buttons at a selection are.
     pub fn toolbar(&self, part: Rect) -> Toolbar {
-        Toolbar::new(self.on_screen(part), self.display.bounds, self.display.scale)
+        let scrolls = platform::missing(Feature::LongPictures).is_none();
+        Toolbar::new(self.on_screen(part), self.display.bounds, self.display.scale, self.tools, scrolls)
+    }
+
+    /// Clicks a button of the bar that is shown while a picture grows.
+    pub fn click_scroll_bar(&mut self, button: ScrollButton) -> Done {
+        let window = self.wait_for_window("the bar of the long picture does not show")?;
+        // Only the system knows how wide its texts are, so this one is laid out until it is as wide.
+        let bar = || ScrollBar::new(self.display.scale);
+        letters::fit(|| bar().panel.width() > window.width());
+        self.click(middle(bar().rect_of(button).offset(window.l, window.t)))
     }
 
     /// The bar at the top of the display before anything is selected, with the button for the last area. Its texts decide how wide it is,
@@ -451,9 +475,18 @@ impl Stage {
         Ok(bar())
     }
 
+    /// Clicks a button of the toolbar. One that is not seen is behind the arrow beside one of its kind.
     pub fn click_tool(&mut self, part: Rect, id: ButtonId) -> Done {
-        let at = middle(self.toolbar(part).rect_of(id));
-        self.click(at)
+        let bar = self.toolbar(part);
+        if bar.buttons.iter().any(|b| b.id == id) {
+            return self.click(middle(bar.rect_of(id)));
+        }
+        let more = toolbar::kind_of(id).ok_or(format!("no button has {id:?}"))?.more;
+        self.click(middle(bar.rect_of(more)))?;
+        pause(SOON);
+        let list = Flyout::new(more, &bar, self.display.bounds);
+        toolbar::remember(&mut self.tools, id);
+        self.click_button(&list.buttons, id)
     }
 
     pub fn click_button(&mut self, all: &[BarButton], id: ButtonId) -> Done {
@@ -586,7 +619,9 @@ impl Stage {
     }
 
     pub fn settings_layout(&self) -> Layout {
-        Layout::settings(&self.settings, false, "", &Desktop { clicks_unknown: clicks_unknown(), ..Desktop::usual(String::new()) })
+        let shortcut = platform::missing(Feature::DesktopShortcut).is_none().then_some(false);
+        let desktop = Desktop { clicks_unknown: clicks_unknown(), shortcut, ..Desktop::usual(String::new()) };
+        Layout::settings(&self.settings, false, "", &desktop)
     }
 
     /// Clicks a control of a window, whose title bar is above what `layout` describes.

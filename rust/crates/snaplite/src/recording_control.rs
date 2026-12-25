@@ -18,7 +18,7 @@ use snaplite_core::recording::protocol::Report;
 use snaplite_core::strings;
 
 use crate::platform::overlay::{self, Purpose};
-use crate::platform::{app, local_time, own_program, show_file};
+use crate::platform::{app, local_time, own_program, scroll_capture, show_file};
 use crate::state::settings;
 use crate::{error_log, export};
 
@@ -96,7 +96,7 @@ pub fn toggle() {
     if stops {
         return app::on_recording_changed();
     }
-    if overlay::is_open() {
+    if overlay::is_open() || scroll_capture::is_open() {
         return;
     }
     // Choosing without an overlay: the last one could not open (the screen could not be read, for example).
@@ -123,8 +123,9 @@ pub fn toggle_pause() {
 pub fn chosen(area: Option<Rect>) {
     let Some(area) = area.filter(|_| can_save_videos()) else { return tell(|flow| flow.chosen(None)) };
     let (setup, folder) = settings(|s| (s.recording, s.video_folder.clone()));
+    let watermark = settings(|s| if s.watermark { s.watermark_text.clone() } else { String::new() });
     let path = export::new_file_path(&folder, if setup.gif { ".gif" } else { ".mp4" }, local_time());
-    tell(|flow| flow.chosen(Some(RecordingRequest { area, setup, path })));
+    tell(|flow| flow.chosen(Some(RecordingRequest { area, setup, watermark, path })));
     // The tray shows the recording from now on, while the recorder gets its first frame.
     app::on_recording_changed();
 }

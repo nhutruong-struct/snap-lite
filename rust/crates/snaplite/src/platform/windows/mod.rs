@@ -3,6 +3,7 @@
 mod appearance;
 mod clipboard;
 mod crash;
+mod desktop_shortcut;
 mod dialogs;
 mod dib;
 mod explorer;
@@ -19,6 +20,7 @@ mod recording;
 mod regions;
 mod registry;
 mod screen;
+pub mod scroll_capture;
 mod settings_window;
 mod single_instance;
 mod text;

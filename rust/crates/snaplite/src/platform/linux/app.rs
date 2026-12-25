@@ -22,9 +22,10 @@ use super::notifications::{self, Opens};
 use super::overlay::Purpose;
 use super::recording::countdown;
 use super::{
-    appearance, autostart, crash, dialog, event_loop, files, gnome_keys, local_time, mouse, now, overlay, portal, screen, settings_window,
+    appearance, autostart, crash, desktop_shortcut, dialog, event_loop, files, gnome_keys, local_time, mouse, now, overlay, portal, screen,
+    settings_window,
 };
-use super::{single_instance, tray, trim_memory};
+use super::{scroll_capture, single_instance, tray, trim_memory};
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Keys, Page};
 use crate::state::{self, settings};
@@ -80,6 +81,7 @@ pub fn run(silent: bool, command: Option<&str>) {
         return dialog::message(0, &text);
     }
     autostart::refresh();
+    desktop_shortcut::refresh();
     portal::introduce();
     single_instance::answer();
     appearance::follow();
@@ -154,7 +156,13 @@ fn desktop() -> Desktop {
         _ if gnome_keys::has_list() => Keys::Listed(gnome_keys::are_listed()),
         _ => Keys::Refused(format!("{} --capture", autostart::program().file_name().unwrap_or_default().to_string_lossy())),
     };
-    Desktop { keys, shows_icons: tray::has_place(), clicks_unknown: screen::is_wayland(), missing: Vec::new() }
+    Desktop {
+        keys,
+        shows_icons: tray::has_place(),
+        clicks_unknown: screen::is_wayland(),
+        missing: Vec::new(),
+        shortcut: desktop_shortcut::state(),
+    }
 }
 
 /// The user wants the shortcuts in the list of the desktop, or not there any more.
@@ -194,6 +202,9 @@ fn after_fading(work: fn()) {
 }
 
 fn capture_region() {
+    if scroll_capture::is_open() {
+        return scroll_capture::copy(); // the same keys that began it end it
+    }
     if overlay::is_open() {
         return;
     }
@@ -220,7 +231,8 @@ fn capture_screen(with_taskbar: bool) {
     }
     trace::start("capture screen");
     let area = screen::all();
-    let (pointer, place, folder, format) = settings(|s| (s.capture_cursor, s.image_stamp, s.save_folder.clone(), s.format));
+    let (pointer, place, mut watermark) = settings(|s| (s.capture_cursor, s.image_stamp, s.watermark()));
+    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let image = screen::capture(area, pointer);
     IS_CAPTURING.set(false);
     let mut image = match image {
@@ -231,8 +243,11 @@ fn capture_screen(with_taskbar: bool) {
     let shown = if with_taskbar { image.bounds() } else { taskbars::remove(&mut image, &monitors) };
     trace::mark("captured");
     let mut stamp = Stamp::new(place, local_time());
-    stamp.fit(shown, monitor_at(&monitors, shown).scale);
-    let (content, picture) = stamp.while_on(&mut image, |image| (Content::picture(image, shown), Picture::new(image, shown)));
+    let scale = monitor_at(&monitors, shown).scale;
+    stamp.fit(shown, scale);
+    watermark.fit(shown, scale);
+    let (content, picture) =
+        watermark.while_on(&mut image, |image| stamp.while_on(image, |image| (Content::picture(image, shown), Picture::new(image, shown))));
     drop(image);
     let copied = content.is_some_and(Content::hand_over);
     trace::mark("copied");

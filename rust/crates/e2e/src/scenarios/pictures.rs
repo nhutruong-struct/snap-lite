@@ -8,6 +8,7 @@ use snaplite_core::geometry::{Point, Rect, scaled};
 use snaplite_core::input::Key;
 use snaplite_core::overlay::buttons::ButtonId;
 use snaplite_core::overlay::palette::{COLORS, Palette, WIDTHS};
+use snaplite_core::overlay::shapes::{GREEN, RED};
 use snaplite_core::pixels::Bitmap;
 
 use crate::picture::{self, EXACT, PHOTO};
@@ -141,7 +142,7 @@ pub fn leave(s: &mut Stage) -> Done {
 
 // ---- drawing
 
-const TOOLS: [(ButtonId, char); 9] = [
+const TOOLS: [(ButtonId, char); 11] = [
     (ButtonId::Pen, 'P'),
     (ButtonId::Line, 'L'),
     (ButtonId::Arrow, 'A'),
@@ -151,12 +152,19 @@ const TOOLS: [(ButtonId, char); 9] = [
     (ButtonId::Text, 'T'),
     (ButtonId::Step, 'N'),
     (ButtonId::Pixelate, 'B'),
+    (ButtonId::Tick, 'V'),
+    (ButtonId::Cross, 'X'),
 ];
-/// In three rows of three fields.
 const BOARD: Rect = Rect::from_size(60, 120, 900, 600);
 
+/// In three rows of three.
 fn field(i: usize) -> Rect {
     Rect::from_size(BOARD.l + (i as i32 % 3) * 300, BOARD.t + (i as i32 / 3) * 200, 300, 200)
+}
+
+/// One for each tool, in three rows of four.
+fn small_field(i: usize) -> Rect {
+    Rect::from_size(BOARD.l + (i as i32 % 4) * 225, BOARD.t + (i as i32 / 4) * 200, 225, 200)
 }
 
 fn draw_all(s: &mut Stage, choose: fn(&mut Stage, ButtonId, char) -> Done) -> Done {
@@ -164,25 +172,30 @@ fn draw_all(s: &mut Stage, choose: fn(&mut Stage, ButtonId, char) -> Done) -> Do
     s.capture(BOARD)?;
     for (i, (tool, key)) in TOOLS.into_iter().enumerate() {
         choose(s, tool, key)?;
-        let r = s.on_screen(field(i).inflate(-60));
+        let r = s.on_screen(small_field(i).inflate(-60));
         match tool {
             ButtonId::Text => {
                 s.click(Point::new(r.l, middle(r).y))?;
                 s.write("Abc")?;
                 s.key(Key::Escape, NONE)?;
             }
-            ButtonId::Step => s.click(middle(r))?,
+            ButtonId::Step | ButtonId::Tick | ButtonId::Cross => s.click(middle(r))?,
             _ => s.drag(Point::new(r.l, r.t), Point::new(r.r - 1, r.b - 1))?,
         }
     }
     let picture = s.copy()?;
     // Only inside the fields.
-    let used: Vec<Rect> = (0..TOOLS.len()).map(|i| field(i).inflate(-20)).collect();
+    let used: Vec<Rect> = (0..TOOLS.len()).map(|i| small_field(i).inflate(-20)).collect();
     picture::expect_scene(&picture, BOARD, &used, EXACT)?;
     let style = s.settings.style;
     for (i, (tool, _)) in TOOLS.into_iter().enumerate() {
-        let changed = picture::count_changed(&picture, BOARD, field(i), EXACT);
-        let colored = picture::count_colored(&picture, BOARD, field(i), style.color);
+        let color = match tool {
+            ButtonId::Tick => GREEN,
+            ButtonId::Cross => RED,
+            _ => style.color,
+        };
+        let changed = picture::count_changed(&picture, BOARD, small_field(i), EXACT);
+        let colored = picture::count_colored(&picture, BOARD, small_field(i), color);
         let is_drawn = match tool {
             // Lets the picture through.
             ButtonId::Marker => changed > 2000 && colored < changed / 10,
@@ -489,7 +502,119 @@ pub fn magnifier(s: &mut Stage) -> Done {
     Ok(())
 }
 
+/// The dashed lines through the mouse that go all over the display.
+pub fn crosshair(s: &mut Stage) -> Done {
+    begin(s)?;
+    s.open_overlay()?;
+    let at = Point::new(300, 500);
+    let mouse = s.on_screen(Rect::at(at));
+    s.move_mouse(Point::new(mouse.l, mouse.t))?;
+    pause(seconds(0.5));
+    let along = [Rect::from_size(at.x + 400, at.y - 2, 300, 5), Rect::from_size(at.x - 2, at.y - 380, 5, 250)];
+    for (part, name) in along.into_iter().zip(["across.png", "down.png"]) {
+        for (part, is_line) in [(part, true), (part.offset(20, 20), false)] {
+            let photo = s.photograph(s.on_screen(part), name)?;
+            let changed = picture::count_changed(&photo, part, part, PHOTO);
+            let length = part.width().max(part.height()) as usize;
+            expect(
+                (changed > length / 2) == is_line,
+                format!("{name}: {changed} pixels beside {length} are others, a line there: {is_line}"),
+            )?;
+        }
+    }
+    s.leave_overlay()
+}
+
+/// The area of the last picture, also after SnapLite was closed in between. That of the last video is another one.
+pub fn last_area(s: &mut Stage) -> Done {
+    begin(s)?;
+    s.capture(AREA)?;
+    s.copy_and_compare(AREA, &[])?;
+    s.quit()?;
+    let kept = s.saved_settings();
+    expect(kept.last_area.width() == AREA.width() && kept.last_video_area.is_empty(), format!("{:?} is kept", kept.last_area))?;
+    s.settings = kept;
+    s.start()?;
+    s.open_overlay()?;
+    s.letter('R')?;
+    s.copy_and_compare(AREA, &[])
+}
+
 // ---- what else is in a picture
+
+/// Whether each quarter of a part has some of it, and yet most of the picture can be seen.
+pub fn expect_watermark(picture: &Bitmap, part: Rect, near: u32) -> Done {
+    let (w, h) = (part.width() / 2, part.height() / 2);
+    for (x, y) in [(0, 0), (w, 0), (0, h), (w, h)] {
+        let quarter = Rect::from_size(part.l + x, part.t + y, w, h);
+        let share = picture::count_changed(picture, part, quarter, near) * 100 / (w * h) as usize;
+        expect((1..50).contains(&share), format!("{share}% of the pixels at {},{} are others", quarter.l, quarter.t))?;
+    }
+    Ok(())
+}
+
+pub fn watermark(s: &mut Stage) -> Done {
+    s.settings.watermark_text = "© SnapLite 2026".into();
+    begin(s)?;
+    s.capture(AREA)?;
+    s.copy_and_compare(AREA, &[]).map_err(|e| format!("it is switched off: {e}"))?;
+    s.settings.watermark = true;
+    s.start()?;
+    s.capture(AREA)?;
+    expect_watermark(&s.copy()?, AREA, EXACT)?;
+    s.wait_until_overlay_closed()?;
+    s.capture(AREA)?;
+    s.key(Key::Char('S'), COMMAND)?;
+    let file = s.saved_after(0)?;
+    expect_watermark(&s.open_picture(&file)?, AREA, EXACT).map_err(|e| format!("in the file: {e}"))
+}
+
+pub fn scroll(s: &mut Stage) -> Done {
+    use snaplite_core::scroll::bar::ScrollButton::{Cancel, Copy, Save};
+    s.show_scrolling_scene()?;
+    s.start()?;
+    // All of it, from wherever it was when the first look was taken.
+    s.capture(AREA)?;
+    s.click_tool(AREA, ButtonId::Scroll)?;
+    s.wait_until_overlay_closed()?;
+    pause(seconds(1.5 + scene::SCROLL_TIME * 1.2));
+    platform::fill_clipboard("nothing yet");
+    s.click_scroll_bar(Copy)?;
+    let picture = s.copied()?;
+    s.wait_for_no_window("the bar stays")?;
+    picture::expect_scene(&picture, Rect { b: AREA.b + scene::SCROLLED, ..AREA }, &[], EXACT)?;
+
+    // To a file.
+    s.capture(AREA)?;
+    s.letter('S')?;
+    s.wait_until_overlay_closed()?;
+    pause(seconds(1.5 + scene::SCROLL_TIME * 1.2));
+    s.click_scroll_bar(Save)?;
+    let file = s.saved_after(0)?;
+    picture::expect_scene(&s.open_picture(&file)?, Rect { b: AREA.b + scene::SCROLLED, ..AREA }, &[], EXACT)?;
+    s.wait_for_no_window("the bar stays")?;
+
+    // The shortcut that opens the overlay ends it too.
+    s.capture(AREA)?;
+    s.letter('S')?;
+    s.wait_until_overlay_closed()?;
+    pause(seconds(1.5));
+    platform::fill_clipboard("nothing yet");
+    s.shortcut(s.settings.region_hotkey);
+    let picture = s.copied()?;
+    expect(picture.width() == AREA.width() && picture.height() >= AREA.height(), "another picture comes with the shortcut")?;
+    s.wait_for_no_window("the bar stays after the shortcut")?;
+
+    s.capture(AREA)?;
+    s.letter('S')?;
+    s.wait_until_overlay_closed()?;
+    pause(seconds(1.0));
+    platform::fill_clipboard("nothing yet");
+    s.click_scroll_bar(Cancel)?;
+    s.wait_for_no_window("the bar stays after cancelling")?;
+    pause(seconds(0.5));
+    expect(platform::picture_on_clipboard().is_none() && s.pictures().len() == 1, "there is a picture although it was cancelled")
+}
 
 pub fn stamp(s: &mut Stage) -> Done {
     use snaplite_core::stamp::StampPlace::*;

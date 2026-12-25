@@ -12,6 +12,7 @@ use snaplite_core::overlay::controller::{Options, Overlay, Request};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::scaling::Scaler;
 use snaplite_core::stamp::Stamp;
+use snaplite_core::watermark::Watermark;
 use snaplite_core::{strings, text};
 use x11rb::protocol::Event;
 use x11rb::protocol::randr::{ConnectionExt as _, NotifyMask};
@@ -24,7 +25,7 @@ use super::picture::Picture as Shown;
 use super::regions::Accessibility;
 use super::screen::OpenWindow;
 use super::x::{self, Kind, x};
-use super::{app, dialog, files, input_method, keys, local_time, mouse, pin, screen, settings_window, trim_memory};
+use super::{app, dialog, files, input_method, keys, local_time, mouse, pin, screen, scroll_capture, settings_window, trim_memory};
 use crate::export::Picture;
 use crate::regions::RegionFinder;
 use crate::state::settings;
@@ -80,8 +81,6 @@ thread_local! {
     static IS_OPENING: Cell<bool> = const { Cell::new(false) };
     static CARET: Timer = const { Timer::new() };
     static TRYING: Timer = const { Timer::new() };
-    /// What was captured or recorded last, in pixels of the picture.
-    static LAST: Cell<Rect> = const { Cell::new(Rect::new(0, 0, 0, 0)) };
 }
 
 /// `None` when there is no overlay.
@@ -103,7 +102,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     }
     trace::start("capture");
     let area = screen::all();
-    let settings = settings(|s| s.clone());
+    let mut settings = settings(|s| s.clone());
     IS_OPENING.set(true);
     let image = screen::capture(area, settings.capture_cursor);
     IS_OPENING.set(false);
@@ -118,9 +117,11 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let options = Options {
         windows: windows.iter().map(|w| w.window).collect(),
         setup: (purpose == Purpose::Record).then_some(settings.recording),
-        last: LAST.get(),
+        last: *settings.last_area_of(purpose == Purpose::Record),
+        scrolls: screen::can_watch(),
         magnify: settings.magnifier,
         stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
+        watermark: if purpose == Purpose::Capture { settings.watermark() } else { Watermark::default() },
         clicks_unknown: screen::is_wayland(),
     };
     let monitors = screen::monitors_in(area, &image);
@@ -318,7 +319,7 @@ fn perform(request: Request) {
             }
         }
         Request::Copy(area) => {
-            LAST.set(area);
+            remember(area);
             let picture = with(|w| w.overlay.with_stamp(area, |image| Content::picture(image, area))).flatten();
             if picture.is_some_and(Content::hand_over) {
                 close();
@@ -328,7 +329,7 @@ fn perform(request: Request) {
         }
         Request::Save(area) => save(area),
         Request::Pin(area) => {
-            LAST.set(area);
+            remember(area);
             // Before the overlay goes, so that the picture does not disappear for a moment.
             let picture =
                 with(|w| (w.overlay.with_stamp(area, |image| pin::copy_of(image, area)), w.on_screen(area).offset(w.screen.l, w.screen.t)));
@@ -337,14 +338,29 @@ fn perform(request: Request) {
             }
             close();
         }
+        Request::Scroll(area) => {
+            remember(area);
+            let at = with(|w| w.on_screen(area).offset(w.screen.l, w.screen.t));
+            close_window();
+            if let Some(at) = at {
+                scroll_capture::open(at);
+            }
+        }
         Request::Record(area) => {
-            LAST.set(area);
+            remember(area);
             let at = with(|w| w.on_screen(area).offset(w.screen.l, w.screen.t));
             close_window();
             recording_control::chosen(at);
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
+    }
+}
+
+/// In pixels of the picture, to choose it again.
+fn remember(area: Rect) {
+    if let Some(purpose) = with(|w| w.purpose) {
+        settings(|s| *s.last_area_of(purpose == Purpose::Record) = area);
     }
 }
 
@@ -372,7 +388,7 @@ fn find_regions(window: AppWindow, p: Point) {
 }
 
 fn save(area: Rect) {
-    LAST.set(area);
+    remember(area);
     let (settings, window) = (settings(|s| s.clone()), HANDLE.get());
     // The dialog belongs to another program, which can only show it once the overlay is out of the way.
     let asks = settings.ask_where_to_save;

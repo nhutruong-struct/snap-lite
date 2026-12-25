@@ -131,6 +131,10 @@ pub fn settings_file(folder: &Path) -> PathBuf {
     folder.join("Library/Application Support/SnapLite/settings.ini")
 }
 
+pub fn desktop_shortcut(folder: &Path) -> PathBuf {
+    folder.join("Desktop/SnapLite")
+}
+
 /// Everything that SnapLite keeps is in the home of the user, so it gets another one.
 pub fn start(app: &Path, folder: &Path, trace: &Path) -> Result<u32, String> {
     let variables = [format!("HOME={}", folder.display()), format!("SNAPLITE_TRACE={}", trace.display())];

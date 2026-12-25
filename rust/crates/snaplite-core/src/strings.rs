@@ -236,7 +236,7 @@ pub fn no_taskbar() -> &'static str {
     }
 }
 pub fn last_area() -> &'static str {
-    t("Last area", "Vùng vừa chụp", "前回の範囲")
+    t("Last area", "Vùng trước", "前回の範囲")
 }
 pub fn copy_color_hint() -> &'static str {
     t("C: copy the color", "C: copy mã màu", "C: 色をコピー")
@@ -274,6 +274,15 @@ pub fn step() -> &'static str {
 pub fn pixelate() -> &'static str {
     t("Pixelate (B)", "Làm mờ (B)", "モザイク (B)")
 }
+pub fn tick() -> &'static str {
+    t("Check mark (V)", "Dấu đúng (V)", "チェック印 (V)")
+}
+pub fn cross() -> &'static str {
+    t("Cross (X)", "Dấu sai (X)", "バツ印 (X)")
+}
+pub fn more_tools() -> &'static str {
+    t("More tools", "Công cụ khác", "その他のツール")
+}
 pub fn color_and_width() -> &'static str {
     t("Color and line width", "Màu và độ dày nét", "色と線の太さ")
 }
@@ -303,6 +312,25 @@ pub fn copy() -> &'static str {
 }
 pub fn copy_short() -> &'static str {
     t("Copy", "Copy", "コピー")
+}
+pub fn scroll_capture() -> &'static str {
+    t(
+        "Long screenshot: scroll and it grows (S)",
+        "Chụp ảnh dài: cuộn đến đâu chụp đến đó (S)",
+        "ロングスクリーンショット: スクロールした分だけ伸びます (S)",
+    )
+}
+pub fn scroll_now() -> &'static str {
+    t("Scroll slowly to capture more", "Cuộn từ từ để chụp tiếp", "ゆっくりスクロールしてください")
+}
+pub fn scrolled_too_far() -> &'static str {
+    t("Too fast: scroll back a little", "Cuộn nhanh quá, cuộn ngược lại một chút", "速すぎます。少し戻してください")
+}
+pub fn scrolled_so_far(rows: i32) -> String {
+    tf!("Captured: {rows} px", "Đã chụp: {rows} px", "キャプチャ済み: {rows} px")
+}
+pub fn scrolled_to_the_limit(rows: i32) -> String {
+    tf!("As long as possible: {rows} px", "Đã dài tối đa: {rows} px", "最大の長さです: {rows} px")
 }
 pub fn save() -> &'static str {
     if MAC { t("Save (⌘S)", "Lưu (⌘S)", "保存 (⌘S)") } else { t("Save (Ctrl+S)", "Lưu (Ctrl+S)", "保存 (Ctrl+S)") }
@@ -449,6 +477,25 @@ pub fn start_with_windows() -> &'static str {
     } else {
         t("Start when I log in", "Mở khi đăng nhập", "ログイン時に開始する")
     }
+}
+pub fn shortcut_on_desktop() -> &'static str {
+    t("Shortcut on the desktop", "Lối tắt trên màn hình desktop", "デスクトップにショートカットを置く")
+}
+pub fn watermark() -> &'static str {
+    t("Watermark", "Watermark (chữ chìm)", "ウォーターマーク")
+}
+pub fn use_watermark() -> &'static str {
+    t("Put it on pictures and videos", "Thêm vào ảnh và video", "画像と動画に入れる")
+}
+pub fn watermark_text() -> &'static str {
+    t("Text", "Nội dung", "文字")
+}
+pub fn watermark_needs_text(most: usize) -> String {
+    tf!(
+        "The watermark needs a text of up to {most} characters.",
+        "Watermark cần có nội dung, dài tối đa {most} ký tự.",
+        "ウォーターマークの文字を {most} 文字以内で入力してください。"
+    )
 }
 pub fn recording() -> &'static str {
     t("Screen recording", "Quay video", "画面の録画")

@@ -28,6 +28,8 @@ pub struct RecordingRequest {
     /// In screen pixels.
     pub area: Rect,
     pub setup: RecordingSetup,
+    /// The text all over it, or nothing.
+    pub watermark: String,
     pub path: PathBuf,
 }
 
@@ -244,7 +246,12 @@ mod tests {
     use super::*;
 
     fn request(path: &str) -> RecordingRequest {
-        RecordingRequest { area: Rect::new(10, 20, 330, 260), setup: RecordingSetup::default(), path: path.into() }
+        RecordingRequest {
+            area: Rect::new(10, 20, 330, 260),
+            setup: RecordingSetup::default(),
+            watermark: String::new(),
+            path: path.into(),
+        }
     }
 
     /// A flow together with what a recorder would have heard from it.
@@ -481,7 +488,7 @@ mod tests {
         o.flow.choose();
         o.launch();
         o.ready();
-        let request = RecordingRequest { area: Rect::new(0, 0, 100, 100), setup, path: "a.mp4".into() };
+        let request = RecordingRequest { area: Rect::new(0, 0, 100, 100), setup, watermark: String::new(), path: "a.mp4".into() };
         assert_eq!(o.flow.chosen(Some(request.clone())), Some(Command::Start(request)));
         assert_eq!(o.flow.toggle_pause(), None); // still counting down
         o.flow.started();

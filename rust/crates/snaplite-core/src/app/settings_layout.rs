@@ -57,6 +57,8 @@ pub struct Desktop {
     pub shows_icons: bool,
     /// Whether it says nothing of clicks in other windows, so that there is nothing to choose about them.
     pub clicks_unknown: bool,
+    /// Whether there is a shortcut to SnapLite on the desktop; `None` where there cannot be one.
+    pub shortcut: Option<bool>,
 }
 
 impl Desktop {
@@ -67,6 +69,7 @@ impl Desktop {
             shows_icons: true,
             clicks_unknown: false,
             missing: Vec::new(),
+            shortcut: None,
         }
     }
 }
@@ -111,6 +114,9 @@ pub mod id {
     pub const LIST_KEYS: i32 = 133;
     pub const ALLOW_SCREEN: i32 = 134;
     pub const ALLOW_PARTS: i32 = 135;
+    pub const WATERMARK: i32 = 136;
+    pub const WATERMARK_TEXT: i32 = 137;
+    pub const SHORTCUT: i32 = 138;
     // Each of these is followed by one for every choice.
     pub const COUNTDOWN: i32 = 200;
     pub const THEME: i32 = 210;
@@ -238,7 +244,7 @@ impl Layout {
         l.pictures(s);
         l.recording(s, desktop.clicks_unknown);
         l.shortcuts(s, &desktop.keys);
-        l.general(s, autostart);
+        l.general(s, autostart, desktop.shortcut);
         l.about(version);
 
         l.page = None;
@@ -374,14 +380,22 @@ impl Layout {
         self.add(Kind::Hint, 0, strings::shortcut_hint(), Rect::from_size(self.left + 2, below, CARD_WIDTH - 4, 20));
     }
 
-    fn general(&mut self, s: &Settings, autostart: bool) {
+    fn general(&mut self, s: &Settings, autostart: bool, shortcut: Option<bool>) {
         self.page = Some(Page::General);
-        self.card(Some(strings::general()), 3, ROW);
+        self.card(Some(strings::general()), 3 + shortcut.is_some() as i32, ROW);
         self.languages(0, s.language, 112);
         let names = [strings::theme_system(), strings::theme_light(), strings::theme_dark()];
         let themes = (id::THEME..).zip(ThemeChoice::ALL).zip(names).map(|((id, theme), name)| (id, name.to_owned(), s.theme == theme));
         self.choices(1, strings::theme(), 112, themes.collect());
         self.switch(2, id::AUTOSTART, strings::start_with_windows(), autostart);
+        if let Some(on) = shortcut {
+            self.switch(3, id::SHORTCUT, strings::shortcut_on_desktop(), on);
+        }
+        self.card(Some(strings::watermark()), 2, ROW);
+        self.switch(0, id::WATERMARK, strings::use_watermark(), s.watermark);
+        let left = self.inner() + 104;
+        self.label(1, strings::watermark_text(), left);
+        self.field(1, Kind::Field, id::WATERMARK_TEXT, &s.watermark_text, left, self.inner_right());
     }
 
     fn about(&mut self, version: &str) {

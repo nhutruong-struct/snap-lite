@@ -17,12 +17,17 @@ pub enum Glyph {
     Text,
     Step,
     Pixelate,
+    Tick,
+    /// There is more to choose from below.
+    More,
     Color,
     Undo,
     Redo,
     // what to do with a picture or a video
     Copy,
     Save,
+    /// A long page that is scrolled.
+    Scroll,
     Pin,
     Close,
     Trash,
@@ -132,6 +137,12 @@ pub fn draw(g: &mut Canvas, glyph: Glyph, area: Rect, ink: u32, scale: f32, fill
                 g.fill_polygon(alpha << 24 | ink & 0xFF_FFFF, &corners);
             }
         }
+        Glyph::Tick => {
+            g.lines(ink, w * 1.3, &[p(4.0, 10.6), p(8.2, 14.8), p(16.0, 5.6)]);
+        }
+        Glyph::More => {
+            g.lines(ink, w, &[p(7.2, 8.8), p(10.0, 11.6), p(12.8, 8.8)]);
+        }
         Glyph::Color => {
             g.fill_ellipse(fill, x(4.0), y(4.0), 12.0 * k, 12.0 * k);
             g.ellipse(0xFFFF_FFFF, w, x(2.8), y(2.8), 14.4 * k, 14.4 * k);
@@ -160,6 +171,15 @@ pub fn draw(g: &mut Canvas, glyph: Glyph, area: Rect, ink: u32, scale: f32, fill
             g.lines(ink, w, &[p(10.0, 3.0), p(10.0, 12.2)]);
             g.lines(ink, w, &[p(6.2, 8.6), p(10.0, 12.4), p(13.8, 8.6)]);
             g.lines(ink, w, &[p(3.5, 13.5), p(3.5, 16.7), p(16.5, 16.7), p(16.5, 13.5)]);
+        }
+        Glyph::Scroll => {
+            // A page that goes on below, and the way it moves.
+            g.lines(ink, w, &[p(4.0, 16.8), p(4.0, 3.2), p(12.2, 3.2), p(12.2, 16.8)]);
+            g.lines(ink, w, &[p(6.6, 6.6), p(9.6, 6.6)]);
+            g.lines(ink, w, &[p(6.6, 9.8), p(9.6, 9.8)]);
+            g.lines(ink, w, &[p(6.6, 13.0), p(9.6, 13.0)]);
+            g.lines(ink, w, &[p(16.2, 5.0), p(16.2, 15.6)]);
+            g.lines(ink, w, &[p(14.4, 13.6), p(16.2, 15.8), p(18.0, 13.6)]);
         }
         Glyph::Pin => {
             g.lines(ink, w, &[p(6.6, 3.2), p(13.4, 3.2)]);

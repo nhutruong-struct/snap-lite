@@ -7,6 +7,8 @@ pub enum Feature {
     PickWindows,
     /// Selecting a part of an app.
     PickParts,
+    /// Pictures of the screen several times a second, for long ones. GNOME on Wayland flashes or asks each time.
+    LongPictures,
     /// Shortcuts that SnapLite takes by itself, whatever the user chooses.
     OwnShortcuts,
     /// Videos as MP4, for which the system needs an encoder.
@@ -17,5 +19,7 @@ pub enum Feature {
     Microphone,
     /// An icon in the taskbar or the menu bar.
     TrayIcon,
+    /// A shortcut to SnapLite on the desktop, which some desktops do not show.
+    DesktopShortcut,
     SecondDisplay,
 }

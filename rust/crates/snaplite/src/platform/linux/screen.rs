@@ -1,8 +1,11 @@
 //! The screen: its monitors, the windows on it, and pictures of it.
 
-use snaplite_core::geometry::{Point, Rect};
+use std::cell::Cell;
+
+use snaplite_core::geometry::{Point, Rect, scaled};
 use snaplite_core::overlay::{AppWindow, Monitor, monitor_at as monitor_of};
 use snaplite_core::pixels::{Bitmap, Premultiplied};
+use snaplite_core::recording::recorder_bar;
 use snaplite_core::strings;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::ConnectionExt as _;
@@ -24,11 +27,17 @@ pub fn all() -> Rect {
 
 /// In the coordinates of a picture of this area, which may be larger than the area.
 pub fn monitors_in(area: Rect, picture: &Bitmap) -> Vec<Monitor> {
+    let across = picture.width() as f32 / area.width().max(1) as f32;
+    let moved = |r: Rect| in_picture(r, area, picture);
+    all_monitors().into_iter().map(|m| Monitor { bounds: moved(m.bounds), work: moved(m.work), scale: m.scale * across }).collect()
+}
+
+/// A part of the screen in a picture of an area.
+fn in_picture(part: Rect, area: Rect, picture: &Bitmap) -> Rect {
     let (across, down) = (picture.width() as f32 / area.width().max(1) as f32, picture.height() as f32 / area.height().max(1) as f32);
     let x = |x: i32| ((x - area.l) as f32 * across).round() as i32;
     let y = |y: i32| ((y - area.t) as f32 * down).round() as i32;
-    let moved = |r: Rect| Rect::new(x(r.l), y(r.t), x(r.r), y(r.b));
-    all_monitors().into_iter().map(|m| Monitor { bounds: moved(m.bounds), work: moved(m.work), scale: m.scale * across }).collect()
+    Rect::new(x(part.l), y(part.t), x(part.r), y(part.b))
 }
 
 /// The numbers of the monitors at the top, the bottom, the left and the right edge, if there are several.
@@ -211,7 +220,9 @@ pub fn windows(area: Rect, picture: &Bitmap) -> Vec<OpenWindow> {
 /// enlarged everything.
 pub fn capture(area: Rect, with_pointer: bool) -> Result<Bitmap, String> {
     if is_wayland() {
-        return kwin::screenshot(with_pointer).or_else(|_| portal::screenshot());
+        let by_kwin = kwin::screenshot(with_pointer);
+        KWIN_SHOWS.set(by_kwin.is_ok());
+        return by_kwin.or_else(|_| portal::screenshot());
     }
     let mut picture = Picture::new(area.width(), area.height());
     if !picture.take(x().root, Point::new(area.l, area.t)) {
@@ -224,6 +235,41 @@ pub fn capture(area: Rect, with_pointer: bool) -> Result<Bitmap, String> {
         pointer.draw(&mut image, area);
     }
     Ok(image)
+}
+
+thread_local!(static KWIN_SHOWS: Cell<bool> = const { Cell::new(false) });
+
+/// Whether the screen can be looked at several times a second. On Wayland that is so where KWin hands out pictures, as far as the last
+/// one tells; other desktops flash or ask the user every time.
+pub fn can_watch() -> bool {
+    !is_wayland() || KWIN_SHOWS.get()
+}
+
+/// A picture of an area of the screen and nothing else, without the mouse pointer.
+pub fn look_at(area: Rect) -> Result<Bitmap, String> {
+    if !is_wayland() {
+        return capture(area, false);
+    }
+    let whole = kwin::screenshot(false)?;
+    let part = in_picture(area, all(), &whole).intersect(whole.bounds());
+    let mut seen = Bitmap::new(part.width(), part.height());
+    for y in 0..part.height() {
+        seen.surface().row(0, y, part.width()).copy_from_slice(whole.row(part.l, part.t + y, part.width()));
+    }
+    Ok(seen)
+}
+
+/// Where a bar goes that must not be in pictures of an area: at the area, else on another monitor. In the area only when there is none.
+pub fn beside(panel: Rect, area: Rect, monitor: &Monitor) -> Rect {
+    let at = recorder_bar::place(panel, area, monitor.work, monitor.scale);
+    let at = Rect::from_size(at.x, at.y, panel.width(), panel.height());
+    if !at.intersects(area) {
+        return at;
+    }
+    let Some(other) = all_monitors().into_iter().find(|m| !m.bounds.intersects(area)) else { return at };
+    let work = other.work;
+    let x = work.l + (work.width() - panel.width()) / 2;
+    Rect::from_size(x, work.b - panel.height() - scaled(24.0, other.scale), panel.width(), panel.height())
 }
 
 /// What the mouse pointer looks like, and where it is on the screen.

@@ -62,6 +62,37 @@ pub fn paint(picture: &mut Bitmap, frame: u32) {
     }
 }
 
+/// How far the window that scrolls goes, in pixels.
+pub const SCROLLED: i32 = 900;
+const SCROLL_STEP: i32 = 5;
+/// For how many frames it stands still at each end, as a page does that cannot go further.
+const STILL: u32 = 90;
+
+/// Where in the picture the window that scrolls begins. It does so by itself: wheels turn differently on every system.
+fn scrolled_at(frame: u32) -> i32 {
+    let way = (SCROLLED / SCROLL_STEP) as u32;
+    let step = frame % (2 * (STILL + way));
+    let down = step.saturating_sub(STILL).min(way);
+    let up = step.saturating_sub(2 * STILL + way);
+    (down - up) as i32 * SCROLL_STEP
+}
+
+/// How long it takes to go down and up again, in seconds.
+pub const SCROLL_TIME: f32 = 2.0 * (STILL as i32 + SCROLLED / SCROLL_STEP) as f32 / 60.0;
+
+/// The same picture without a counter, as a long page in a window that shows a part of it.
+fn paint_scrolling(picture: &mut Bitmap, frame: u32) {
+    let (bounds, from) = (picture.bounds(), scrolled_at(frame));
+    if frame > 0 && from == scrolled_at(frame - 1) {
+        return;
+    }
+    for y in 0..bounds.b {
+        for x in 0..bounds.r {
+            picture[(y * bounds.r + x) as usize] = color_at(Point::new(x, y + from));
+        }
+    }
+}
+
 /// The window, for as long as this lives.
 pub struct Scene {
     process: Child,
@@ -70,9 +101,9 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn show(area: Rect) -> Result<Self, String> {
+    pub fn show(area: Rect, scrolls: bool) -> Result<Self, String> {
         let program = env::current_exe().map_err(|e| e.to_string())?;
-        let place = [area.l, area.t, area.width(), area.height()].map(|n| n.to_string());
+        let place = [area.l, area.t, area.width(), area.height(), scrolls.into()].map(|n| n.to_string());
         let process = Command::new(program).arg(ARGUMENT).args(place).spawn().map_err(|e| format!("the scene: {e}"))?;
         Ok(Self { process, area })
     }
@@ -85,11 +116,11 @@ impl Drop for Scene {
     }
 }
 
-/// The process with the window: left, top, width and height follow.
+/// The process with the window: left, top, width and height follow, and 1 if it scrolls.
 pub fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
     let numbers: Vec<i32> = arguments.filter_map(|a| a.parse().ok()).collect();
-    if let [x, y, w, h] = numbers[..] {
-        platform::show_scene(Rect::from_size(x, y, w, h), PART, paint);
+    if let [x, y, w, h, scrolls] = numbers[..] {
+        platform::show_scene(Rect::from_size(x, y, w, h), PART, if scrolls == 1 { paint_scrolling } else { paint });
     }
     ExitCode::from(2)
 }
@@ -106,6 +137,16 @@ mod tests {
             assert_eq!(read_counter(|p| picture.at(p) & 0xFF > 128), frame);
         }
         assert_eq!(picture.at(Point::new(5, 5)), color_at(Point::new(5, 5)));
+    }
+
+    #[test]
+    fn the_page_goes_down_and_up_again_step_by_step() {
+        let all: Vec<i32> = (0..1000).map(scrolled_at).collect();
+        assert!(all[..STILL as usize].iter().all(|&at| at == 0));
+        assert_eq!(all.iter().max(), Some(&SCROLLED));
+        assert!(all.iter().filter(|&&at| at == SCROLLED).count() > STILL as usize);
+        assert!(all.windows(2).all(|two| (two[0] - two[1]).abs() <= SCROLL_STEP));
+        assert_eq!(all[(SCROLL_TIME * 60.0).round() as usize], 0);
     }
 
     #[test]

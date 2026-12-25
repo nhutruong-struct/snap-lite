@@ -16,6 +16,8 @@ mod recording_control;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod regions;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod scrolling;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings_layout;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod settings_view;

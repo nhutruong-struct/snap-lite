@@ -313,21 +313,9 @@ fn place_bar(monitor: &Monitor) {
     let can_hide = screen::is_wayland() || tray::has_place();
     with(|r| {
         let panel = RecorderBarLayout::new(None, monitor.scale).panel;
-        let at = place(panel, r.area, monitor);
+        let at = screen::beside(panel, r.area, monitor);
         r.hides = can_hide && at.intersects(r.area);
     });
-}
-
-fn place(panel: Rect, area: Rect, monitor: &Monitor) -> Rect {
-    let at = recorder_bar::place(panel, area, monitor.work, monitor.scale);
-    let at = Rect::from_size(at.x, at.y, panel.width(), panel.height());
-    if !at.intersects(area) {
-        return at;
-    }
-    let Some(other) = screen::all_monitors().into_iter().find(|m| !m.bounds.intersects(area)) else { return at };
-    let work = other.work;
-    let x = work.l + (work.width() - panel.width()) / 2;
-    Rect::from_size(x, work.b - panel.height() - scaled(24.0, other.scale), panel.width(), panel.height())
 }
 
 /// Shows it, or shows it again with what went wrong, where the user has it by then.
@@ -348,7 +336,7 @@ fn show_bar() {
             bar.layout = layout;
             return false;
         }
-        let at = place(panel, r.area, &monitor);
+        let at = screen::beside(panel, r.area, &monitor);
         // Without the bar, the shortcut and the icon still stop it.
         let Ok(pane) = Pane::new(Kind::Free, "SnapLite", at) else { return false };
         pane.round(scaled(8.0, monitor.scale));

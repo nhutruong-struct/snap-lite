@@ -48,6 +48,11 @@ pub fn settings_file(folder: &Path) -> PathBuf {
     folder.join("settings.ini")
 }
 
+/// Where a shortcut to the app is on the desktop when it was started with this folder.
+pub fn desktop_shortcut(folder: &Path) -> PathBuf {
+    folder.join("Desktop/SnapLite")
+}
+
 /// Starts the app so that everything it keeps is in `folder`, and returns its process. `trace` is for SNAPLITE_TRACE.
 pub fn start(_app: &Path, _folder: &Path, _trace: &Path) -> Result<u32, String> {
     Err(NOTHING_HERE.into())

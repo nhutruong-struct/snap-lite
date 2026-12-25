@@ -16,6 +16,7 @@ use snaplite_core::overlay::AppWindow;
 use snaplite_core::overlay::controller::{Options, Overlay, Request};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::stamp::Stamp;
+use snaplite_core::watermark::Watermark;
 use snaplite_core::{strings, text};
 
 use super::clipboard::{self, Content};
@@ -24,7 +25,7 @@ use super::keys::Press;
 use super::regions::Accessibility;
 use super::screen::{self, Displays};
 use super::view::{self, At, Mouse, Owner, Panel, Typing, View};
-use super::{app, dialog, files, local_time, pin, trim_memory};
+use super::{app, dialog, files, local_time, pin, scroll_capture, trim_memory};
 use crate::export::Picture;
 use crate::regions::RegionFinder;
 use crate::state::settings;
@@ -72,8 +73,6 @@ thread_local! {
     static GONE: RefCell<Vec<Part>> = const { RefCell::new(Vec::new()) };
     static CARET: Timer = const { Timer::new() };
     static TRIM: Timer = const { Timer::new() };
-    /// What was captured or recorded last, on the screen.
-    static LAST: Cell<Rect> = const { Cell::new(Rect::new(0, 0, 0, 0)) };
 }
 
 /// `None` when there is no overlay.
@@ -96,7 +95,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     trace::start("capture");
     let displays = Displays::now();
     let area = displays.bounds();
-    let settings = settings(|s| s.clone());
+    let mut settings = settings(|s| s.clone());
     let image = screen::capture(&displays, settings.capture_cursor)?;
     trace::mark("captured");
     let windows = screen::windows(&displays, area);
@@ -105,9 +104,11 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let options = Options {
         windows,
         setup: (purpose == Purpose::Record).then_some(settings.recording),
-        last: LAST.get().offset(-area.l, -area.t),
+        last: settings.last_area_of(purpose == Purpose::Record).offset(-area.l, -area.t),
+        scrolls: true,
         magnify: settings.magnifier,
         stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
+        watermark: if purpose == Purpose::Capture { settings.watermark() } else { Watermark::default() },
         clicks_unknown: false,
     };
     let overlay = Overlay::new(image, settings.style, displays.monitors_in(area), options);
@@ -305,10 +306,15 @@ fn perform(request: Request) {
                 dialog::message(strings::clipboard_busy());
             }
         }
-        Request::Record(area) => {
-            remember(area);
+        Request::Scroll(area) => {
+            let area = remember(area);
             close_window();
-            recording_control::chosen(Some(LAST.get()));
+            scroll_capture::open(area);
+        }
+        Request::Record(area) => {
+            let area = remember(area);
+            close_window();
+            recording_control::chosen(Some(area));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
@@ -364,10 +370,12 @@ impl Window {
     }
 }
 
-fn remember(area: Rect) {
-    if let Some(screen) = with(|w| w.screen) {
-        LAST.set(area.offset(screen.l, screen.t));
-    }
+/// To choose it again. Returns where it is on the screen.
+fn remember(area: Rect) -> Rect {
+    let Some((purpose, screen)) = with(|w| (w.purpose, w.screen)) else { return area };
+    let area = area.offset(screen.l, screen.t);
+    settings(|s| *s.last_area_of(purpose == Purpose::Record) = area);
+    area
 }
 
 // ---- one display

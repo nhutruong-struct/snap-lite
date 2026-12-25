@@ -3,6 +3,8 @@
 use crate::geometry::{Point, Rect};
 use crate::icons::Glyph;
 
+use super::shapes::{GREEN, RED};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ButtonId {
     // drawing
@@ -15,10 +17,17 @@ pub enum ButtonId {
     Text,
     Step,
     Pixelate,
+    Tick,
+    Cross,
     Color,
     Undo,
     Redo,
+    // the arrows beside buttons that several tools share
+    MorePens,
+    MoreForms,
+    MoreMarks,
     // what to do with the picture
+    Scroll,
     Pin,
     Save,
     Copy,
@@ -51,9 +60,13 @@ impl ButtonId {
             Self::Text => Glyph::Text,
             Self::Step => Glyph::Step,
             Self::Pixelate => Glyph::Pixelate,
+            Self::Tick => Glyph::Tick,
+            Self::Cross => Glyph::Close,
             Self::Color => Glyph::Color,
             Self::Undo => Glyph::Undo,
             Self::Redo => Glyph::Redo,
+            Self::MorePens | Self::MoreForms | Self::MoreMarks => Glyph::More,
+            Self::Scroll => Glyph::Scroll,
             Self::Pin => Glyph::Pin,
             Self::Save => Glyph::Save,
             Self::Copy => Glyph::Copy,
@@ -70,6 +83,15 @@ impl ButtonId {
             Self::Countdown => Glyph::Countdown,
             Self::FrameRate => Glyph::FrameRate,
             Self::Format => Glyph::Film,
+        }
+    }
+
+    /// The colour of its icon, if that says what the tool does.
+    pub fn own_ink(self) -> Option<u32> {
+        match self {
+            Self::Tick => Some(GREEN),
+            Self::Cross => Some(RED),
+            _ => None,
         }
     }
 }

@@ -1,5 +1,7 @@
 //! The icon and its menu, the start window, the settings, and what the app needs while it waits.
 
+use std::fs;
+
 use snaplite_core::app::hotkey::{Hotkey, Modifiers};
 use snaplite_core::app::settings::{ImageFormat, Settings};
 use snaplite_core::app::settings_layout::{Desktop, Layout, id};
@@ -246,6 +248,11 @@ pub fn settings_fields(s: &mut Stage) -> Done {
         s.key(Key::Char('A'), COMMAND)?;
         s.write(&text)?;
     }
+    (wanted.watermark, wanted.watermark_text) = (true, "© Ảnh của tôi 100%".into());
+    s.click_control(window, &layout, id::NAV + 3)?;
+    s.click_control(window, &layout, id::WATERMARK)?;
+    s.click_control(window, &layout, id::WATERMARK_TEXT)?;
+    s.write(&wanted.watermark_text)?;
     s.click_control(window, &layout, id::NAV + 2)?;
     for (field, letter) in [(id::REGION, 'K'), (id::SCREEN, 'J'), (id::RECORD, 'R'), (id::PAUSE, 'P')] {
         s.click_control(window, &layout, field)?;
@@ -273,6 +280,24 @@ pub fn settings_fields(s: &mut Stage) -> Done {
     s.leave_overlay()?;
     s.shortcut(s.settings.screen_hotkey);
     s.saved_after(0).map(|_| ())
+}
+
+pub fn desktop_shortcut(s: &mut Stage) -> Done {
+    let file = platform::desktop_shortcut(&s.folder);
+    fs::create_dir_all(file.parent().ok_or("it is in no folder")?).map_err(|e| e.to_string())?;
+    s.start()?;
+    for on in [true, false] {
+        let window = open_settings(s)?;
+        let layout = s.settings_layout();
+        s.click_control(window, &layout, id::NAV + 3)?;
+        s.click_control(window, &layout, id::SHORTCUT)?;
+        s.click_control(window, &layout, id::OK)?;
+        s.wait_for_no_window("saving does not close the settings")?;
+        let is_there = || fs::symlink_metadata(&file).is_ok();
+        wait_for(&format!("the shortcut is there: {}", !on), seconds(3.0), || (is_there() == on).then_some(()))?;
+        expect(!on || file.exists(), "it leads nowhere")?;
+    }
+    Ok(())
 }
 
 pub fn theme(s: &mut Stage) -> Done {

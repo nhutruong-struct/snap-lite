@@ -27,8 +27,8 @@ use super::overlay::{self, Purpose};
 use super::recording::countdown;
 use super::screen::{self, Displays};
 use super::{
-    appearance, autostart, be_in_the_background, dialog, files, local_time, main_thread, now, permission, regions, settings_window,
-    single_instance, tray, trim_memory,
+    appearance, autostart, be_in_the_background, desktop_shortcut, dialog, files, local_time, main_thread, now, permission, regions,
+    scroll_capture, settings_window, single_instance, tray, trim_memory,
 };
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Page};
@@ -151,6 +151,7 @@ fn start(silent: bool) {
         dialog::message(&text);
         return exit();
     }
+    desktop_shortcut::refresh();
     notifications::listen();
     show_tray_icon();
     hotkeys::listen(on_shortcut);
@@ -198,7 +199,7 @@ fn show_start_window() {
 
 /// What macOS does for the app now.
 pub fn desktop() -> Desktop {
-    Desktop { missing: permission::missing(), ..Desktop::usual(TAKEN.with_borrow(String::clone)) }
+    Desktop { missing: permission::missing(), shortcut: desktop_shortcut::state(), ..Desktop::usual(TAKEN.with_borrow(String::clone)) }
 }
 
 pub fn open_settings(page: Page) {
@@ -234,6 +235,9 @@ fn may_capture() -> bool {
 }
 
 fn capture_region() {
+    if scroll_capture::is_open() {
+        return scroll_capture::copy(); // the same keys that began it end it
+    }
     if overlay::is_open() || dialog::is_waiting() {
         return;
     }
@@ -266,7 +270,8 @@ fn capture_screen(with_taskbar: bool) {
     }
     trace::start("capture screen");
     let displays = Displays::now();
-    let (pointer, place, folder, format) = settings(|s| (s.capture_cursor, s.image_stamp, s.save_folder.clone(), s.format));
+    let (pointer, place, mut watermark) = settings(|s| (s.capture_cursor, s.image_stamp, s.watermark()));
+    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let image = screen::capture(&displays, pointer);
     IS_CAPTURING.set(false);
     let mut image = match image {
@@ -279,8 +284,10 @@ fn capture_screen(with_taskbar: bool) {
     let scale = monitor_at(&monitors, shown).scale;
     let mut stamp = Stamp::new(place, local_time());
     stamp.fit(shown, scale);
-    let (content, picture) =
-        stamp.while_on(&mut image, |image| (Content::picture(image, shown, scale), Picture::new(image, shown).with_scale(scale)));
+    watermark.fit(shown, scale);
+    let (content, picture) = watermark.while_on(&mut image, |image| {
+        stamp.while_on(image, |image| (Content::picture(image, shown, scale), Picture::new(image, shown).with_scale(scale)))
+    });
     drop(image);
     let copied = content.is_some_and(Content::hand_over);
     trace::mark("copied");

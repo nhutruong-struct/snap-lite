@@ -13,6 +13,7 @@ use snaplite_core::input::{Cursor, Held};
 use snaplite_core::overlay::AppWindow;
 use snaplite_core::overlay::controller::{Options, Overlay, Request};
 use snaplite_core::stamp::Stamp;
+use snaplite_core::watermark::Watermark;
 use snaplite_core::{strings, text};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -31,8 +32,8 @@ use super::clipboard::{self, Content};
 use super::dib::Dib;
 use super::regions::Automation;
 use super::{
-    crash, create_window, dialogs, front, is_down, keys, local_time, main_window, mouse, pin, point_in, register_class, screen, to_win,
-    trim_memory, warn,
+    crash, create_window, dialogs, front, is_down, keys, local_time, main_window, mouse, pin, point_in, register_class, screen,
+    scroll_capture, to_win, trim_memory, warn,
 };
 use crate::export::Picture;
 use crate::regions::RegionFinder;
@@ -84,8 +85,6 @@ thread_local! {
     static CURRENT: RefCell<Option<Window>> = const { RefCell::new(None) };
     static HANDLE: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static RELEASING: Cell<bool> = const { Cell::new(false) };
-    /// What was captured or recorded last, in screen coordinates.
-    static LAST: Cell<Rect> = const { Cell::new(Rect::new(0, 0, 0, 0)) };
 }
 
 /// `None` when there is no overlay.
@@ -107,7 +106,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     }
     trace::start("capture");
     let area = screen::all();
-    let settings = settings(|s| s.clone());
+    let mut settings = settings(|s| s.clone());
     let image = screen::capture(area, settings.capture_cursor)?;
     trace::mark("captured");
     let windows = screen::windows(area);
@@ -116,9 +115,11 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let options = Options {
         windows,
         setup: (purpose == Purpose::Record).then_some(settings.recording),
-        last: LAST.get().offset(-area.l, -area.t),
+        last: settings.last_area_of(purpose == Purpose::Record).offset(-area.l, -area.t),
+        scrolls: true,
         magnify: settings.magnifier,
         stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
+        watermark: if purpose == Purpose::Capture { settings.watermark() } else { Watermark::default() },
         clicks_unknown: false,
     };
     let overlay = Overlay::new(image, settings.style, screen::monitors(area), options);
@@ -278,27 +279,34 @@ fn perform(request: Request) {
         }
         Request::Save(area) => save(hwnd, area),
         Request::Pin(area) => {
-            remember(area);
+            let at = remember(area);
             // Before the overlay goes, so that the picture does not disappear for a moment.
             if let Some(picture) = with(|w| w.overlay.with_stamp(area, |image| pin::copy_of(image, area))).flatten() {
-                pin::open(picture, LAST.get());
+                pin::open(picture, at);
             }
             close();
         }
-        Request::Record(area) => {
-            remember(area);
+        Request::Scroll(area) => {
+            let area = remember(area);
             close_window();
-            recording_control::chosen(Some(LAST.get()));
+            scroll_capture::open(area);
+        }
+        Request::Record(area) => {
+            let area = remember(area);
+            close_window();
+            recording_control::chosen(Some(area));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
     }
 }
 
-fn remember(area: Rect) {
-    if let Some(screen) = with(|w| w.screen) {
-        LAST.set(area.offset(screen.l, screen.t));
-    }
+/// To choose it again. Returns where it is on the screen.
+fn remember(area: Rect) -> Rect {
+    let Some((purpose, screen)) = with(|w| (w.purpose, w.screen)) else { return area };
+    let area = area.offset(screen.l, screen.t);
+    settings(|s| *s.last_area_of(purpose == Purpose::Record) = area);
+    area
 }
 
 fn save(hwnd: HWND, area: Rect) {

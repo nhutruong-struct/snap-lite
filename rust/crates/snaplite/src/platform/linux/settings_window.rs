@@ -13,7 +13,7 @@ use super::event_loop::{self, Timer};
 use super::input_method::Writer;
 use super::pane::Pane;
 use super::x::{self, Kind, x};
-use super::{app, app_icon, appearance, autostart, crash, dialog, files, input_method, keys, mouse, screen, trim_memory};
+use super::{app, app_icon, appearance, autostart, crash, desktop_shortcut, dialog, files, input_method, keys, mouse, screen, trim_memory};
 use crate::settings_layout::{Desktop, Page};
 use crate::settings_view::{Pressed, Request, View};
 use crate::state::{self, settings};
@@ -215,6 +215,7 @@ fn perform(request: Request) {
             app::on_settings_saved();
         }
         Request::Autostart(on) => autostart::set(on),
+        Request::Shortcut(on) => desktop_shortcut::set(on),
         Request::Allow(_) => {} // nothing has to be allowed first
         Request::ListKeys(on) => app::list_hotkeys(on),
         Request::Theme(theme) => {

@@ -12,6 +12,7 @@ use snaplite_core::recording::frame::{self, MAX_STEPS};
 use snaplite_core::recording::plan::VideoPlan;
 use snaplite_core::recording::pointer_path::PointerPath;
 use snaplite_core::stamp::{Stamp, StampPlace};
+use snaplite_core::watermark::Watermark;
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::Graphics::Direct3D11::{ID3D11BlendState, ID3D11RenderTargetView, ID3D11SamplerState, ID3D11Texture2D};
 use windows::Win32::Graphics::Gdi::{BITMAP, DeleteObject, GetObjectW};
@@ -34,6 +35,8 @@ pub struct Extras {
     pub path: Option<Arc<PointerPath<Cursor>>>,
     /// The clicks, if they are to be marked.
     pub rings: Option<Arc<ClickRings>>,
+    /// What is all over it, if anything.
+    pub watermark: Watermark,
     /// Where the date and time go, if at all.
     pub stamp: StampPlace,
 }
@@ -64,6 +67,8 @@ pub struct FramePainter {
     /// The ring of a click, once for every step of its way.
     ring: Vec<View>,
     ring_size: i32,
+    /// All over the picture.
+    watermark: Option<View>,
     stamp: Stamp,
     stamped: Option<View>,
     second: i64,
@@ -75,7 +80,7 @@ pub struct FramePainter {
 
 impl FramePainter {
     /// `picture` is a texture of the video's size, `screen_scale` that of the monitor: 1.5 for 150 %.
-    pub fn new(gpu: &Gpu, plan: VideoPlan, picture: &ID3D11Texture2D, extras: Extras, screen_scale: f32) -> Result<Self> {
+    pub fn new(gpu: &Gpu, plan: VideoPlan, picture: &ID3D11Texture2D, mut extras: Extras, screen_scale: f32) -> Result<Self> {
         let scale = screen_scale * frame::video_scale(plan).0;
         let (mut ring, ring_size) = (Vec::new(), click_rings::size_of(scale));
         if extras.rings.is_some() {
@@ -85,6 +90,8 @@ impl FramePainter {
                 ring.push(gpu.picture(&pixels, ring_size)?);
             }
         }
+        extras.watermark.fit(Rect::from_size(0, 0, plan.width, plan.height), scale);
+        let watermark = (!extras.watermark.is_empty()).then(|| gpu.picture(&extras.watermark.layer(), plan.width)).transpose()?;
         Ok(Self {
             gpu: gpu.clone(),
             plan,
@@ -98,6 +105,7 @@ impl FramePainter {
             pointer: Pointer::default(),
             ring,
             ring_size,
+            watermark,
             stamp: Stamp::new(extras.stamp, Default::default()),
             stamped: None,
             second: 0,
@@ -114,6 +122,11 @@ impl FramePainter {
         self.drawing.over(&target, whole, &[&self.picture], &self.exact, &self.plain);
         self.draw_pointer(&target, moment)?;
         self.draw_rings(&target, moment);
+        if let Some(watermark) = &self.watermark {
+            self.drawing.blend(Some(&self.blending));
+            self.drawing.over(&target, whole, &[watermark], &self.exact, &self.plain);
+            self.drawing.blend(None);
+        }
         self.draw_time(&target, moment)?;
         self.gpu.run(&self.drawing.finish()?);
         Ok(())

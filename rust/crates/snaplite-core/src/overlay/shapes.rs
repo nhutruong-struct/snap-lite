@@ -5,6 +5,16 @@ use crate::geometry::{Point, PointF, Rect};
 use crate::pixels::{Bitmap, Surface};
 use crate::text::{self, Font};
 
+pub const GREEN: u32 = 0xFF34_C759;
+pub const RED: u32 = 0xFFFF_3B30;
+
+/// What is put down with a click to say that something is right or wrong. Each has a colour of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Tick,
+    Cross,
+}
+
 /// What is stretched from one point to another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Form {
@@ -40,6 +50,12 @@ pub enum Shape {
         color: u32,
         radius: f32,
     },
+    /// `size` is how far it reaches to every side.
+    Mark {
+        center: Point,
+        sign: Sign,
+        size: f32,
+    },
     Text {
         position: Point,
         text: String,
@@ -70,6 +86,7 @@ impl Shape {
                 Rect::spanning(*from, *to).inflate(reach as i32 + 2)
             }
             Self::Step { center, radius, .. } => Rect::at(*center).inflate((radius + ring_width(*radius) / 2.0) as i32 + 4),
+            Self::Mark { center, size, .. } => Rect::at(*center).inflate((size + mark_width(*size) / 2.0 + ring_width(*size)) as i32 + 2),
             Self::Text { position, text, size, .. } => {
                 let (w, h) = text::measure(text, Font::typed(*size));
                 Rect::from_size(position.x, position.y, w, h).inflate(size / 4 + 2)
@@ -98,13 +115,13 @@ impl Shape {
                     _ => snap_square(*from, p),
                 }
             }
-            Self::Step { center, .. } => *center = p,
+            Self::Step { center, .. } | Self::Mark { center, .. } => *center = p,
             Self::Stroke { .. } | Self::Text { .. } => {}
         }
         before.union(self.bounds())
     }
 
-    /// Whether a click without a drag leaves something useful: a dot with the pen, or a number.
+    /// Whether a click without a drag leaves something useful: a dot with the pen, a number or a mark.
     pub fn is_worth_keeping(&self) -> bool {
         match self {
             Self::Stretched { from, to, .. } => (to.x - from.x).abs() > 2 || (to.y - from.y).abs() > 2,
@@ -123,6 +140,7 @@ impl Shape {
             Self::Stretched { form: Form::Pixelate { block }, .. } => pixelate(s, self.bounds(), *block, image),
             Self::Stretched { form, from, to, color, width } => draw_stretched(s, *form, *from, *to, *color, *width),
             Self::Step { center, number, color, radius } => draw_step(s, *center, *number, *color, *radius),
+            Self::Mark { center, sign, size } => draw_mark(s, *center, *sign, *size),
             Self::Text { position, text, color, size } => text::draw(s, text, position.x, position.y, Font::typed(*size), *color),
         }
     }
@@ -213,6 +231,24 @@ fn draw_step(s: &mut Surface, center: Point, number: i32, color: u32, radius: f3
     text::draw(s, &digits, center.x - text::width(&digits, font) / 2, text::centre(center.y, 0, font), font, ink);
 }
 
+fn mark_width(size: f32) -> f32 {
+    size * 0.36
+}
+
+/// In a thin white edge, so that it stands out from a picture of any colour.
+fn draw_mark(s: &mut Surface, center: Point, sign: Sign, size: f32) {
+    let p = |x: f32, y: f32| PointF::new(center.x as f32 + x * size, center.y as f32 + y * size);
+    let (color, lines) = match sign {
+        Sign::Tick => (GREEN, vec![vec![p(-0.95, 0.1), p(-0.3, 0.75), p(0.95, -0.75)]]),
+        Sign::Cross => (RED, vec![vec![p(-0.75, -0.75), p(0.75, 0.75)], vec![p(0.75, -0.75), p(-0.75, 0.75)]]),
+    };
+    let width = mark_width(size);
+    let mut g = Canvas::new(s, Align::Middles);
+    for (ink, width) in [(0xFFFF_FFFF, width + 2.0 * ring_width(size)), (color, width)] {
+        lines.iter().for_each(|line| g.lines(ink, width, line));
+    }
+}
+
 fn pixelate(s: &mut Surface, bounds: Rect, block: i32, image: Option<&Bitmap>) {
     let area = bounds.intersect(image.map_or(s.area(), Bitmap::bounds));
     let visible = area.intersect(s.area());
@@ -266,6 +302,8 @@ mod tests {
                 stroke,
                 Shape::Text { position: start, text: "Ậg|".into(), color: COLOR, size: (88.0 * scale) as i32 },
                 Shape::Step { center: start, number: 12, color: COLOR, radius: 39.0 * scale },
+                Shape::Mark { center: start, sign: Sign::Tick, size: 49.0 * scale },
+                Shape::Mark { center: start, sign: Sign::Cross, size: 9.0 * scale },
             ];
             for form in [Form::Line, Form::Arrow, Form::Box, Form::Ellipse] {
                 let mut shape = Shape::stretched(form, start, COLOR, width);

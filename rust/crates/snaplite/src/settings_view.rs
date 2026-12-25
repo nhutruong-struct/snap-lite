@@ -19,6 +19,7 @@ use snaplite_core::scaling::Scaler;
 use snaplite_core::stamp::StampPlace;
 use snaplite_core::strings::{self, Language};
 use snaplite_core::text::{self, Font};
+use snaplite_core::watermark;
 
 use crate::settings_layout::{ABOUT_ICON, Control, Desktop, Keys, Kind, Layout, NAV_WIDTH, Page, Permission, START_ICON, Shortened, id};
 use crate::state::settings;
@@ -34,6 +35,8 @@ pub enum Request {
     Autostart(bool),
     /// Enter the shortcuts in the list of the desktop, or take them out.
     ListKeys(bool),
+    /// Put a shortcut to SnapLite on the desktop, or take it away.
+    Shortcut(bool),
     /// Have the system ask the user.
     Allow(Permission),
     /// Shown at once, but not saved.
@@ -728,6 +731,10 @@ impl View {
         let Some(quality) = self.text_in(id::QUALITY).parse().ok().filter(|q| (10..=100).contains(q)) else {
             return self.fail(id::QUALITY, strings::quality_out_of_range());
         };
+        let (watermark, watermark_text) = (self.is_on(id::WATERMARK), self.text_in(id::WATERMARK_TEXT).to_owned());
+        if !watermark::is_usable(&watermark_text, watermark) {
+            return self.fail(id::WATERMARK_TEXT, &strings::watermark_needs_text(watermark::MAX_LETTERS));
+        }
 
         let setup = self.chosen_setup();
         let mut new = settings(|s| s.clone());
@@ -746,6 +753,7 @@ impl View {
         new.include_taskbar = self.is_on(id::TASKBAR);
         new.magnifier = self.is_on(id::MAGNIFIER);
         new.image_stamp = self.chosen(id::IMAGE_STAMP, &StampPlace::ALL);
+        (new.watermark, new.watermark_text) = (watermark, watermark_text);
         new.language = self.chosen(id::LANGUAGE, &Language::ALL);
         new.theme = self.chosen(id::THEME, &ThemeChoice::ALL);
         strings::set_language(new.language);
@@ -753,6 +761,10 @@ impl View {
         let is_listed = self.is_on(id::LIST_KEYS);
         if self.desktop.keys == Keys::Listed(!is_listed) {
             self.requests.push(Request::ListKeys(is_listed));
+        }
+        let shortcut = self.is_on(id::SHORTCUT);
+        if self.desktop.shortcut == Some(!shortcut) {
+            self.requests.push(Request::Shortcut(shortcut));
         }
         let autostart = self.is_on(id::AUTOSTART);
         self.requests.push(Request::Save((autostart != self.autostart).then_some(autostart)));

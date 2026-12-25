@@ -16,6 +16,7 @@ use snaplite_core::recording::plan::{FrameClock, RecordingEnd, RecordingIssues, 
 use snaplite_core::recording::session::FirstFrame;
 use snaplite_core::recording::setup::RecordingSetup;
 use snaplite_core::strings;
+use snaplite_core::watermark::Watermark;
 
 use super::super::now;
 use super::super::screen::{self, Display};
@@ -252,7 +253,7 @@ impl Recording {
             self.end = self.shared.reason.get().copied().filter(|r| *r == RecordingEnd::Failed).unwrap_or(self.end);
             return Ok(());
         };
-        let RecordingRequest { area, setup, path } = begin.request.clone();
+        let RecordingRequest { area, setup, watermark, path } = begin.request.clone();
         (self.setup, self.path) = (setup.effective(), path);
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(|e| e.to_string())?;
@@ -273,7 +274,7 @@ impl Recording {
         self.note(sound.issues());
         sound.clicks = clicks.filter(|_| self.setup.click_sound).map(|c| c.count.clone());
         let rings = clicks.filter(|_| self.setup.click_mark).map(|c| c.rings.clone());
-        let extras = Extras { pointer: self.setup.pointer, rings, stamp: self.setup.stamp };
+        let extras = Extras { pointer: self.setup.pointer, rings, watermark: Watermark::new(&watermark), stamp: self.setup.stamp };
         if self.shared.is_stopped() {
             return Ok(());
         }

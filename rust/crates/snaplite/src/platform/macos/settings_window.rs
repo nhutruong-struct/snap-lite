@@ -20,7 +20,7 @@ use super::event_loop::{self, Timer};
 use super::keys::Press;
 use super::screen::{self, Displays};
 use super::view::{self as views, At, Mouse, Owner, Typing};
-use super::{app, appearance, autostart, dialog, files, main_thread, permission, trim_memory};
+use super::{app, appearance, autostart, desktop_shortcut, dialog, files, main_thread, permission, trim_memory};
 use crate::app_icon::app_icon;
 use crate::error_log;
 use crate::settings_layout::{Desktop, Page};
@@ -274,6 +274,7 @@ fn perform(request: Request) {
             app::on_settings_saved();
         }
         Request::Autostart(on) => autostart::set(on),
+        Request::Shortcut(on) => desktop_shortcut::set(on),
         Request::Allow(what) => permission::ask(what),
         Request::ListKeys(_) => {} // every app can have shortcuts
         Request::Theme(theme) => {

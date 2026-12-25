@@ -18,6 +18,7 @@ use snaplite_core::recording::plan::{FrameClock, RecordingEnd, RecordingIssues};
 use snaplite_core::recording::session::FirstFrame;
 use snaplite_core::recording::setup::RecordingSetup;
 use snaplite_core::scaling::Scaler;
+use snaplite_core::watermark::Watermark;
 
 use super::super::{crash, now, screen, x};
 use super::audio::AudioCapture;
@@ -239,7 +240,7 @@ impl Recording {
             self.end = self.shared.reason.get().copied().filter(|r| *r == RecordingEnd::Failed).unwrap_or(self.end);
             return Ok(());
         };
-        let RecordingRequest { area, setup, path } = begin.request.clone();
+        let RecordingRequest { area, setup, watermark, path } = begin.request.clone();
         (self.setup, self.path) = (setup.effective(), path);
         if (self.setup.system_sound, self.setup.microphone) != (expected.system_sound, expected.microphone) {
             sound = AudioCapture::new(self.setup.system_sound, self.setup.microphone);
@@ -259,7 +260,7 @@ impl Recording {
         let clicks = needs_clicks.then(|| ClickWatch::new(area)).transpose().map_err(|e| e.to_string())?;
         let rings = clicks.as_ref().filter(|_| self.setup.click_mark).map(|c| c.rings.clone());
         sound.clicks = clicks.as_ref().filter(|_| self.setup.click_sound).map(|c| c.count.clone());
-        let extras = Extras { pointer: self.setup.pointer, rings, stamp: self.setup.stamp };
+        let extras = Extras { pointer: self.setup.pointer, rings, watermark: Watermark::new(&watermark), stamp: self.setup.stamp };
         let source = Source::new(area, begin.permission, extras)?;
         self.record(source, sound, (begin.chosen_at, begin.starts_at))
     }

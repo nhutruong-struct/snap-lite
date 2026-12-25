@@ -43,11 +43,13 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 
 ## Features
 
-- **Capture what you mean.** A region, part of an app, a whole window, the same area as last time, or the full screen with or without the taskbar. A magnifier shows the exact pixels and their color code.
-- **Draw on the picture.** Pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps and pixelate, with undo and redo.
+- **Capture what you mean.** A region, part of an app, a whole window, the same area as last time, or the full screen with or without the taskbar. A magnifier shows the exact pixels and their color code, and two dashed lines across the screen help to line things up.
+- **Long screenshots.** Scroll a page, a chat or a document, and SnapLite joins what comes by into one picture. It works in every app.
+- **Draw on the picture.** Pen, line, arrow, rectangle, ellipse, highlighter, text, green ticks, red crosses, numbered steps and pixelate, with undo and redo.
 - **Copy, save or pin.** Copy to the clipboard, save as PNG or JPG, or pin the picture to the screen while you work.
 - **Record the screen.** To MP4 at 30 or 60 fps with the sound of the computer and the microphone, or to an animated GIF. With a countdown, pauses, and a ring or a sound for every click.
 - **Date and time, if you want them.** In one of six places in every picture, and as a running clock in every video.
+- **Watermark, if you want one.** A text of your own, faint and slanted all over every picture and video.
 - **Small.** A 1.1 MB exe on Windows that uses 1.8 to 5 MB of private memory and no CPU while it waits, a 1.4 MB program on macOS and a 2 MB one on Linux.
 - **Private.** No upload, no account, no network access.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
@@ -118,10 +120,12 @@ For other systems there is an archive. Its `install.sh` installs SnapLite for yo
 | Select a window with a click | ✔ | ✔ | – |
 | Select a part of an app | apps made with GTK or Qt | apps made with GTK; with Qt after a setting | – |
 | `PrtSc` and the other shortcuts | ✔ | ✔ | after one click on **Add keys** in the window that opens first |
+| Long screenshots | ✔ | ✔ | – |
 | Record the screen | ✔ | asks at first which screen | asks at first which screen |
 | A ring or a sound for every click in a video | ✔ | – | – |
 
-- GNOME on Wayland tells no app where the windows of others are, so there you drag over what you want.
+- GNOME on Wayland tells no app where the windows of others are, so there you drag over what you want. It also flashes or asks for every picture of the screen, which leaves no way to look at it several times a second for a long one.
+- The bar of a long screenshot goes beside the area too. When that is the full screen, the picture ends at the bar.
 - Browsers keep their parts to themselves on Linux, so their whole window is selected. On Wayland, apps made with Qt, which most apps of KDE are, tell theirs only while accessibility is switched on: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. The same with `false` switches it off again.
 - Recording needs GStreamer, which most desktops have. Without an encoder for H.264 the video is a WebM file instead of an MP4. On Ubuntu, `gstreamer1.0-plugins-ugly` has such an encoder; on Fedora, `gstreamer1-plugin-openh264`. A video has the size of the area: small ones are not enlarged as on Windows.
 - On Wayland no app hears of clicks in the windows of others, so SnapLite does not offer the choices for them there.
@@ -144,7 +148,8 @@ Press `PrtSc` or click the tray icon, then choose one of these:
 | A whole app window | Point at it and press `A`, or turn the wheel up until all of it is lit and click |
 | The full screen | Click **Full screen** at the top, or press `F` |
 | The full screen without the taskbar | Click **Without taskbar** at the top, or press `W` |
-| The same area as last time | Click **Last area** at the top, or press `R` |
+| The same area as last time, also after a restart. Pictures and videos each have their own | Click **Last area** at the top, or press `R` |
+| Something longer than the screen | See [long screenshots](#take-a-long-screenshot) |
 | A menu, a tooltip or anything else that closes when you press a key | Choose **Capture in 5 seconds** in the tray menu, then open it |
 
 While you choose, a magnifier next to the mouse shows the pixels under it and the color code of the middle one. Press `C` to copy the code. The magnifier can be turned off in the settings.
@@ -153,7 +158,18 @@ Right-click to go back and choose something else. What you have drawn stays in t
 
 `Shift+PrtSc` captures the full screen at once: the picture is saved to a file and is on the clipboard too, ready to paste. Whether that includes the taskbar is an option in the settings, and the tray menu offers both.
 
+### Take a long screenshot
+
+1. Select the part that scrolls, without what stays in place around it if you can.
+2. Click the page with the arrow in the toolbar, or press `S`. The overlay closes, and a small bar appears beside the area.
+3. Scroll as you always do, up or down. The bar says how long the picture is by now. If it says that you were too fast, scroll back a little until it goes on.
+4. Click **Copy** or **Save**, or press `PrtSc` again to copy.
+
+A header or a footer that stays in place is in the picture once. What moves by itself, such as a video in the page, may be cut. The picture can be 30,000 pixels high.
+
 ### Draw
+
+Tools of a kind share a button in the toolbar: the small arrow beside it opens the others.
 
 | Tool | Key |
 |---|---|
@@ -164,6 +180,8 @@ Right-click to go back and choose something else. What you have drawn stays in t
 | Ellipse | `E` |
 | Highlighter | `H` |
 | Text | `T` |
+| Green tick: every click sets one | `V` |
+| Red cross: every click sets one | `X` |
 | Numbered steps: every click sets the next number | `N` |
 | Pixelate | `B` |
 
@@ -196,6 +214,7 @@ Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all
 | Select the app window under the mouse | `A`, while nothing is selected |
 | Select the monitor with / without the taskbar | `F` / `W` |
 | Select the same area as last time | `R`, while nothing is selected |
+| Take a long screenshot of the selection | `S` |
 | Copy the color code under the mouse | `C`, while nothing is selected |
 | Select the whole monitor | `Ctrl+A`, press again for all monitors |
 | Choose again, or close when nothing is selected | right mouse button |
@@ -247,7 +266,7 @@ Right-click the tray icon and choose **Cài đặt…** (Settings).
 | **Chụp ảnh** (Images) | Folder, PNG or JPG and its quality, whether to ask where to save, the notification after saving, the mouse pointer in pictures, the taskbar in full-screen ones, the magnifier, the date and time in pictures and where they go |
 | **Quay video** (Screen recording) | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse, the date and time in videos and where they go |
 | **Phím tắt** (Shortcuts) | The four shortcuts that work everywhere |
-| **Chung** (General) | Language, light or dark appearance, whether it starts with the computer |
+| **Chung** (General) | Language, light or dark appearance, whether it starts with the computer, a shortcut on the desktop, the watermark and its text |
 | **Giới thiệu** (About) | Version, website and latest release |
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`, on macOS in `~/Library/Application Support/SnapLite/settings.ini` and on Linux in `~/.config/SnapLite/settings.ini`. On Windows, if there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.

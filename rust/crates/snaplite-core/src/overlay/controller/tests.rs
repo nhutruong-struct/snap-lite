@@ -1,6 +1,8 @@
+use super::super::shapes;
 use super::*;
 use crate::recording::setup::{COUNTDOWNS, GIF_FPS};
 use crate::stamp::{Moment, StampPlace};
+use crate::watermark::Watermark;
 
 const TASKBAR: i32 = 48;
 const TIME: Moment = Moment { year: 2026, month: 12, day: 24, hour: 9, minute: 5, second: 7 };
@@ -76,6 +78,21 @@ impl Session {
         self.o.mouse_move(p, false);
         self.o.mouse_down(p);
         self.o.mouse_up(p, false);
+    }
+
+    /// With the mouse, as [`Self::click`]: from the list where the tool shares a button.
+    fn pick(&mut self, tool: ButtonId) {
+        if let Some(kind) = toolbar::kind_of(tool) {
+            self.click(kind.more);
+            let r = buttons::rect_of(&self.o.flyout.as_ref().unwrap().buttons, tool);
+            self.o.mouse_move(at(r.l + 3, r.t + 3), false);
+            self.o.mouse_down(at(r.l + 3, r.t + 3));
+            self.o.mouse_up(at(r.l + 3, r.t + 3), false);
+        } else {
+            self.click(tool);
+        }
+        assert_eq!(self.o.tool, Some(tool));
+        assert!(self.o.flyout.is_none());
     }
 
     fn hover(&mut self, id: ButtonId) -> &str {
@@ -284,11 +301,11 @@ fn arrow_keys_move_and_resize() {
 #[test]
 fn every_drawing_tool_changes_the_image_and_undoes_exactly() {
     use ButtonId::*;
-    for tool in [Pen, Line, Arrow, Box, Ellipse, Marker, Step, Pixelate] {
+    for tool in [Pen, Line, Arrow, Box, Ellipse, Marker, Step, Tick, Cross, Pixelate] {
         let mut s = Session::new();
         s.drag(40, 60, 900, 600);
         let before = s.pixels();
-        s.click(tool);
+        s.pick(tool);
         s.drag(100, 100, 600, 420);
         let after = s.pixels();
         assert!(before != after, "{tool:?}");
@@ -303,10 +320,10 @@ fn every_drawing_tool_changes_the_image_and_undoes_exactly() {
 #[test]
 fn a_shape_looks_the_same_before_and_after_the_button_is_let_go() {
     use ButtonId::*;
-    for tool in [Pen, Line, Arrow, Box, Ellipse, Marker, Step, Pixelate] {
+    for tool in [Pen, Line, Arrow, Box, Ellipse, Marker, Step, Tick, Cross, Pixelate] {
         let mut s = Session::new();
         s.drag(40, 60, 900, 600);
-        s.click(tool);
+        s.pick(tool);
         s.o.mouse_down(at(100, 100));
         s.o.mouse_move(at(410, 333), false);
         s.o.mouse_move(at(600, 420), false);
@@ -491,6 +508,7 @@ fn repainting_only_dirty_areas_gives_the_same_picture_as_repainting_everything()
                 windows: windows(&[Rect::new(300, 100, 900, 500), Rect::new(0, 50, 1100, 800)]),
                 last: Rect::new(700, 420, 1100, 700),
                 stamp: Some(Stamp::new(place, TIME)),
+                watermark: Watermark::new(if scale > 1.0 { "© ABC" } else { "" }),
                 ..Options::default()
             },
         ));
@@ -510,7 +528,7 @@ fn repainting_only_dirty_areas_gives_the_same_picture_as_repainting_everything()
         r.drag(200, 150, 800, 600);
         r.drag(400, 400, 300, 350);
         r.drag(r.s.o.selection().r - 1, 400, 900, 400);
-        for c in "PLAREHNB".chars() {
+        for c in "PLAREHNVXB".chars() {
             r.check(|s| _ = s.key(letter(c)));
             r.drag(250, 200, 600, 420);
             r.check(|s| s.o.wheel(1));
@@ -525,12 +543,20 @@ fn repainting_only_dirty_areas_gives_the_same_picture_as_repainting_everything()
         r.check(|s| _ = s.key(Key::Home));
         r.check(|s| _ = s.key(Key::Delete));
         r.check(|s| s.o.wheel(-2));
+        for more in [ButtonId::MoreForms, ButtonId::MoreForms, ButtonId::MoreMarks, ButtonId::MorePens] {
+            r.check(|s| s.click(more));
+        }
+        let row = r.s.o.flyout.as_ref().unwrap().buttons[1].rect;
+        r.moves(&[(row.l + 3, row.t - 3), (row.l + 3, row.t + 3)]);
+        r.check(|s| s.o.mouse_down(at(row.l + 3, row.t + 3)));
+        r.check(|s| s.click(ButtonId::MoreForms));
+        r.check(|s| s.keys("E"));
         r.check(|s| s.click(ButtonId::Color));
         let cell = r.s.o.palette.as_ref().unwrap().color_cells[3];
         r.moves(&[(cell.l + 3, cell.t + 3)]);
         r.check(|s| s.o.mouse_down(at(cell.l + 3, cell.t + 3)));
         r.over_buttons(100);
-        (0..9).for_each(|_| r.check(|s| _ = s.command('Z')));
+        (0..11).for_each(|_| r.check(|s| _ = s.command('Z')));
         (0..4).for_each(|_| r.check(|s| _ = s.command('Y')));
         r.check(|s| _ = s.command('A'));
         r.check(|s| _ = s.key(Key::Right));
@@ -613,6 +639,75 @@ fn the_last_area_can_be_chosen_again_with_the_button_or_a_key() {
     assert!(none.o.buttons().iter().all(|b| b.id != ButtonId::LastArea));
     none.keys("R");
     assert!(none.o.selection().is_empty());
+}
+
+#[test]
+fn tools_of_a_kind_share_a_button_that_shows_the_one_used_last() {
+    let mut s = Session::new();
+    s.drag(100, 100, 900, 600);
+    assert_eq!(s.hover(ButtonId::Pen), strings::pen());
+    s.pick(ButtonId::Marker);
+    s.keys("X");
+    let ids: Vec<ButtonId> = s.o.buttons().iter().map(|b| b.id).collect();
+    assert!(ids.contains(&ButtonId::Marker) && ids.contains(&ButtonId::Cross));
+    assert!(!ids.contains(&ButtonId::Pen) && !ids.contains(&ButtonId::Tick));
+    // For the next capture too.
+    assert_eq!(s.o.style().tools, [ButtonId::Marker, ButtonId::Arrow, ButtonId::Cross]);
+
+    // The button itself turns the tool off and on, and the list always turns one on.
+    s.click(ButtonId::Cross);
+    assert_eq!(s.o.tool, None);
+    s.pick(ButtonId::Cross);
+    s.pick(ButtonId::Cross);
+
+    // The list closes with the arrow, Esc, a click elsewhere and the palette.
+    s.click(ButtonId::MoreMarks);
+    s.click(ButtonId::MoreMarks);
+    assert!(s.o.flyout.is_none());
+    s.click(ButtonId::MoreMarks);
+    s.key(Key::Escape);
+    assert!(s.o.flyout.is_none() && s.requests().is_empty());
+    s.click(ButtonId::MorePens);
+    s.click(ButtonId::Color);
+    assert!(s.o.flyout.is_none() && s.o.palette.is_some());
+    s.click(ButtonId::MorePens);
+    assert!(s.o.flyout.is_some() && s.o.palette.is_none());
+    s.drag(1200, 20, 1200, 20);
+    assert!(s.o.flyout.is_none());
+}
+
+#[test]
+fn a_tick_is_green_and_a_cross_red_whatever_colour_is_chosen() {
+    let mut s = Session::new();
+    s.drag(40, 60, 900, 600);
+    for (tool, color) in [('V', shapes::GREEN), ('X', shapes::RED)] {
+        s.keys(&tool.to_string());
+        s.drag(700, 300, 700, 300);
+        // Both have a line a little to the lower left of the middle.
+        let near = (690..700).flat_map(|x| (300..315).map(move |y| (x, y)));
+        assert!(near.into_iter().any(|(x, y)| s.pixel(x, y) & 0xFF_FFFF == color & 0xFF_FFFF), "{tool}");
+        s.command('Z');
+    }
+}
+
+#[test]
+fn two_lines_cross_the_monitor_at_the_mouse_while_aiming() {
+    let mut s = Session::new();
+    let lines = |s: &Session| s.o.crosshair.lines().map(|l| (l.width(), l.height()));
+    s.o.mouse_move(at(640, 20), false);
+    assert_eq!(lines(&s), [(0, 0); 2]); // over the start bar there is nothing to aim at
+    s.o.mouse_move(at(200, 300), false);
+    assert_eq!(lines(&s), [(1280, 1), (1, 800)]);
+    let seen = s.render();
+    let row: Vec<u32> = (900..916).map(|x| seen.at(at(x, 300)) & 0xFF_FFFF).collect();
+    assert_eq!(row.iter().filter(|&&p| p == 0xFF_FFFF).count(), 8, "half of a dashed line is light");
+    s.o.mouse_down(at(200, 300));
+    s.o.mouse_move(at(600, 500), false);
+    assert_eq!(s.o.crosshair.at, at(600, 500));
+    s.o.mouse_up(at(600, 500), false);
+    assert_eq!(lines(&s), [(0, 0); 2]);
+    s.drag(400, 400, 420, 420); // moving all of it needs no aim
+    assert_eq!(lines(&s), [(0, 0); 2]);
 }
 
 #[test]
@@ -775,7 +870,7 @@ fn start_bar_and_keys_select_the_full_screen_with_or_without_the_taskbar() {
 fn right_click_returns_to_choosing_and_keeps_drawings() {
     let mut s = with_windows(&[FRONT, BACK]);
     s.drag(500, 300, 500, 300);
-    s.click(ButtonId::Box);
+    s.pick(ButtonId::Box);
     s.drag(400, 200, 600, 350);
     let drawn = s.pixel(500, 200);
 
@@ -825,4 +920,42 @@ fn the_selection_shows_the_date_and_time_but_the_picture_has_it_only_in_the_copy
     assert_eq!(with.pixel(p.x, p.y), without.pixel(p.x, p.y));
     let area = with.o.selection();
     assert_ne!(with.o.with_stamp(area, |image| image.at(p)), without.o.with_stamp(area, |image| image.at(p)));
+}
+
+#[test]
+fn the_watermark_is_shown_once_the_selection_stands_and_is_in_every_copy() {
+    let options = Options { watermark: Watermark::new("© ABC"), ..Options::default() };
+    let (mut with, mut without) = (Session::with(1.0, options), Session::with(1.0, Options::default()));
+    let differs = |a: &Bitmap, b: &Bitmap| a.iter().zip(b.iter()).any(|(a, b)| a != b);
+    for s in [&mut with, &mut without] {
+        s.o.mouse_down(at(200, 150));
+        s.o.mouse_move(at(900, 600), false);
+    }
+    assert!(!differs(&with.render(), &without.render()), "it would slow down what follows the mouse");
+    for s in [&mut with, &mut without] {
+        s.o.mouse_up(at(900, 600), false);
+    }
+    assert!(differs(&with.render(), &without.render()));
+    let area = with.o.selection();
+    let before = with.o.image().to_vec();
+    let copy = with.o.with_stamp(area, |image| image.to_vec());
+    assert!(copy != before && with.o.image()[..] == before[..]);
+}
+
+#[test]
+fn a_long_picture_is_offered_where_the_screen_can_be_looked_at_again_and_again() {
+    let mut s = Session::with(1.0, Options { scrolls: true, ..Options::default() });
+    s.key(letter('S'));
+    assert_eq!(s.requests(), []); // nothing is chosen yet
+    s.drag(300, 200, 899, 599);
+    let area = Rect::new(300, 200, 900, 600);
+    s.key(letter('S'));
+    s.click(ButtonId::Scroll);
+    assert_eq!(s.requests(), [Request::Scroll(area), Request::Scroll(area)]);
+
+    let mut s = Session::new();
+    s.drag(300, 200, 899, 599);
+    s.key(letter('S'));
+    assert_eq!(s.requests(), []);
+    assert!(!s.o.buttons().iter().any(|b| b.id == ButtonId::Scroll));
 }

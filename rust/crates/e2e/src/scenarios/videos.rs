@@ -277,6 +277,14 @@ pub fn stamp(s: &mut Stage) -> Done {
     expect(count == video.frames.len(), format!("date and time are in {count} of {} frames", video.frames.len()))
 }
 
+pub fn watermark(s: &mut Stage) -> Done {
+    (s.settings.watermark, s.settings.watermark_text) = (true, "© SnapLite 2026".into());
+    begin(s)?;
+    let file = s.film(AREA, 1.5)?;
+    let video = video::read(&file, AREA)?;
+    video.frames.iter().try_for_each(|frame| super::pictures::expect_watermark(frame, AREA, LOSSY))
+}
+
 /// Two seconds of 1000 Hz, not loud.
 fn write_tone(file: &Path) -> Result<(), String> {
     const RATE: u32 = 48_000;

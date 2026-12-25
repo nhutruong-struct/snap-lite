@@ -29,6 +29,11 @@ impl Bitmap {
         Self { width, height, memory: Memory::Own(vec![0; width as usize * height as usize]) }
     }
 
+    pub fn from_pixels(width: i32, height: i32, pixels: Vec<u32>) -> Self {
+        assert!(width >= 0 && height >= 0 && pixels.len() == width as usize * height as usize);
+        Self { width, height, memory: Memory::Own(pixels) }
+    }
+
     /// Uses memory of the system, which is given back by dropping `owner`.
     ///
     /// # Safety

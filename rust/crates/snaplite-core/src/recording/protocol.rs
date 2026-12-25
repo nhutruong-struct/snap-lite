@@ -24,6 +24,19 @@ fn number<T: std::str::FromStr>(part: Option<&str>) -> Option<T> {
     part?.parse().ok()
 }
 
+/// A text as one word: spaces divide the parts of a line. A line has no word that is empty, so that is a dash.
+fn to_word(text: &str) -> String {
+    match text {
+        "" => "-".into(),
+        "-" => "%2D".into(),
+        _ => text.replace('%', "%25").replace(' ', "%20"),
+    }
+}
+
+fn from_word(word: &str) -> String {
+    if word == "-" { String::new() } else { word.replace("%20", " ").replace("%2D", "-").replace("%25", "%") }
+}
+
 impl Command {
     pub fn to_line(&self) -> String {
         match self {
@@ -33,8 +46,8 @@ impl Command {
                     .map(|on| if on { '1' } else { '0' })
                     .into_iter()
                     .collect();
-                let path = request.path.display();
-                format!("start {} {} {} {} {} {} {switches} {} {path}", a.l, a.t, a.r, a.b, s.fps, s.countdown, s.stamp as u8)
+                let (watermark, path) = (to_word(&request.watermark), request.path.display());
+                format!("start {} {} {} {} {} {} {switches} {} {watermark} {path}", a.l, a.t, a.r, a.b, s.fps, s.countdown, s.stamp as u8)
             }
             Self::TogglePause => "pause".into(),
             Self::Stop => "stop".into(),
@@ -47,7 +60,7 @@ impl Command {
             "stop" => return Some(Self::Stop),
             _ => {}
         }
-        let mut parts = line.strip_prefix("start ")?.splitn(9, ' ');
+        let mut parts = line.strip_prefix("start ")?.splitn(10, ' ');
         let mut next = || number::<i32>(parts.next());
         let area = Rect::new(next()?, next()?, next()?, next()?);
         let (fps, countdown) = (next()?, next()?);
@@ -55,7 +68,7 @@ impl Command {
         let &[system_sound, microphone, pointer, click_mark, click_sound, gif] = switches.as_slice() else { return None };
         let stamp = *StampPlace::ALL.get(number::<usize>(parts.next())?)?;
         let setup = RecordingSetup { fps, countdown, system_sound, microphone, pointer, click_mark, click_sound, gif, stamp };
-        Some(Self::Start(RecordingRequest { area, setup, path: parts.next()?.into() }))
+        Some(Self::Start(RecordingRequest { area, setup, watermark: from_word(parts.next()?), path: parts.next()?.into() }))
     }
 }
 
@@ -98,8 +111,14 @@ mod tests {
             stamp: StampPlace::Bottom,
             ..Default::default()
         };
-        for path in [r"D:\Videos\SnapLite_2026-12-24.mp4", r"E:\Video = 動画\ảnh  của tôi 1.gif", "/home/me/a b"] {
-            let request = RecordingRequest { area: Rect::new(-1920, 0, 5, 1080), setup, path: path.into() };
+        let texts = [
+            (r"D:\Videos\SnapLite_2026-12-24.mp4", ""),
+            (r"E:\Video = 動画\ảnh  của tôi 1.gif", " © Cty  ABC 100%20 "),
+            ("/home/me/a b", "-"),
+            ("/a", "%2D%25"),
+        ];
+        for (path, watermark) in texts {
+            let request = RecordingRequest { area: Rect::new(-1920, 0, 5, 1080), setup, watermark: watermark.into(), path: path.into() };
             let line = Command::Start(request.clone()).to_line();
             assert!(!line.contains('\n'));
             assert_eq!(Command::from_line(&line), Some(Command::Start(request)));
@@ -120,7 +139,8 @@ mod tests {
 
     #[test]
     fn nonsense_is_not_a_message() {
-        for line in ["", "start", "start 1 2 3", "start 1 2 3 4 30 3 11 0 x", "start 1 2 3 4 30 3 111111 9 x", "finished", "finished 99 0"]
+        for line in
+            ["", "start", "start 1 2 3", "start 1 2 3 4 30 3 11 0 - x", "start 1 2 3 4 30 3 111111 9 - x", "finished", "finished 99 0"]
         {
             assert_eq!(Command::from_line(line), None, "{line}");
             assert_eq!(Report::from_line(line), None, "{line}");

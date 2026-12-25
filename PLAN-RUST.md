@@ -250,7 +250,7 @@ macOS **[measured]** on 2026-12-25, on an Apple silicon Mac with macOS 27.3.1 an
 | 2 | A Mac to test on | Settled. Still to be checked: Apple silicon with macOS 15 or later |
 | 3 | Apple Developer Program, [99 USD a year](https://developer.apple.com/programs/whats-included/) | Settled |
 | 4 | macOS or Linux first after Windows | macOS: fewer differences and one desktop instead of several |
-| 5 | New features meanwhile | Fixes only until 2.0.0 (settled: the C# code is gone) |
+| 5 | New features meanwhile | Fixes only until 2.0.0 (settled: the C# code is gone). On 2026-12-25 the owner asked for the features of section 12 before the release |
 
 ## 10. State
 
@@ -309,3 +309,19 @@ What desktops do that SnapLite has to live with:
 - Toolkits tell different things about places. GTK 4 does not know where it is on the screen; Qt 5 is wrong about places inside the window, even about sizes; GTK 3 counts its own shadow. With the desktop enlarged, all of them count in units of their own. So the size of the window decides what an answer means (`Place` in `linux/regions.rs`).
 - Qt tells about parts at any time on X11, but on Wayland only while accessibility is on. Chrome 148 tells about nothing but its window even then; only when it is started with `--force-renderer-accessibility` as well, it tells about the page.
 - KDE on Wayland passes on what an X11 program copies only while one of them has the keyboard. After a shortcut that saves the whole screen, SnapLite opens a window of one invisible pixel for a moment.
+
+## 12. What is new in 2.0.0 beside the port
+
+| What | Where | How, and why so |
+|---|---|---|
+| Watermark | `watermark.rs` | One text for pictures and videos, slanted by 30° and repeated, so that cutting an edge off does not remove it. White with a thin dark edge, both faint: it shows on every background |
+| Shortcut on the desktop | `platform/*/desktop_shortcut.rs` | `.lnk`, a symbolic link, or a `.desktop` file. Nothing of the user with the same name is ever replaced. Desktops that show no icons do not offer it |
+| Last area | `app/settings.rs` | Kept in `settings.ini`, one for pictures and one for videos. Chosen with `R`, not by itself: most captures are of something else |
+| Dashed lines through the mouse | `overlay/crosshair.rs` | Only while an area is chosen |
+| Tick and cross | `overlay/shapes.rs` | Always green and red, whatever colour is chosen |
+| Toolbar | `overlay/toolbar.rs`, `overlay/flyout.rs` | One row. Tools of a kind share a button that shows the one used last |
+| Long screenshots | `scroll/` in the core, `scrolling.rs`, `platform/*/scroll_capture.rs` | The user scrolls; SnapLite only looks at the area about ten times a second. That needs no permission to control other apps and works in all of them |
+
+How two looks at the screen are joined: each row is reduced to the brightness of 64 parts. Parts that changed and that differ from the one above them are looked for at every distance. Rows that did not change at the top and the bottom are headers and footers. The new look takes over in the middle of what both show, which leaves out what floats at the edges. When nothing fits, the picture stays as it is and the bar asks the user to scroll back.
+
+Only the Mac could run this. For Windows and Linux it compiles and passes the lints; the shared parts have unit tests.

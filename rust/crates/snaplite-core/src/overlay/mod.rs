@@ -2,6 +2,8 @@
 
 pub mod buttons;
 pub mod controller;
+pub mod crosshair;
+pub mod flyout;
 pub mod history;
 pub mod magnifier;
 pub mod painter;
@@ -14,18 +16,21 @@ pub mod text_editor;
 pub mod toolbar;
 
 use crate::geometry::{Point, Rect};
+use buttons::ButtonId;
 
-/// Colour and width choices, kept between captures.
+/// Colour, width and the tools of the toolbar, kept between captures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DrawingStyle {
     pub color: u32,
     pub marker_color: u32,
     pub width: i32,
+    /// Of each kind in [`toolbar::KINDS`] the tool that was used last: the one that its button shows.
+    pub tools: [ButtonId; 3],
 }
 
 impl Default for DrawingStyle {
     fn default() -> Self {
-        Self { color: 0xFFFF_3B30, marker_color: 0xFFFF_D60A, width: 3 }
+        Self { color: 0xFFFF_3B30, marker_color: 0xFFFF_D60A, width: 3, tools: [ButtonId::Pen, ButtonId::Arrow, ButtonId::Tick] }
     }
 }
 

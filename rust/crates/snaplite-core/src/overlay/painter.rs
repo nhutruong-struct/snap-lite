@@ -10,6 +10,7 @@ use crate::strings;
 use crate::text::{self, Font};
 
 use super::buttons::{Button, ButtonId};
+use super::flyout::{self, Flyout};
 use super::palette::{COLORS, Palette, WIDTHS};
 use super::record_bar::{self, RecordBar};
 use super::start_bar::StartBar;
@@ -161,8 +162,9 @@ pub fn toolbar(s: &mut Surface, ui: &Toolbar, state: &ToolbarState) {
             _ => true,
         };
         let active = state.active == Some(id);
-        let ink = match () {
+        let ink = match id.own_ink() {
             _ if active => bar::WHITE,
+            Some(ink) => ink,
             _ if enabled => bar::INK,
             _ => bar::INK_OFF,
         };
@@ -176,6 +178,27 @@ pub fn toolbar(s: &mut Surface, ui: &Toolbar, state: &ToolbarState) {
     }
     let (copy, font) = (ui.rect_of(ButtonId::Copy), Toolbar::font(k));
     text::draw(s, strings::copy_short(), copy.l + scaled(29.0, k), middle(copy, font), font, bar::WHITE);
+}
+
+/// The tools of a kind, each with its name. The one in use is lit, and the one under the mouse.
+pub fn flyout(s: &mut Surface, list: &Flyout, active: Option<ButtonId>, mouse: Point, scale: f32) {
+    if !shows(s, list.panel, scale) {
+        return;
+    }
+    let mut g = Canvas::new(s, Align::Edges);
+    bar::panel(&mut g, list.panel, 11.0, scale);
+    for &Button { id, rect } in &list.buttons {
+        let on = active == Some(id);
+        if on || rect.contains(mouse) {
+            g.round_rect(rect.inflate(-(scale as i32)), 7.0 * scale, if on { bar::ACCENT } else { bar::HOVER });
+        }
+        let ink = if on { bar::WHITE } else { id.own_ink().unwrap_or(bar::INK) };
+        icons::draw(&mut g, id.glyph(), Rect { r: rect.l + rect.height(), ..rect }, ink, scale, 0);
+    }
+    for &Button { id, rect } in &list.buttons {
+        let ink = if active == Some(id) { bar::WHITE } else { bar::INK };
+        text::draw(s, flyout::text_of(id), rect.l + rect.height() + scaled(2.0, scale), middle(rect, list.font), list.font, ink);
+    }
 }
 
 /// What is on is lit in the accent colour; what is off is dim and struck through. Values stand inside their icons.

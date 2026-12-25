@@ -2,12 +2,17 @@
 
 /// In a size of its own, or the next larger one: 0xAARRGGBB.
 pub fn app_icon(size: i32) -> (i32, Vec<u32>) {
-    let file: &[u8] = include_bytes!("../assets/app.ico");
+    decode(file_of(size)).unwrap_or_default()
+}
+
+/// The same as a PNG file.
+pub fn file_of(size: i32) -> &'static [u8] {
+    let file: &'static [u8] = include_bytes!("../assets/app.ico");
     let number = |at: usize, bytes: usize| file[at..at + bytes].iter().rev().fold(0usize, |n, &b| n << 8 | b as usize);
     let sizes = (0..number(4, 2)).map(|i| 6 + 16 * i).map(|at| (if file[at] == 0 { 256 } else { file[at] as i32 }, at));
     let at = sizes.filter(|s| s.0 >= size).min().map_or(6, |s| s.1);
     let (length, start) = (number(at + 8, 4), number(at + 12, 4));
-    decode(&file[start..start + length]).unwrap_or_default()
+    &file[start..start + length]
 }
 
 /// A PNG file.

@@ -104,7 +104,7 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
 - **Wayland next**: no program may move the mouse or take a picture just like that. The portals for remote control and for the screen ask
   the user first, as SnapLite itself does there. If a scenario has no way without weakening the system, leave it to a person and say so in
   the report; it is not a pass.
-- **Skips**, as the table in the main README has them. On GNOME with Wayland: `PickWindows`, `PickParts` and `Clicks`. On X11 nothing of
+- **Skips**, as the table in the main README has them. On GNOME with Wayland: `PickWindows`, `PickParts`, `LongPictures` and `Clicks`. On X11 nothing of
   these. `Mp4` only where no encoder for H.264 is installed; SnapLite writes WebM then. On Ubuntu, `gstreamer1.0-plugins-ugly` has one.
 - **Shortcuts on GNOME before 48** are in its own list, after a click on **Add keys**. That list is the user's: put it back as it was.
 - Saving another shortcut with a click on **OK** was wrong here too, and was corrected without a Linux computer: `settings_fields` has to

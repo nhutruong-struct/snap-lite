@@ -43,11 +43,13 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 
 ## Tính năng
 
-- **Chụp đúng thứ bạn cần.** Một vùng, một phần của ứng dụng, cả cửa sổ, lại đúng vùng lần trước, hoặc toàn màn hình có hay không có thanh tác vụ. Kính lúp cho thấy chính xác từng pixel và mã màu của nó.
-- **Vẽ lên ảnh.** Bút vẽ, đường thẳng, mũi tên, khung chữ nhật, khung tròn, tô sáng, chữ, đánh số bước và làm mờ, có hoàn tác và làm lại.
+- **Chụp đúng thứ bạn cần.** Một vùng, một phần của ứng dụng, cả cửa sổ, lại đúng vùng lần trước, hoặc toàn màn hình có hay không có thanh tác vụ. Kính lúp cho thấy chính xác từng pixel và mã màu của nó, hai đường nét đứt chạy hết màn hình giúp gióng cho thẳng.
+- **Chụp ảnh dài.** Cuộn một trang web, một đoạn chat hay một tài liệu, SnapLite ghép những gì đi qua thành một ảnh. Dùng được với mọi ứng dụng.
+- **Vẽ lên ảnh.** Bút vẽ, đường thẳng, mũi tên, khung chữ nhật, khung tròn, tô sáng, chữ, dấu tick xanh, dấu X đỏ, đánh số bước và làm mờ, có hoàn tác và làm lại.
 - **Copy, lưu hoặc ghim.** Copy vào clipboard, lưu thành PNG hoặc JPG, hoặc ghim ảnh lên màn hình trong lúc làm việc.
 - **Quay màn hình.** Thành MP4 ở 30 hoặc 60 fps, kèm âm thanh máy tính và micro, hoặc thành ảnh động GIF. Có đếm ngược, tạm dừng, vòng tròn hoặc tiếng cho mỗi cú bấm chuột.
 - **Ngày giờ, nếu bạn muốn.** Ở một trong sáu vị trí trên mỗi ảnh, và thành đồng hồ chạy trong mỗi video.
+- **Watermark, nếu bạn muốn.** Một dòng chữ của bạn, mờ và nằm chéo khắp mỗi ảnh và video.
 - **Nhỏ.** Trên Windows là tệp exe 1,1 MB, dùng 1,8 đến 5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ. Trên macOS là chương trình 1,4 MB, trên Linux là 2 MB.
 - **Riêng tư.** Không tải lên, không tài khoản, không truy cập mạng.
 - **Mang theo được.** Để `settings.ini` cạnh tệp exe rồi mang cả hai đi.
@@ -118,10 +120,12 @@ Các hệ khác dùng tệp nén. `install.sh` trong đó cài SnapLite riêng c
 | Bấm để chọn cả cửa sổ | ✔ | ✔ | – |
 | Chọn một phần của ứng dụng | ứng dụng làm bằng GTK hoặc Qt | ứng dụng làm bằng GTK; bằng Qt thì cần bật một cài đặt | – |
 | `PrtSc` và các phím tắt khác | ✔ | ✔ | sau khi bấm **Thêm phím** ở cửa sổ hiện ra đầu tiên |
+| Chụp ảnh dài | ✔ | ✔ | – |
 | Quay màn hình | ✔ | lần đầu hỏi quay màn hình nào | lần đầu hỏi quay màn hình nào |
 | Vòng tròn hoặc tiếng cho mỗi cú bấm chuột trong video | ✔ | – | – |
 
-- GNOME trên Wayland không cho ứng dụng nào biết cửa sổ của ứng dụng khác nằm ở đâu, nên ở đó bạn kéo chuột để chọn vùng.
+- GNOME trên Wayland không cho ứng dụng nào biết cửa sổ của ứng dụng khác nằm ở đâu, nên ở đó bạn kéo chuột để chọn vùng. GNOME cũng nháy màn hình hoặc hỏi lại ở mỗi lần chụp, nên không thể chụp liên tục nhiều lần mỗi giây để ghép ảnh dài.
+- Thanh nút của ảnh dài cũng nằm cạnh vùng chụp. Khi vùng đó là toàn màn hình, ảnh chỉ lấy tới chỗ thanh nút.
 - Trên Linux, trình duyệt không cho biết các phần bên trong nó, nên SnapLite chọn cả cửa sổ. Trên Wayland, ứng dụng làm bằng Qt, tức phần lớn ứng dụng của KDE, chỉ cho biết khi hỗ trợ tiếp cận đang bật: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. Đổi thành `false` để tắt lại.
 - Quay màn hình cần GStreamer, thường có sẵn trong desktop. Nếu máy không có bộ mã hóa H.264, video là tệp WebM thay vì MP4. Trên Ubuntu, bộ mã hóa này nằm trong `gstreamer1.0-plugins-ugly`; trên Fedora là `gstreamer1-plugin-openh264`. Video có đúng kích thước của vùng quay: vùng nhỏ không được phóng lên như trên Windows.
 - Trên Wayland, không ứng dụng nào biết được cú bấm chuột trong cửa sổ của ứng dụng khác, nên ở đó SnapLite không hiện các lựa chọn về cú bấm chuột.
@@ -144,7 +148,8 @@ Nhấn `PrtSc` hoặc bấm vào biểu tượng ở khay, rồi chọn một tr
 | Cả cửa sổ ứng dụng | Trỏ vào cửa sổ rồi nhấn `A`, hoặc lăn chuột lên tới khi cả cửa sổ sáng rồi bấm |
 | Toàn màn hình | Bấm **Toàn màn hình** ở phía trên, hoặc nhấn `F` |
 | Toàn màn hình, không có thanh tác vụ | Bấm **Không TaskBar** ở phía trên, hoặc nhấn `W` |
-| Đúng vùng của lần trước | Bấm **Vùng vừa chụp** ở phía trên, hoặc nhấn `R` |
+| Đúng vùng của lần trước, kể cả sau khi mở lại ứng dụng. Ảnh và video nhớ riêng | Bấm **Vùng vừa chụp** ở phía trên, hoặc nhấn `R` |
+| Thứ dài hơn màn hình | Xem [chụp ảnh dài](#chụp-ảnh-dài) |
 | Menu, tooltip hay thứ gì đóng lại khi bạn nhấn phím | Chọn **Chụp sau 5 giây** trong menu ở khay, rồi mở thứ cần chụp |
 
 Trong lúc chọn, kính lúp cạnh con trỏ phóng to các pixel và cho biết mã màu của điểm ở giữa. Nhấn `C` để copy mã màu. Có thể tắt kính lúp trong Cài đặt.
@@ -153,7 +158,18 @@ Bấm chuột phải để quay lại và chọn thứ khác. Những gì đã v
 
 `Shift+PrtSc` chụp ngay toàn màn hình: ảnh được lưu thành tệp và có luôn trong clipboard để bạn dán. Có gồm thanh tác vụ hay không là một tùy chọn trong Cài đặt, và menu ở khay có cả hai lựa chọn.
 
+### Chụp ảnh dài
+
+1. Chọn phần cuộn được, nếu có thể thì bỏ ra ngoài những gì đứng yên xung quanh nó.
+2. Bấm biểu tượng trang giấy có mũi tên trên thanh công cụ, hoặc nhấn `S`. Màn hình chọn vùng đóng lại, một thanh nhỏ hiện ra cạnh vùng chụp.
+3. Cuộn như bình thường, lên hay xuống đều được. Thanh nhỏ cho biết ảnh đã dài bao nhiêu. Nếu thanh báo cuộn nhanh quá, cuộn ngược lại một chút tới khi ảnh dài tiếp.
+4. Bấm **Copy** hoặc **Lưu**, hoặc nhấn `PrtSc` lần nữa để copy.
+
+Phần đầu trang hay chân trang đứng yên chỉ có một lần trong ảnh. Thứ tự chuyển động, chẳng hạn video trong trang, có thể bị cắt. Ảnh cao tối đa 30.000 pixel.
+
 ### Vẽ
+
+Các công cụ cùng loại nằm chung một nút trên thanh công cụ: mũi tên nhỏ bên cạnh mở ra các công cụ còn lại.
 
 | Công cụ | Phím |
 |---|---|
@@ -164,6 +180,8 @@ Bấm chuột phải để quay lại và chọn thứ khác. Những gì đã v
 | Khung tròn | `E` |
 | Tô sáng | `H` |
 | Chữ | `T` |
+| Dấu tick xanh: mỗi cú bấm đặt một dấu | `V` |
+| Dấu X đỏ: mỗi cú bấm đặt một dấu | `X` |
 | Đánh số bước: mỗi cú bấm đặt số kế tiếp | `N` |
 | Làm mờ | `B` |
 
@@ -196,6 +214,7 @@ Nhấn `Ctrl+P`, hoặc bấm biểu tượng ghim trên thanh công cụ. Ảnh
 | Chọn cửa sổ dưới con trỏ | `A`, khi chưa chọn gì |
 | Chọn màn hình có / không có thanh tác vụ | `F` / `W` |
 | Chọn đúng vùng của lần trước | `R`, khi chưa chọn gì |
+| Chụp ảnh dài từ vùng đã chọn | `S` |
 | Copy mã màu dưới con trỏ | `C`, khi chưa chọn gì |
 | Chọn cả màn hình | `Ctrl+A`, nhấn lần nữa để chọn mọi màn hình |
 | Chọn lại, hoặc đóng khi chưa chọn gì | chuột phải |
@@ -247,7 +266,7 @@ Bấm chuột phải vào biểu tượng ở khay rồi chọn **Cài đặt…
 | **Chụp ảnh** | Thư mục, PNG hoặc JPG và chất lượng, có hỏi nơi lưu hay không, thông báo sau khi lưu, con trỏ chuột trong ảnh, thanh tác vụ trong ảnh toàn màn hình, kính lúp, ngày giờ trong ảnh và vị trí của nó |
 | **Quay video** | Thư mục, có mở thư mục khi quay xong hay không, và thiết lập ban đầu cho mỗi lần quay: định dạng, khung hình, đếm ngược, âm thanh và chuột, ngày giờ trong video và vị trí của nó |
 | **Phím tắt** | Bốn phím tắt dùng được ở bất cứ đâu |
-| **Chung** | Ngôn ngữ, giao diện sáng hoặc tối, có mở cùng máy tính hay không |
+| **Chung** | Ngôn ngữ, giao diện sáng hoặc tối, có mở cùng máy tính hay không, lối tắt trên desktop, watermark và chữ của nó |
 | **Giới thiệu** | Phiên bản, trang web và bản mới nhất |
 
 Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`, trên macOS là `~/Library/Application Support/SnapLite/settings.ini`, trên Linux là `~/.config/SnapLite/settings.ini`. Trên Windows, nếu có `settings.ini` cạnh tệp exe thì ứng dụng dùng tệp đó, nhờ vậy mang theo được.

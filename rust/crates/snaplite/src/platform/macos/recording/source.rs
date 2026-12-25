@@ -34,6 +34,7 @@ use snaplite_core::recording::frame;
 use snaplite_core::recording::mixer::{CHANNELS, RATE};
 use snaplite_core::recording::plan::VideoPlan;
 use snaplite_core::stamp::{Stamp, StampPlace};
+use snaplite_core::watermark::Watermark;
 
 use super::super::screen::{self, Display};
 use super::super::{local_time, now};
@@ -140,6 +141,8 @@ pub struct Extras {
     pub pointer: bool,
     /// The clicks, if they are to be marked.
     pub rings: Option<Arc<ClickRings>>,
+    /// What is all over it, if anything.
+    pub watermark: Watermark,
     pub stamp: StampPlace,
 }
 
@@ -252,7 +255,9 @@ impl Source {
         let mut rings = [(Point::default(), 0); click_rings::MOST];
         let count = self.extras.rings.as_ref().map_or(0, |r| r.at(moment, &mut rings));
         let has_stamp = self.extras.stamp != StampPlace::None;
-        if count == 0 && !has_stamp {
+        let watermark = &mut self.extras.watermark;
+        watermark.fit(Rect::new(0, 0, self.plan.width, self.plan.height), self.scale);
+        if count == 0 && !has_stamp && watermark.is_empty() {
             return Some(latest);
         }
         // The one of macOS stays as it is: it may be the next one too.
@@ -261,6 +266,9 @@ impl Source {
             let place = frame::ring_rect(self.plan, at, self.ring_size);
             let ring = &self.ring[step as usize];
             paint_on(&own.0, place, |s| lay_over(s, ring, place))?;
+        }
+        if !self.extras.watermark.is_empty() {
+            paint_on(&own.0, self.extras.watermark.area(), |s| self.extras.watermark.draw(s))?;
         }
         if has_stamp {
             // Its picture is made anew once a second.

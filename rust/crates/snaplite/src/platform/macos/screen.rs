@@ -348,7 +348,7 @@ fn take_picture(with_pointer: bool) -> Result<Bitmap, String> {
             .zip(filters)
             .map(|(display, filter)| {
                 let (sender, answer) = mpsc::channel();
-                start_picture(display, filter, with_pointer, sender);
+                start_picture(display, display.pixels, filter, with_pointer, sender);
                 answer
             })
             .collect();
@@ -383,7 +383,8 @@ fn large_bitmap(width: i32, height: i32) -> Bitmap {
     }
 }
 
-fn start_picture(display: &Display, filter: &SCContentFilter, with_pointer: bool, to: Sender<Taken>) {
+/// Of an area of a display, in pixels.
+fn start_picture(display: &Display, area: Rect, filter: &SCContentFilter, with_pointer: bool, to: Sender<Taken>) {
     let done = RcBlock::new(move |picture: *mut CMSampleBuffer, error: *mut NSError| {
         // SAFETY: it is null or lives as long as this call.
         let picture = unsafe { picture.as_ref() }.map(|p| Sent(p.retain().into())).ok_or_else(|| reason(error));
@@ -392,12 +393,51 @@ fn start_picture(display: &Display, filter: &SCContentFilter, with_pointer: bool
     // SAFETY: all values are of the kinds that macOS wants.
     unsafe {
         let how = SCStreamConfiguration::new();
-        how.setWidth(display.pixels.width() as usize);
-        how.setHeight(display.pixels.height() as usize);
+        if area != display.pixels {
+            // In points, from the top left corner of the display.
+            let mut part = display.to_points(area);
+            part.origin.x -= display.points.origin.x;
+            part.origin.y -= display.points.origin.y;
+            how.setSourceRect(part);
+        }
+        how.setWidth(area.width() as usize);
+        how.setHeight(area.height() as usize);
         how.setPixelFormat(kCVPixelFormatType_32BGRA);
         how.setColorSpaceName(kCGColorSpaceSRGB);
         how.setShowsCursor(with_pointer);
         SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(filter, &how, Some(&done));
+    }
+}
+
+/// Looks at a part of one display again and again.
+pub struct Watch {
+    display: Display,
+    filter: Retained<SCContentFilter>,
+    /// In pixels, on that display.
+    area: Rect,
+}
+
+impl Watch {
+    /// `left_out` are the numbers of windows that must not be in the pictures. They have to be on the screen already.
+    pub fn new(display: Display, area: Rect, left_out: &[isize]) -> Result<Self, String> {
+        let content = content()?;
+        let shown = display_in(&content, display.id).ok_or("a display is missing")?;
+        // SAFETY: the windows and the display come from the same answer.
+        let filter = unsafe {
+            let windows: Vec<_> = content.windows().iter().filter(|w| left_out.contains(&(w.windowID() as isize))).collect();
+            SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &shown, &NSArray::from_retained_slice(&windows))
+        };
+        Ok(Self { display, filter, area: area.intersect(display.pixels) })
+    }
+
+    pub fn take(&self) -> Result<Bitmap, String> {
+        let (sender, answer) = mpsc::channel();
+        start_picture(&self.display, self.area, &self.filter, false, sender);
+        let picture = answer.recv_timeout(PATIENCE).map_err(|e| e.to_string())??;
+        let mut image = large_bitmap(self.area.width(), self.area.height());
+        let all = image.bounds();
+        copy(&picture.0, all, &mut image).ok_or("an empty picture")?;
+        Ok(image)
     }
 }
 
