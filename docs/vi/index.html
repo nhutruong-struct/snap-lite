@@ -4,8 +4,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows</title>
-<meta name="description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 1,1 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
+<title>SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows và Linux</title>
+<meta name="description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Tệp exe 1,1 MB cho Windows, gói cài cho Linux, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
 <link rel="canonical" href="https://nhutruong-struct.github.io/snap-lite/vi/">
 <link rel="alternate" hreflang="en" href="https://nhutruong-struct.github.io/snap-lite/">
 <link rel="alternate" hreflang="vi" href="https://nhutruong-struct.github.io/snap-lite/vi/">
@@ -15,8 +15,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SnapLite">
 <meta property="og:locale" content="vi_VN">
-<meta property="og:title" content="SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows">
-<meta property="og:description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 1,1 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
+<meta property="og:title" content="SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows và Linux">
+<meta property="og:description" content="Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Tệp exe 1,1 MB cho Windows, gói cài cho Linux, không gửi gì qua mạng. Miễn phí, mã nguồn mở.">
 <meta property="og:url" content="https://nhutruong-struct.github.io/snap-lite/vi/">
 <meta property="og:image" content="https://nhutruong-struct.github.io/snap-lite/media/poster-vi.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -122,6 +122,7 @@
   .note { margin-top: 28px; }
 
   .three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 30px clamp(28px, 4vw, 56px); margin: 0; }
+  h2 + p + .three { margin-top: 40px; }
   .three dt { font: 600 1.2rem/1.35 var(--head); }
   .three dd { margin: 6px 0 0; color: var(--soft); max-width: 46ch; }
   .three dt kbd { margin-left: 8px; font-size: .78rem; }
@@ -179,7 +180,7 @@
 <header class="wrap top">
     <a class="brand" href="#top"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%22256%22%20height%3D%22256%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%2314b8a6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230f62a8%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpath%20d%3D%22M12.5%207H7v5.5M19.5%207H25v5.5M25%2019.5V25h-5.5M7%2019.5V25h5.5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%223.6%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" width="34" height="34" alt="">SnapLite</a>
     <nav aria-label="Chính">
-      <a class="nav" href="#capture">Chụp ảnh</a><a class="nav" href="#record">Quay video</a><a class="nav" href="#shortcuts">Phím tắt</a><a class="nav" href="#questions">Hỏi đáp</a><a class="nav" href="https://github.com/nhutruong-struct/snap-lite">GitHub</a>
+      <a class="nav" href="#capture">Chụp ảnh</a><a class="nav" href="#record">Quay video</a><a class="nav" href="#linux">Linux</a><a class="nav" href="#shortcuts">Phím tắt</a><a class="nav" href="#questions">Hỏi đáp</a><a class="nav" href="https://github.com/nhutruong-struct/snap-lite">GitHub</a>
     </nav>
     <div class="tongues"><a href="../" lang="en" hreflang="en">English</a><a href="./" lang="vi" hreflang="vi" aria-current="true">Tiếng Việt</a></div>
 </header>
@@ -195,16 +196,16 @@
   <svg class="art" aria-hidden="true"></svg>
   <div class="wrap stage">
     <div class="words">
-      <h1>Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1,1 MB</h1>
+      <h1>Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1 đến 2 MB</h1>
       <p>SnapLite nằm chờ cạnh đồng hồ và mở ra khi bạn nhấn Print Screen. Miễn phí, mã nguồn mở, ảnh và video chỉ nằm trên máy của bạn.</p>
       <div class="frame" aria-hidden="true"><span class="size"></span><i style="left:0%;top:0%"></i><i style="left:0%;top:50%"></i><i style="left:0%;top:100%"></i><i style="left:50%;top:0%"></i><i style="left:50%;top:100%"></i><i style="left:100%;top:0%"></i><i style="left:100%;top:50%"></i><i style="left:100%;top:100%"></i></div>
     </div>
     <div class="toolbar" role="group" aria-label="Tải về, và công cụ để thử ngay trên trang">
       <button type="button" data-tool="pen" aria-pressed="false" aria-label="Bút vẽ" title="Bút vẽ"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 16.5L4.4 12.6L13.1 3.9L16.1 6.9L7.4 15.6zM11 6L14 9"/></svg></button><button type="button" data-tool="arrow" aria-pressed="false" aria-label="Mũi tên" title="Mũi tên"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16L15.5 4.5M8.5 4.5H15.5V11.5"/></svg></button><button type="button" data-tool="box" aria-pressed="false" aria-label="Khung chữ nhật" title="Khung chữ nhật"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="2"/></svg></button><button type="button" data-tool="marker" aria-pressed="false" aria-label="Tô sáng" title="Tô sáng"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9.5L12.5 3.2L16.6 6.8L11 13z"/><path d="M7 9.5L11 13L8.6 14.2H5.2z" fill="currentColor" stroke="none"/><path d="M4 17.3H16" stroke="#ffd60a" stroke-width="2.2"/></svg></button><button type="button" data-tool="step" aria-pressed="false" aria-label="Đánh số" title="Đánh số"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8.5 7.9L10.4 6.5V13.5"/></svg></button>
       <button type="button" data-undo disabled aria-label="Hoàn tác" title="Hoàn tác"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5H12A4 4 0 0 1 12 15.5H7.5M7.3 4.2L4 7.5L7.3 10.8"/></svg></button><hr>
-      <a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải về</a><a href="https://github.com/nhutruong-struct/snap-lite">Xem mã nguồn</a>
+      <a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải cho Windows</a><a href="#linux">Linux</a><a href="https://github.com/nhutruong-struct/snap-lite">Xem mã nguồn</a>
     </div>
-    <p class="under"><span class="plain">Cho Windows 64-bit, không cần cài đặt.</span><span class="draw">Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.</span> <a href="#start">Cách mở lần đầu</a></p>
+    <p class="under"><span class="plain">Cho Windows 64-bit, không cần cài đặt, và cho Linux 64-bit.</span><span class="draw">Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.</span> <a href="#start">Cách mở lần đầu</a></p>
   </div>
 </div>
 
@@ -286,7 +287,7 @@
     <div><dt>Âm thanh</dt><dd>Tiếng của máy tính, micro của bạn, hoặc cả hai.</dd></div>
     <div><dt>Người xem theo kịp từng cú bấm</dt><dd>Con trỏ di chuyển đều. Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai. Có thể thêm đồng hồ ngày giờ.</dd></div>
     <div><dt>Tạm dừng, hoặc quay lại từ đầu</dt><dd>Đoạn tạm dừng không có trong video. SnapLite hỏi lại trước khi bỏ video, và không để lại tệp nào.</dd></div>
-    <div><dt>Chữ sắc nét</dt><dd>Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.</dd></div>
+    <div><dt>Chữ sắc nét</dt><dd>Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. Trên Windows, MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.</dd></div>
     <div><dt>Dừng là có ngay</dt><dd>Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.</dd></div>
   </dl>
 </div></section>
@@ -294,12 +295,24 @@
 <section id="light"><div class="wrap">
   <h2>Chạy mà như không chạy</h2>
   <dl class="figures">
-    <div><dt>Dung lượng tệp exe</dt><dd>1,1 MB</dd><dd>Không cần cài thêm gì.</dd></div>
+    <div><dt>Dung lượng tệp exe</dt><dd>1,1 MB</dd><dd>Trên Windows, không cần cài thêm gì. Trên Linux, chương trình nặng 2 MB.</dd></div>
     <div><dt>Bộ nhớ khi chờ</dt><dd>1,8 MB</dd><dd>Bộ nhớ riêng khi mở cùng Windows; 4,9 MB sau khi chạy hơn 8 giờ.</dd></div>
     <div><dt>CPU khi chờ</dt><dd>0%</dd><dd>0 ms trong 20 giây.</dd></div>
     <div><dt>Từ lúc nhấn phím tới lúc chọn được</dt><dd>0,2 giây</dd><dd>143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.</dd></div>
   </dl>
-  <p>Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong tệp exe. Cách đo các con số nằm trong <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).</p>
+  <p>Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).</p>
+</div></section>
+
+<section id="linux" style="padding-top:0"><div class="wrap">
+  <h2>Có cả trên Linux</h2>
+  <p>Cho máy 64-bit: tệp .deb cho Ubuntu và Debian, .rpm cho Fedora, và tệp nén cho các hệ khác. Cách chọn vùng tùy vào những gì desktop cho phép.</p>
+  <dl class="three">
+    <div><dt>X11</dt><dd>Cửa sổ và từng phần của ứng dụng sáng lên dưới con trỏ, phím tắt dùng được ngay, và video đánh dấu được các cú bấm chuột.</dd></div>
+    <div><dt>KDE trên Wayland</dt><dd>Cửa sổ và từng phần của ứng dụng cũng sáng lên. Riêng ứng dụng làm bằng Qt cần bật <a href="https://github.com/nhutruong-struct/snap-lite/blob/master/README.vi.md#linux">một cài đặt</a>. KDE hỏi một lần xem bạn muốn quay màn hình nào.</dd></div>
+    <div><dt>GNOME trên Wayland</dt><dd>Bạn kéo chuột để chọn vùng, vì GNOME không cho ứng dụng nào biết cửa sổ nằm ở đâu. GNOME hỏi một lần trước ảnh đầu tiên và video đầu tiên, còn phím tắt thì cần bấm <i>Thêm phím</i>.</dd></div>
+  </dl>
+  <p class="note">Trên Linux, trình duyệt không cho biết các phần bên trong nên SnapLite chọn cả cửa sổ. Trên Wayland, video không đánh dấu được cú bấm chuột. Đã thử trên Ubuntu 24.04 trong container, chưa thử trên máy thật.</p>
+  <div class="toolbar"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải bản Linux</a><a href="https://github.com/nhutruong-struct/snap-lite/blob/master/README.vi.md#linux">Cách cài</a></div>
 </div></section>
 
 <section id="shortcuts" style="padding-top:0"><div class="wrap">
@@ -316,24 +329,29 @@
   <div class="ask">
     <details open><summary>Windows cảnh báo khi mở tệp. Có bình thường không?</summary><p>Có. Tệp exe chưa có chữ ký số nên ở lần đầu SmartScreen có thể chặn lại với dòng "Windows protected your PC". Bấm <i>More info</i> rồi <i>Run anyway</i>. <a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Trang phát hành</a> ghi mã SHA256 của tệp để bạn đối chiếu, và toàn bộ mã nguồn nằm trên GitHub.</p></details>
     <details><summary>Mở tệp rồi, SnapLite nằm ở đâu?</summary><p>Một cửa sổ hiện ra báo SnapLite đang chạy. Khi bạn đóng cửa sổ đó, SnapLite chờ sẵn dưới dạng biểu tượng cạnh đồng hồ, trên Windows 11 thường nằm sau dấu <kbd>^</kbd>. Kéo biểu tượng ra ngoài nếu muốn luôn nhìn thấy, hoặc mở lại tệp: cửa sổ luôn hiện ra.</p></details>
-    <details><summary>Cập nhật bản mới thế nào?</summary><p>Mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ, hãy bấm chuột phải vào biểu tượng và chọn <i>Thoát</i> trước: Windows không cho ghi đè tệp đang chạy.</p></details>
+    <details><summary>Cập nhật bản mới thế nào?</summary><p>Mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ, hãy bấm chuột phải vào biểu tượng và chọn <i>Thoát</i> trước: Windows không cho ghi đè tệp đang chạy. Trên Linux, cài gói mới đè lên gói cũ.</p></details>
     <details><summary>Đổi ngôn ngữ ở đâu?</summary><p>Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, chọn ở mục <i>Ngôn ngữ</i> ngay trong cửa sổ hiện ra khi mở SnapLite.</p></details>
     <details><summary>Có dữ liệu nào bị gửi đi không?</summary><p>Không. Không tải lên, không tài khoản, và ứng dụng không hề dùng mạng. Trang Giới thiệu có hai nút mở trang web này và bản mới nhất bằng trình duyệt của bạn.</p></details>
     <details><summary>Phím PrtSc của Snipping Tool thì sao?</summary><p>Windows 11 dành riêng phím <kbd>PrtSc</kbd> cho Snipping Tool, nên SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác trong Cài đặt thì hook không được cài.</p></details>
-    <details><summary>Có phải ứng dụng nào cũng chọn được từng phần không?</summary><p>Hầu hết đều được. SnapLite hỏi Windows vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng.</p></details>
+    <details><summary>Có phải ứng dụng nào cũng chọn được từng phần không?</summary><p>Trên Windows, hầu hết đều được. SnapLite hỏi hệ thống vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng. Trên Linux thì tùy ứng dụng và <a href="#linux">tùy desktop</a>.</p></details>
     <details><summary>Ảnh và video nằm ở đâu?</summary><p>Ảnh nằm trong <i>Pictures\SnapLite</i>, video trong <i>Videos\SnapLite</i>. Cả hai thư mục đều đổi được trong Cài đặt, và mở được từ menu ở khay hệ thống. Khi bạn bấm Lưu, SnapLite hỏi nơi lưu cho từng ảnh; muốn lưu thẳng vào thư mục thì tắt mục <i>Hỏi nơi lưu khi bấm Lưu</i>.</p></details>
-    <details><summary>Cần Windows bản nào?</summary><p>Ứng dụng dành cho Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.</p></details>
+    <details><summary>Chạy được trên hệ điều hành nào?</summary><p>Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử. <a href="#linux">Linux</a> 64-bit, quay video cần GStreamer, thường có sẵn trong desktop. Bản cho macOS đang có kế hoạch.</p></details>
   </div>
 </div></section>
 
 <section class="source" id="build"><div class="wrap duo">
   <div>
     <h2>Đọc, sửa và tự build</h2>
-    <p>Toàn bộ mã nguồn nằm trên <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a> theo giấy phép MIT. Bạn cần Rust và Visual Studio có bộ công cụ build C++. Rất hoan nghênh báo lỗi và pull request.</p>
+    <p>Toàn bộ mã nguồn nằm trên <a href="https://github.com/nhutruong-struct/snap-lite">GitHub</a> theo giấy phép MIT. Trên Windows, bạn cần Rust và Visual Studio có bộ công cụ build C++; trên Linux là Rust, gcc và Python. Rất hoan nghênh báo lỗi và pull request.</p>
   </div>
   <pre tabindex="0"><code>git clone https://github.com/nhutruong-struct/snap-lite.git
 cd snap-lite
-.\build.ps1 -Test</code></pre>
+
+# Windows
+.\build.ps1 -Test
+
+# Linux
+python3 tools/linux-packages.py</code></pre>
 </div></section>
 
 <div class="last">
@@ -345,8 +363,8 @@ cd snap-lite
   <path d="M0 950C460 820 900 980 1300 950S1760 880 1920 870V1080H0z" fill="#0d2d3a"/></svg>
   <div class="wrap">
     <h2>Thử ngay trong lần chụp màn hình tới</h2>
-    <p>Tải tệp exe, mở lên và nhấn Print Screen. Không có gì được cài vào máy.</p>
-    <div class="toolbar"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải SnapLite.exe</a><a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Ghi chú phát hành</a></div>
+    <p>Trên Windows, tải tệp exe, mở lên và nhấn Print Screen, không có gì được cài vào máy. Trên Linux, cài gói rồi mở SnapLite từ menu ứng dụng.</p>
+    <div class="toolbar"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest/download/SnapLite.exe"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải SnapLite.exe</a><a href="https://github.com/nhutruong-struct/snap-lite/releases/latest">Gói cho Linux</a></div>
     <ol class="steps" id="start">
       <li>Đặt <b>SnapLite.exe</b> vào một thư mục cố định rồi mở lên.</li>
       <li>Nếu Windows hiện "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.</li>

@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const docs = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../docs');
 const REPO = 'https://github.com/nhutruong-struct/snap-lite', SITE = 'https://nhutruong-struct.github.io/snap-lite/';
 const EXE = `${REPO}/releases/latest/download/SnapLite.exe`;
+// The names of the packages for Linux have the version in them, so there is no address that stays the same.
+const LATEST = `${REPO}/releases/latest`;
 const CHAPTERS = JSON.parse(readFileSync(join(docs, 'media/chapters.json'), 'utf8'));
 // In the page itself, so that it also shows in previews that load nothing from the folder above.
 const LOGO = 'data:image/svg+xml,' + encodeURIComponent(readFileSync(join(docs, 'icon.svg'), 'utf8').replace(/\s*\n\s*/g, ''));
@@ -45,10 +47,10 @@ const LAND = `<svg class="land" viewBox="0 0 1920 1080" preserveAspectRatio="xMi
 function page(lang) {
   const vi = lang === 'vi', base = vi ? '../' : '', t = (en, vn) => vi ? vn : en;
   const url = SITE + (vi ? 'vi/' : ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const title = t('SnapLite: capture, mark up and record your screen on Windows', 'SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows');
+  const title = t('SnapLite: capture, mark up and record your screen on Windows and Linux', 'SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows và Linux');
   const description = t(
-    'Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. One 1.1 MB exe for Windows, nothing to install, nothing sent over the network. Free and open source.',
-    'Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Một tệp exe 1,1 MB cho Windows, không cần cài đặt, không gửi gì qua mạng. Miễn phí, mã nguồn mở.');
+    'Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. A 1.1 MB exe for Windows, packages for Linux, nothing sent over the network. Free and open source.',
+    'Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Tệp exe 1,1 MB cho Windows, gói cài cho Linux, không gửi gì qua mạng. Miễn phí, mã nguồn mở.');
 
   /** A short silent clip that plays while it can be seen. */
   const clip = (name, label) => `<figure class="clip"><video muted loop playsinline preload="none" width="1280" height="720" poster="${base}media/${name}-${lang}.webp" aria-label="${label}"><source src="${base}media/${name}-${lang}.mp4" type="video/mp4"></video><button type="button" aria-label="${t('Pause the clip', 'Dừng đoạn phim')}">${ICON.pause}${ICON.play}</button></figure>`;
@@ -73,11 +75,11 @@ function page(lang) {
     [t('Sound', 'Âm thanh'), t('The sound of the computer, your microphone, or both.', 'Tiếng của máy tính, micro của bạn, hoặc cả hai.')],
     [t('Clicks people can follow', 'Người xem theo kịp từng cú bấm'), t('The pointer moves evenly. Turn on a ring around every click, a sound, or both. A clock can show the date and time.', 'Con trỏ di chuyển đều. Bật vòng tròn quanh mỗi cú bấm chuột, tiếng bấm, hoặc cả hai. Có thể thêm đồng hồ ngày giờ.')],
     [t('Pause, or start over', 'Tạm dừng, hoặc quay lại từ đầu'), t('Pauses are left out of the video. SnapLite asks before it discards one, and leaves no file behind.', 'Đoạn tạm dừng không có trong video. SnapLite hỏi lại trước khi bỏ video, và không để lại tệp nào.')],
-    [t('Sharp text', 'Chữ sắc nét'), t('Every frame has the same quality, also while you scroll. MP4 is at least Full HD where the computer has a hardware encoder.', 'Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.')],
+    [t('Sharp text', 'Chữ sắc nét'), t('Every frame has the same quality, also while you scroll. On Windows, MP4 is at least Full HD where the computer has a hardware encoder.', 'Khung hình nào cũng giữ nguyên chất lượng, kể cả khi cuộn trang. Trên Windows, MP4 ít nhất Full HD khi máy có bộ mã hóa phần cứng.')],
     [t('Ready when you stop', 'Dừng là có ngay'), t('It is encoded while you record. The folder opens with the new file selected.', 'Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.')],
   ];
   const figures = [
-    [t('1.1 MB', '1,1 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('Nothing else has to be installed.', 'Không cần cài thêm gì.')],
+    [t('1.1 MB', '1,1 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('On Windows, with nothing else to install. On Linux the program is 2 MB.', 'Trên Windows, không cần cài thêm gì. Trên Linux, chương trình nặng 2 MB.')],
     [t('1.8 MB', '1,8 MB'), t('Memory while it waits', 'Bộ nhớ khi chờ'), t('Private memory when it started with Windows; 4.9 MB after running for more than 8 hours.', 'Bộ nhớ riêng khi mở cùng Windows; 4,9 MB sau khi chạy hơn 8 giờ.')],
     ['0%', t('CPU while it waits', 'CPU khi chờ'), t('0 ms over 20 seconds.', '0 ms trong 20 giây.')],
     [t('0.2 s', '0,2 giây'), t('From the key to the overlay', 'Từ lúc nhấn phím tới lúc chọn được'), t('143 to 196 ms on a 5120×2626 screen, version 1.0.0.', '143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.')],
@@ -109,8 +111,8 @@ function page(lang) {
       t('A window tells you that it is running. Close that window and SnapLite waits as an icon next to the clock, on Windows 11 usually behind the <kbd>^</kbd> arrow. Drag the icon out of there to keep it in sight, or open the file again: the window always comes back.',
         'Một cửa sổ hiện ra báo SnapLite đang chạy. Khi bạn đóng cửa sổ đó, SnapLite chờ sẵn dưới dạng biểu tượng cạnh đồng hồ, trên Windows 11 thường nằm sau dấu <kbd>^</kbd>. Kéo biểu tượng ra ngoài nếu muốn luôn nhìn thấy, hoặc mở lại tệp: cửa sổ luôn hiện ra.')],
     [t('How do I update it?', 'Cập nhật bản mới thế nào?'),
-      t('Open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To copy it over the old file, first right-click the icon and choose <i lang="vi">Thoát</i> (Exit): Windows does not replace a file that is running.',
-        'Mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ, hãy bấm chuột phải vào biểu tượng và chọn <i>Thoát</i> trước: Windows không cho ghi đè tệp đang chạy.')],
+      t('Open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To copy it over the old file, first right-click the icon and choose <i lang="vi">Thoát</i> (Exit): Windows does not replace a file that is running. On Linux, install the new package over the old one.',
+        'Mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ, hãy bấm chuột phải vào biểu tượng và chọn <i>Thoát</i> trước: Windows không cho ghi đè tệp đang chạy. Trên Linux, cài gói mới đè lên gói cũ.')],
     [t('How do I switch it to English?', 'Đổi ngôn ngữ ở đâu?'),
       t('It starts in Vietnamese. Pick English or 日本語 in the window that opens with it, next to <i lang="vi">Ngôn ngữ</i>.',
         'Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, chọn ở mục <i>Ngôn ngữ</i> ngay trong cửa sổ hiện ra khi mở SnapLite.')],
@@ -121,14 +123,23 @@ function page(lang) {
       t('Windows 11 keeps plain <kbd>PrtSc</kbd> for Snipping Tool, so SnapLite catches that one key with a keyboard hook and passes every other key on. Choose another shortcut in the settings and no hook is installed.',
         'Windows 11 dành riêng phím <kbd>PrtSc</kbd> cho Snipping Tool, nên SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác trong Cài đặt thì hook không được cài.')],
     [t('Do parts light up in every app?', 'Có phải ứng dụng nào cũng chọn được từng phần không?'),
-      t('In most of them. Windows tells SnapLite where the parts are, the same way it tells screen readers. A browser can take a second or two the first time. Games and a few other apps say nothing; there you get the whole window, or drag the area yourself.',
-        'Hầu hết đều được. SnapLite hỏi Windows vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng.')],
+      t('On Windows, in most of them. The system tells SnapLite where the parts are, the same way it tells screen readers. A browser can take a second or two the first time. Games and a few other apps say nothing; there you get the whole window, or drag the area yourself. On Linux it depends on the app and <a href="#linux">on the desktop</a>.',
+        'Trên Windows, hầu hết đều được. SnapLite hỏi hệ thống vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng. Trên Linux thì tùy ứng dụng và <a href="#linux">tùy desktop</a>.')],
     [t('Where are my pictures and videos?', 'Ảnh và video nằm ở đâu?'),
       t('Pictures go to <i>Pictures\\SnapLite</i> and videos to <i>Videos\\SnapLite</i>. Both folders can be changed in the settings, and the tray menu opens them. When you press Save, SnapLite asks where to put each picture; turn off <i>Ask where to save each image</i> to save straight to the folder.',
         'Ảnh nằm trong <i>Pictures\\SnapLite</i>, video trong <i>Videos\\SnapLite</i>. Cả hai thư mục đều đổi được trong Cài đặt, và mở được từ menu ở khay hệ thống. Khi bạn bấm Lưu, SnapLite hỏi nơi lưu cho từng ảnh; muốn lưu thẳng vào thư mục thì tắt mục <i>Hỏi nơi lưu khi bấm Lưu</i>.')],
-    [t('Which Windows does it need?', 'Cần Windows bản nào?'),
-      t('It is made for 64-bit Windows and tested on Windows 11 with one monitor. Recording needs Windows 10 version 1903 or later. Windows 10, and several monitors with different scaling, have not been tested yet.',
-        'Ứng dụng dành cho Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.')],
+    [t('Which systems does it run on?', 'Chạy được trên hệ điều hành nào?'),
+      t('On 64-bit Windows, tested on Windows 11 with one monitor. Recording needs Windows 10 version 1903 or later. Windows 10, and several monitors with different scaling, have not been tested yet. On 64-bit <a href="#linux">Linux</a>, where recording needs GStreamer, which most desktops have. A version for macOS is planned.',
+        'Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử. <a href="#linux">Linux</a> 64-bit, quay video cần GStreamer, thường có sẵn trong desktop. Bản cho macOS đang có kế hoạch.')],
+  ];
+
+  const desktops = [
+    ['X11', t('Windows and parts of apps light up under the mouse, the shortcuts work at once, and clicks can be marked in videos.',
+      'Cửa sổ và từng phần của ứng dụng sáng lên dưới con trỏ, phím tắt dùng được ngay, và video đánh dấu được các cú bấm chuột.')],
+    [t('KDE on Wayland', 'KDE trên Wayland'), t(`Windows and parts of apps light up here too. Apps made with Qt need <a href="${REPO}#linux">one setting</a> for it. KDE asks once which screen you want to record.`,
+      `Cửa sổ và từng phần của ứng dụng cũng sáng lên. Riêng ứng dụng làm bằng Qt cần bật <a href="${REPO}/blob/master/README.vi.md#linux">một cài đặt</a>. KDE hỏi một lần xem bạn muốn quay màn hình nào.`)],
+    [t('GNOME on Wayland', 'GNOME trên Wayland'), t('You drag over what you want, because GNOME tells no app where windows are. It asks once before the first picture and the first video, and the shortcuts need a click on <i>Add keys</i>.',
+      'Bạn kéo chuột để chọn vùng, vì GNOME không cho ứng dụng nào biết cửa sổ nằm ở đâu. GNOME hỏi một lần trước ảnh đầu tiên và video đầu tiên, còn phím tắt thì cần bấm <i>Thêm phím</i>.')],
   ];
 
   return `<!DOCTYPE html>
@@ -255,6 +266,7 @@ function page(lang) {
   .note { margin-top: 28px; }
 
   .three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 30px clamp(28px, 4vw, 56px); margin: 0; }
+  h2 + p + .three { margin-top: 40px; }
   .three dt { font: 600 1.2rem/1.35 var(--head); }
   .three dd { margin: 6px 0 0; color: var(--soft); max-width: 46ch; }
   .three dt kbd { margin-left: 8px; font-size: .78rem; }
@@ -312,7 +324,7 @@ function page(lang) {
 <header class="wrap top">
     <a class="brand" href="#top"><img src="${LOGO}" width="34" height="34" alt="">SnapLite</a>
     <nav aria-label="${t('Main', 'Chính')}">
-      <a class="nav" href="#capture">${t('Capture', 'Chụp ảnh')}</a><a class="nav" href="#record">${t('Record', 'Quay video')}</a><a class="nav" href="#shortcuts">${t('Shortcuts', 'Phím tắt')}</a><a class="nav" href="#questions">${t('Questions', 'Hỏi đáp')}</a><a class="nav" href="${REPO}">GitHub</a>
+      <a class="nav" href="#capture">${t('Capture', 'Chụp ảnh')}</a><a class="nav" href="#record">${t('Record', 'Quay video')}</a><a class="nav" href="#linux">Linux</a><a class="nav" href="#shortcuts">${t('Shortcuts', 'Phím tắt')}</a><a class="nav" href="#questions">${t('Questions', 'Hỏi đáp')}</a><a class="nav" href="${REPO}">GitHub</a>
     </nav>
     <div class="tongues"><a href="${vi ? '../' : './'}" lang="en" hreflang="en"${vi ? '' : ' aria-current="true"'}>English</a><a href="${vi ? './' : 'vi/'}" lang="vi" hreflang="vi"${vi ? ' aria-current="true"' : ''}>Tiếng Việt</a></div>
 </header>
@@ -323,16 +335,16 @@ function page(lang) {
   <svg class="art" aria-hidden="true"></svg>
   <div class="wrap stage">
     <div class="words">
-      <h1>${t('Capture, mark up and record your screen with one 1.1 MB app', 'Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1,1 MB')}</h1>
+      <h1>${t('Capture, mark up and record your screen with one app of 1 to 2 MB', 'Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1 đến 2 MB')}</h1>
       <p>${t('SnapLite waits next to the clock and opens when you press Print Screen. It is free and open source, and your pictures and videos stay on your computer.', 'SnapLite nằm chờ cạnh đồng hồ và mở ra khi bạn nhấn Print Screen. Miễn phí, mã nguồn mở, ảnh và video chỉ nằm trên máy của bạn.')}</p>
       <div class="frame" aria-hidden="true"><span class="size"></span>${[0, 50, 100].flatMap(x => [0, 50, 100].map(y => x === 50 && y === 50 ? '' : `<i style="left:${x}%;top:${y}%"></i>`)).join('')}</div>
     </div>
     <div class="toolbar" role="group" aria-label="${t('Download, and tools to try on this page', 'Tải về, và công cụ để thử ngay trên trang')}">
       ${[tools[0], tools[2], tools[3], tools[5], tools[7]].map(([id, label]) => `<button type="button" data-tool="${id}" aria-pressed="false" aria-label="${label}" title="${label}">${ICON[id]}</button>`).join('')}
       <button type="button" data-undo disabled aria-label="${t('Undo', 'Hoàn tác')}" title="${t('Undo', 'Hoàn tác')}">${ICON.undo}</button><hr>
-      <a class="main" href="${EXE}">${ICON.download}${t('Download', 'Tải về')}</a><a href="${REPO}">${t('View the source', 'Xem mã nguồn')}</a>
+      <a class="main" href="${EXE}">${ICON.download}${t('Download for Windows', 'Tải cho Windows')}</a><a href="#linux">Linux</a><a href="${REPO}">${t('View the source', 'Xem mã nguồn')}</a>
     </div>
-    <p class="under"><span class="plain">${t('For 64-bit Windows, no installation needed.', 'Cho Windows 64-bit, không cần cài đặt.')}</span><span class="draw">${t('Try it right here: drag anywhere on this picture, then pick a tool and draw.', 'Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.')}</span> <a href="#start">${t('How to open it the first time', 'Cách mở lần đầu')}</a></p>
+    <p class="under"><span class="plain">${t('For 64-bit Windows, where nothing has to be installed, and for 64-bit Linux.', 'Cho Windows 64-bit, không cần cài đặt, và cho Linux 64-bit.')}</span><span class="draw">${t('Try it right here: drag anywhere on this picture, then pick a tool and draw.', 'Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.')}</span> <a href="#start">${t('How to open it the first time', 'Cách mở lần đầu')}</a></p>
   </div>
 </div>
 
@@ -397,7 +409,17 @@ function page(lang) {
   <dl class="figures">
     ${figures.map(([n, h, p]) => `<div><dt>${h}</dt><dd>${n}</dd><dd>${p}</dd></div>`).join('\n    ')}
   </dl>
-  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows already has, with only a few small libraries inside the exe. How the numbers were measured is in the <a href="${REPO}/blob/master/PLAN.md">design notes</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong tệp exe. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).`)}</p>
+  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows and Linux desktops already have, with only a few small libraries inside. How the numbers were measured is in the <a href="${REPO}/blob/master/PLAN.md">design notes</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).`)}</p>
+</div></section>
+
+<section id="linux" style="padding-top:0"><div class="wrap">
+  <h2>${t('Also on Linux', 'Có cả trên Linux')}</h2>
+  <p>${t('For 64-bit desktops: a .deb for Ubuntu and Debian, an .rpm for Fedora, and an archive for all others. How you select depends on what your desktop allows.', 'Cho máy 64-bit: tệp .deb cho Ubuntu và Debian, .rpm cho Fedora, và tệp nén cho các hệ khác. Cách chọn vùng tùy vào những gì desktop cho phép.')}</p>
+  <dl class="three">
+    ${desktops.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join('\n    ')}
+  </dl>
+  <p class="note">${t('Browsers do not tell about their parts on Linux, so their whole window is selected. On Wayland, clicks cannot be marked in videos. Tested on Ubuntu 24.04 in a container, not on a real computer yet.', 'Trên Linux, trình duyệt không cho biết các phần bên trong nên SnapLite chọn cả cửa sổ. Trên Wayland, video không đánh dấu được cú bấm chuột. Đã thử trên Ubuntu 24.04 trong container, chưa thử trên máy thật.')}</p>
+  <div class="toolbar"><a class="main" href="${LATEST}">${ICON.download}${t('Download for Linux', 'Tải bản Linux')}</a><a href="${t(`${REPO}#linux`, `${REPO}/blob/master/README.vi.md#linux`)}">${t('How to install it', 'Cách cài')}</a></div>
 </div></section>
 
 <section id="shortcuts" style="padding-top:0"><div class="wrap">
@@ -418,19 +440,24 @@ function page(lang) {
 <section class="source" id="build"><div class="wrap duo">
   <div>
     <h2>${t('Read it, change it, build it', 'Đọc, sửa và tự build')}</h2>
-    <p>${t(`All of it is on <a href="${REPO}">GitHub</a> under the MIT license. You need Rust and Visual Studio with the C++ build tools. Bug reports and pull requests are welcome.`, `Toàn bộ mã nguồn nằm trên <a href="${REPO}">GitHub</a> theo giấy phép MIT. Bạn cần Rust và Visual Studio có bộ công cụ build C++. Rất hoan nghênh báo lỗi và pull request.`)}</p>
+    <p>${t(`All of it is on <a href="${REPO}">GitHub</a> under the MIT license. On Windows you need Rust and Visual Studio with the C++ build tools; on Linux, Rust, gcc and Python. Bug reports and pull requests are welcome.`, `Toàn bộ mã nguồn nằm trên <a href="${REPO}">GitHub</a> theo giấy phép MIT. Trên Windows, bạn cần Rust và Visual Studio có bộ công cụ build C++; trên Linux là Rust, gcc và Python. Rất hoan nghênh báo lỗi và pull request.`)}</p>
   </div>
   <pre tabindex="0"><code>git clone ${REPO}.git
 cd snap-lite
-.\\build.ps1 -Test</code></pre>
+
+# Windows
+.\\build.ps1 -Test
+
+# Linux
+python3 tools/linux-packages.py</code></pre>
 </div></section>
 
 <div class="last">
   ${LAND.replaceAll('id="sky"', 'id="sky2"').replaceAll('id="far"', 'id="far2"').replaceAll('#sky)', '#sky2)').replaceAll('#far)', '#far2)')}
   <div class="wrap">
     <h2>${t('Try it on your next screenshot', 'Thử ngay trong lần chụp màn hình tới')}</h2>
-    <p>${t('Download the exe, open it and press Print Screen. Nothing gets installed.', 'Tải tệp exe, mở lên và nhấn Print Screen. Không có gì được cài vào máy.')}</p>
-    <div class="toolbar"><a class="main" href="${EXE}">${ICON.download}${t('Download SnapLite.exe', 'Tải SnapLite.exe')}</a><a href="${REPO}/releases/latest">${t('Release notes', 'Ghi chú phát hành')}</a></div>
+    <p>${t('On Windows, download the exe, open it and press Print Screen: nothing gets installed. On Linux, install the package and open SnapLite from the menu.', 'Trên Windows, tải tệp exe, mở lên và nhấn Print Screen, không có gì được cài vào máy. Trên Linux, cài gói rồi mở SnapLite từ menu ứng dụng.')}</p>
+    <div class="toolbar"><a class="main" href="${EXE}">${ICON.download}${t('Download SnapLite.exe', 'Tải SnapLite.exe')}</a><a href="${LATEST}">${t('Packages for Linux', 'Gói cho Linux')}</a></div>
     <ol class="steps" id="start">
       <li>${t('Put <b>SnapLite.exe</b> in a folder where it can stay, then open it.', 'Đặt <b>SnapLite.exe</b> vào một thư mục cố định rồi mở lên.')}</li>
       <li>${t('If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>: the file is not code-signed.', 'Nếu Windows hiện "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.')}</li>

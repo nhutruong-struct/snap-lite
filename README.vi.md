@@ -24,7 +24,7 @@
 
 </div>
 
-SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ảnh, rồi copy, lưu hoặc ghim lại. Nó cũng quay màn hình thành MP4 hoặc GIF. Các tính năng hằng ngày của Lightshot gói trong một tệp và không bao giờ gửi gì qua mạng. Trang này mô tả ứng dụng trên Windows; mục [Linux](#linux) nói những điểm khác.
+SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ảnh, rồi copy, lưu hoặc ghim lại. Nó cũng quay màn hình thành MP4 hoặc GIF. Các tính năng hằng ngày của Lightshot gói trong một tệp và không bao giờ gửi gì qua mạng. Trang này mô tả ứng dụng trên Windows; mục [Linux](#linux) nói những điểm khác. Bản cho macOS đang [có kế hoạch](PLAN-MACOS.md) (tiếng Anh).
 
 ## Mục lục
 
@@ -47,12 +47,14 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 - **Copy, lưu hoặc ghim.** Copy vào clipboard, lưu thành PNG hoặc JPG, hoặc ghim ảnh lên màn hình trong lúc làm việc.
 - **Quay màn hình.** Thành MP4 ở 30 hoặc 60 fps, kèm âm thanh máy tính và micro, hoặc thành ảnh động GIF. Có đếm ngược, tạm dừng, vòng tròn hoặc tiếng cho mỗi cú bấm chuột.
 - **Ngày giờ, nếu bạn muốn.** Ở một trong sáu vị trí trên mỗi ảnh, và thành đồng hồ chạy trong mỗi video.
-- **Nhỏ.** Tệp exe 1,1 MB, dùng 1,8 đến 5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ.
+- **Nhỏ.** Trên Windows là tệp exe 1,1 MB, dùng 1,8 đến 5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ. Trên Linux là chương trình 2 MB.
 - **Riêng tư.** Không tải lên, không tài khoản, không truy cập mạng.
 - **Mang theo được.** Để `settings.ini` cạnh tệp exe rồi mang cả hai đi.
-- **Ba ngôn ngữ, sáng và tối.** Tiếng Việt (mặc định), tiếng Anh và tiếng Nhật. Cửa sổ cài đặt và menu đi theo giao diện của Windows, hoặc giao diện bạn chọn.
+- **Ba ngôn ngữ, sáng và tối.** Tiếng Việt (mặc định), tiếng Anh và tiếng Nhật. Cửa sổ cài đặt và menu đi theo giao diện của hệ thống, hoặc giao diện bạn chọn.
 
 ## Cài đặt
+
+Dành cho Windows; với Linux, xem [bên dưới](#linux).
 
 1. Tải `SnapLite.exe` từ [bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest).
 2. Đặt tệp vào một thư mục cố định rồi mở lên. Không phải cài gì vào máy: tệp này là toàn bộ ứng dụng.
@@ -68,7 +70,14 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 
 ## Linux
 
-Có từ bản 2.0.0, cho máy x64. [Bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest) có tệp `.deb` cho Ubuntu và Debian, `.rpm` cho Fedora, và một tệp nén có `install.sh` để cài riêng cho tài khoản của bạn. Mở SnapLite từ menu ứng dụng của desktop.
+Có từ bản 2.0.0, cho máy x64. Tải gói cho hệ điều hành của bạn từ [bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest), rồi cài ngay tại thư mục chứa gói:
+
+```sh
+sudo apt install ./snaplite_*_amd64.deb     # Ubuntu, Debian
+sudo dnf install ./snaplite-*.x86_64.rpm    # Fedora
+```
+
+Các hệ khác dùng tệp nén. `install.sh` trong đó cài SnapLite riêng cho tài khoản của bạn, không cần quyền root; `install.sh --remove` gỡ ra. Sau đó mở SnapLite từ menu ứng dụng của desktop.
 
 | | X11 | KDE trên Wayland | GNOME trên Wayland |
 |---|---|---|---|
@@ -77,14 +86,17 @@ Có từ bản 2.0.0, cho máy x64. [Bản phát hành mới nhất](https://git
 | Chọn một phần của ứng dụng | ứng dụng làm bằng GTK hoặc Qt | ứng dụng làm bằng GTK; bằng Qt thì cần bật một cài đặt | – |
 | `PrtSc` và các phím tắt khác | ✔ | ✔ | sau khi bấm **Thêm phím** ở cửa sổ hiện ra đầu tiên |
 | Quay màn hình | ✔ | lần đầu hỏi quay màn hình nào | lần đầu hỏi quay màn hình nào |
+| Vòng tròn hoặc tiếng cho mỗi cú bấm chuột trong video | ✔ | – | – |
 
 - GNOME trên Wayland không cho ứng dụng nào biết cửa sổ của ứng dụng khác nằm ở đâu, nên ở đó bạn kéo chuột để chọn vùng.
 - Trên Linux, trình duyệt không cho biết các phần bên trong nó, nên SnapLite chọn cả cửa sổ. Trên Wayland, ứng dụng làm bằng Qt, tức phần lớn ứng dụng của KDE, chỉ cho biết khi hỗ trợ tiếp cận đang bật: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. Đổi thành `false` để tắt lại.
-- Quay màn hình cần GStreamer, thường có sẵn trong desktop. Nếu máy không có bộ mã hóa H.264, video là tệp WebM thay vì MP4. Trên Ubuntu, bộ mã hóa này nằm trong `gstreamer1.0-plugins-ugly`; trên Fedora là `gstreamer1-plugin-openh264`.
+- Quay màn hình cần GStreamer, thường có sẵn trong desktop. Nếu máy không có bộ mã hóa H.264, video là tệp WebM thay vì MP4. Trên Ubuntu, bộ mã hóa này nằm trong `gstreamer1.0-plugins-ugly`; trên Fedora là `gstreamer1-plugin-openh264`. Video có đúng kích thước của vùng quay: vùng nhỏ không được phóng lên như trên Windows.
+- Trên Wayland, không ứng dụng nào biết được cú bấm chuột trong cửa sổ của ứng dụng khác, nên các lựa chọn về cú bấm chuột không có tác dụng ở đó.
 - Thanh nút nằm cạnh vùng đang quay. Khi quay toàn màn hình, thanh này được ẩn: dừng bằng phím tắt hoặc biểu tượng ở khay. GNOME chỉ hiện biểu tượng ở khay khi có tiện ích mở rộng, Ubuntu có sẵn.
 - Nếu desktop không cho ứng dụng đặt phím tắt, bạn gán một phím tùy ý cho lệnh `snaplite --capture`. `snaplite --help` liệt kê các lệnh khác.
 - Gõ tiếng Việt, tiếng Nhật và các bộ gõ khác được qua IBus và Fcitx.
-- Đã thử trên Ubuntu 24.04 với X11, KDE Plasma 5.27 và GNOME 46, đều trong container. Các desktop mới hơn, Fedora và bộ mã hóa của card đồ họa thì chưa được thử.
+- Cài đặt nằm trong `~/.config/SnapLite/settings.ini`.
+- Đã thử trên Ubuntu 24.04 với X11, KDE Plasma 5.27 và GNOME 46, đều trong container. Máy thật, các desktop mới hơn như KDE Plasma 6, Fedora và bộ mã hóa của card đồ họa thì chưa được thử.
 
 ## Cách dùng
 
@@ -177,21 +189,21 @@ Nhấn `Ctrl+P`, hoặc bấm biểu tượng ghim trên thanh công cụ. Ảnh
 3. Bấm nút đỏ hoặc nhấn `Enter`. Đếm ngược chạy ở giữa vùng chọn, rồi bắt đầu quay.
 4. Một thanh nhỏ cạnh vùng quay cho biết thời gian, có các biểu tượng để tạm dừng, dừng và bỏ video. Nếu nó che chỗ bạn cần thao tác, nắm vào các dấu chấm ở đầu bên trái rồi kéo đi chỗ khác. Thanh này không có trong video.
    - **Tạm dừng:** `Ctrl+Shift+PrtSc` cũng làm việc này, nhấn lần nữa để quay tiếp. Những gì diễn ra lúc tạm dừng không vào video, kể cả âm thanh.
-   - **Bỏ video:** SnapLite tạm dừng, phát tiếng cảnh báo của Windows và hỏi bạn muốn bỏ video hay quay tiếp. Cả câu hỏi lẫn tiếng cảnh báo đều không có trong video.
+   - **Bỏ video:** SnapLite tạm dừng, phát tiếng cảnh báo của hệ thống và hỏi bạn muốn bỏ video hay quay tiếp. Cả câu hỏi lẫn tiếng cảnh báo đều không có trong video.
 5. Để dừng, bấm nút đỏ, bấm biểu tượng ở khay, hoặc nhấn `Ctrl+PrtSc` lần nữa. Thư mục mở ra với video mới được chọn sẵn.
 
 Video được mã hóa ngay trong lúc quay nên dừng là có ngay.
 
 - **Tệp:** `SnapLite_<ngày>_<giờ>.mp4` (H.264, âm thanh AAC) hoặc `.gif` trong `Videos\SnapLite`. Trong Cài đặt, bạn chọn được thư mục khác và có mở thư mục khi quay xong hay không.
 - **GIF:** tự chạy trong khung chat, tài liệu và trang web. GIF không có tiếng, 15 khung hình mỗi giây, tối đa Full HD, và lặp lại từ đầu. Hợp với đoạn ngắn quay một ứng dụng; quay phim hay game thì tệp rất lớn.
-- **Độ nét:** khung hình nào cũng được mã hóa cùng một chất lượng, nên chữ vẫn nét khi cuộn trang hay chuyển cửa sổ. Khi máy có bộ mã hóa phần cứng, vùng nhỏ hơn Full HD được phóng lên ít nhất Full HD trong video MP4, bằng cách lặp lại pixel nên không bị mờ. Màn hình đứng yên tốn rất ít dung lượng, phim hay game tốn nhiều hơn hẳn.
+- **Độ nét:** khung hình nào cũng được mã hóa cùng một chất lượng, nên chữ vẫn nét khi cuộn trang hay chuyển cửa sổ. Trên Windows, khi máy có bộ mã hóa phần cứng, vùng nhỏ hơn Full HD được phóng lên ít nhất Full HD trong video MP4, bằng cách lặp lại pixel nên không bị mờ. Màn hình đứng yên tốn rất ít dung lượng, phim hay game tốn nhiều hơn hẳn.
 - **Con trỏ chuột:** di chuyển đều từ khung hình này sang khung hình khác, kể cả khi quay qua Remote Desktop.
 - **Âm thanh:** nếu không có loa hoặc micro, video vẫn được quay mà không có phần đó, và thông báo cuối cùng cho bạn biết.
 - **Ngày giờ:** chọn vị trí trong Cài đặt, một đồng hồ sẽ chạy trong video từ khung hình đầu tới khung hình cuối.
 - **Trong lúc quay:** màn hình không tắt và máy không ngủ.
 - **Nếu bị ngắt giữa chừng** vì lỗi hoặc mất điện, video vẫn phát được tới khoảng giây cuối cùng.
 - **Vùng lớn:** vùng nào lớn hơn 4096×2304, chẳng hạn nhiều màn hình cùng lúc, được thu nhỏ cho vừa, và thanh quay có báo.
-- **Cần** Windows 10 bản 1903 trở lên.
+- **Cần** Windows 10 bản 1903 trở lên, hoặc [GStreamer trên Linux](#linux).
 
 ## Tùy chỉnh
 
@@ -202,10 +214,10 @@ Bấm chuột phải vào biểu tượng ở khay rồi chọn **Cài đặt…
 | **Chụp ảnh** | Thư mục, PNG hoặc JPG và chất lượng, có hỏi nơi lưu hay không, thông báo sau khi lưu, con trỏ chuột trong ảnh, thanh tác vụ trong ảnh toàn màn hình, kính lúp, ngày giờ trong ảnh và vị trí của nó |
 | **Quay video** | Thư mục, có mở thư mục khi quay xong hay không, và thiết lập ban đầu cho mỗi lần quay: định dạng, khung hình, đếm ngược, âm thanh và chuột, ngày giờ trong video và vị trí của nó |
 | **Phím tắt** | Bốn phím tắt dùng được ở bất cứ đâu |
-| **Chung** | Ngôn ngữ, giao diện sáng hoặc tối, mở cùng Windows |
+| **Chung** | Ngôn ngữ, giao diện sáng hoặc tối, có mở cùng máy tính hay không |
 | **Giới thiệu** | Phiên bản, trang web và bản mới nhất |
 
-Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`. Nếu có `settings.ini` cạnh tệp exe thì ứng dụng dùng tệp đó, nhờ vậy mang theo được.
+Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`, trên Linux là `~/.config/SnapLite/settings.ini`. Nếu có `settings.ini` cạnh tệp exe thì ứng dụng dùng tệp đó, nhờ vậy mang theo được.
 
 ## Hiệu năng
 
@@ -216,14 +228,16 @@ Cài đặt nằm trong `%APPDATA%\SnapLite\settings.ini`. Nếu có `settings.i
 | | 2,4 MB | 2.0.0, sau khi đóng cửa sổ hiện ra lúc mở |
 | | 4,9 MB | 2.0.0, sau khi chạy hơn 8 giờ |
 | CPU khi chờ | 0 ms trong 20 giây | 2.0.0 |
+| Dung lượng chương trình trên Linux | 2,0 MB | 2.0.0; tệp `.deb` là 0,8 MB |
+| Bộ nhớ riêng khi chờ trên Linux | 1,2 MB | 2.0.0, mở cùng KDE, trong container |
 | Từ lúc nhấn phím tới lúc hiện màn hình chọn | 143–196 ms | bản 1.0.0, 5120×2626 qua Remote Desktop |
 
-Các số đo khác và lý do của từng quyết định nằm trong [ghi chú thiết kế](PLAN.md) (tiếng Anh).
+Các số đo khác và lý do của từng quyết định nằm trong [ghi chú thiết kế](PLAN.md) và [kế hoạch của bản Rust](PLAN-RUST.md) (tiếng Anh).
 
 ## Nên biết
 
 - Windows 11 dành phím `PrtSc` cho Snipping Tool. SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác, hook không được cài.
-- Vị trí từng phần của ứng dụng lấy từ Windows UI Automation, giao diện mà trình đọc màn hình dùng. Trình duyệt và các ứng dụng dựa trên trình duyệt có thể mất một hai giây mới sáng lên ở lần đầu. Một số ứng dụng, chẳng hạn game, không hỗ trợ; khi đó SnapLite chọn cả cửa sổ.
+- Vị trí từng phần của ứng dụng lấy từ giao diện mà trình đọc màn hình dùng: UI Automation trên Windows, AT-SPI trên Linux. Trên Windows, trình duyệt và các ứng dụng dựa trên trình duyệt có thể mất một hai giây mới sáng lên ở lần đầu. Một số ứng dụng, chẳng hạn game, không hỗ trợ; khi đó SnapLite chọn cả cửa sổ.
 - Cửa sổ được chụp đúng như đang hiện trên màn hình, nên thứ gì nằm đè lên nó cũng có trong ảnh.
 - Trên Windows, đã thử với Windows 11 và một màn hình. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.
 
@@ -243,22 +257,22 @@ Lệnh này chạy test và ghi tệp exe vào `dist\`. Trên Linux bạn cần 
 
 | Thư mục | Nội dung |
 |---|---|
-| `rust/crates/snaplite-core` | Phần không cần gì của hệ điều hành: màn hình chọn vùng với các thanh công cụ và công cụ vẽ, biểu tượng, cài đặt, logic quay màn hình, GIF |
+| `rust/crates/snaplite-core` | Phần không cần gì của hệ điều hành: màn hình chọn vùng với các thanh công cụ và công cụ vẽ, biểu tượng, cài đặt, logic quay màn hình, tệp GIF và MP4 |
 | [`rust/crates/snaplite-core/src/strings.rs`](rust/crates/snaplite-core/src/strings.rs) | Mọi câu chữ người dùng nhìn thấy |
-| `rust/crates/snaplite` | Ứng dụng: những gì giống nhau trên mọi hệ điều hành, như bố cục cửa sổ cài đặt, tệp ảnh và việc điều khiển một lần quay |
+| `rust/crates/snaplite` | Ứng dụng: những gì giống nhau trên mọi hệ điều hành, như bố cục cửa sổ cài đặt, tệp ảnh, việc điều khiển một lần quay và việc tìm các phần của ứng dụng |
 | `rust/crates/snaplite/src/platform/windows`, `…/linux` | Phần còn lại, viết riêng cho từng hệ điều hành: biểu tượng và menu ở khay, phím tắt, chụp màn hình, tìm cửa sổ, ảnh đã ghim, và trong `recording` là hình, âm thanh, video |
 | `docs` | [Trang web](https://nhutruong-struct.github.io/snap-lite/vi/), do `tools/website/build.mjs` viết ra |
 | `tools` | Công cụ vẽ biểu tượng, đóng gói cho Linux, ghép video giới thiệu, viết trang web và danh sách giấy phép, và biên dịch shader |
 
 Đến bản 1.6.1, SnapLite viết bằng C#. Mã đó nằm ở tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
-Bản cho macOS chưa có: xem [kế hoạch](PLAN-RUST.md) (tiếng Anh).
+Bản cho macOS chưa có: xem [kế hoạch](PLAN-MACOS.md) (tiếng Anh).
 
 ## Đóng góp
 
 Rất hoan nghênh báo lỗi, ý tưởng và pull request.
 
-- **Báo lỗi:** [mở một issue](https://github.com/nhutruong-struct/snap-lite/issues), ghi phiên bản hệ điều hành (với Linux thì cả desktop), số màn hình và mức thu phóng của từng màn hình (Scale trong cài đặt Windows, ví dụ 125%), và bạn đã làm gì. Thông tin từ Windows 10 và từ máy nhiều màn hình có ích nhất vì cả hai chưa được thử.
-- **Mã nguồn:** với thay đổi lớn hơn một bản sửa lỗi, hãy mở issue trước. Chạy `.\build.ps1 -Test` trước khi gửi pull request. SnapLite cần giữ được sự gọn nhẹ và chạy không cần mạng, nên thay đổi nào thêm thư viện hoặc dùng mạng cần có lý do chính đáng.
+- **Báo lỗi:** [mở một issue](https://github.com/nhutruong-struct/snap-lite/issues), ghi phiên bản hệ điều hành (với Linux thì cả desktop), số màn hình và mức thu phóng của từng màn hình (Scale trong cài đặt Windows, ví dụ 125%), và bạn đã làm gì. Thông tin từ Windows 10, từ máy Windows nhiều màn hình và từ máy Linux thật có ích nhất vì chưa được thử.
+- **Mã nguồn:** với thay đổi lớn hơn một bản sửa lỗi, hãy mở issue trước. Chạy `.\build.ps1 -Test`, hoặc trên Linux là `cargo test` trong thư mục `rust`, trước khi gửi pull request. SnapLite cần giữ được sự gọn nhẹ và chạy không cần mạng, nên thay đổi nào thêm thư viện hoặc dùng mạng cần có lý do chính đáng.
 - **Bản dịch:** mọi câu chữ nằm trong [strings.rs](rust/crates/snaplite-core/src/strings.rs), các ngôn ngữ đặt cạnh nhau. Thiếu bản dịch là lỗi biên dịch. Câu chữ của trang web nằm trong [build.mjs](tools/website/build.mjs).
 - **Video giới thiệu:** `node tools/intro-video/render.mjs --reuse` ghép video từ một desktop dựng sẵn và các ảnh của giao diện. Các ảnh đó do một chương trình C# vẽ, nay chỉ còn ở tag `v1.6.1`; muốn video cho thấy giao diện mới thì phải viết chương trình đó bằng Rust trước.
 
