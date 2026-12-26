@@ -4,7 +4,9 @@ use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GUITHREADINFO, GetClassNameW,
     GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetForegroundWindow,
@@ -21,6 +23,20 @@ fn send_nothing() {
 pub fn bring(hwnd: HWND) {
     send_nothing();
     let _ = unsafe { SetForegroundWindow(hwnd) };
+}
+
+/// Closes the Start menu, the search or a panel of the taskbar, if one is open: they keep the keyboard, and no window can come to the
+/// front meanwhile. Escape closes them, and they are in the picture already.
+pub fn close_open_panel() {
+    const PANELS: [&str; 3] = ["SearchHost.exe", "StartMenuExperienceHost.exe", "ShellExperienceHost.exe"];
+    let program = process_of(unsafe { GetForegroundWindow() }).and_then(program_of);
+    if program.is_some_and(|p| PANELS.iter().any(|panel| p.eq_ignore_ascii_case(panel))) {
+        let key = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: flags, ..Default::default() } },
+        };
+        unsafe { SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
+    }
 }
 
 /// Whether the window in front, if any, is one of SnapLite, such as a dialog that it opened.

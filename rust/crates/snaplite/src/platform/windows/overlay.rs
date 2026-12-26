@@ -162,7 +162,9 @@ fn show(hwnd: HWND, area: Rect) {
     // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
     let p = mouse();
     act(|o| o.mouse_move(Point::new(p.x - area.l, p.y - area.t), false));
-    front::close_open_menu(); // it is in the picture already
+    // They are in the picture already.
+    front::close_open_menu();
+    front::close_open_panel();
     let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
     come_to_front(hwnd);
     set_cursor(Cursor::Cross);

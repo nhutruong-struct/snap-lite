@@ -105,8 +105,9 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
   other one leaves the keyboard where it is.
 - **Remote Desktop** works, at 60 pictures a second too. Windows.Graphics.Capture waits 16 ms between pictures by default, which gave
   some 36 a second on the computer that was tried; SnapLite asks for a third of a frame, or `record_60` fails.
-- **The keyboard**: once, a whole run had overlays that never got the keyboard, and Escape did not close them; the next run passed.
-  `trace.txt` of a scenario says which window had the keyboard (`the keyboard is with ...`).
+- **The keyboard**: once, a whole run had overlays that never got the keyboard, and Escape did not close them: the Start menu was open,
+  which keeps the keyboard. The overlay closes it now. `trace.txt` of a scenario says which window had the keyboard
+  (`the keyboard is with ...`).
 
 ### Linux
 
