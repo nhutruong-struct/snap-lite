@@ -1,0 +1,15 @@
+[package]
+name = "snaplite-core"
+description = "What SnapLite does on every system: the overlay, its drawing tools, the logic of a recording. No system calls."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Turns lines with a width into outlines; filling them is done in raster.rs.
+tiny-skia-path = "=0.12.0"

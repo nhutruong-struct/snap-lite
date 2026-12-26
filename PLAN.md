@@ -1,12 +1,14 @@
 # SnapLite: design notes
 
+**Written for the versions in C#, up to 1.6.1.** Since 2.0.0 SnapLite is written in Rust. It does the same things in the same way, so what follows still holds, except where [`PLAN-RUST.md`](PLAN-RUST.md#decisions) says otherwise: GDI+ is gone, the two processes talk over a pipe, and there are a few libraries. The numbers here are those of the versions named beside them; those of 2.0.0 are in [its section 7](PLAN-RUST.md#7-numbers-that-must-hold). Files such as `Bar.cs` are at the tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
+
 A lightweight screenshot tool for Windows 10/11, with features similar to Lightshot but without sending anything over the network.
 
 ## Technical decisions
 
 | Decision | Reason |
 |---|---|
-| C# .NET 10 Native AOT, calling Win32 directly | A single exe with no .NET installation. The first prototype was 1.5 MB and used 4 MB of private memory when idle. |
+| C# .NET 10 Native AOT, calling Win32 directly (up to 1.6.1) | A single exe with no .NET installation. The first prototype was 1.5 MB and used 4 MB of private memory when idle. |
 | Capture with GDI `BitBlt` instead of DXGI | Measured at 5120×2626 over Remote Desktop: DXGI 79–121 ms, GDI 101–149 ms. DXGI kept 127 MB of memory after being released, GDI kept 4 MB. |
 | Dim the background while painting, band by band | Avoids keeping a second, darkened copy of the screen (54 MB at 5120×2626). |
 | Draw shapes straight into the image and undo from saved pixels | Repainting does not slow down as shapes are added. |
@@ -149,7 +151,7 @@ Endings checked on this machine, each file read back with Media Foundation:
 ## Scope
 
 - **Included:** region, window and full-screen capture (with or without the taskbar), adjustable selection, the same area as last time, a magnifier with the colour code, capture after 5 seconds, pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps, pixelate, colors, undo/redo, copy, save as PNG/JPG, pin to the screen, quick full-screen capture to a file and the clipboard, tray icon, configurable shortcuts, start with Windows, the date and time in pictures, light and dark appearance, Vietnamese/English/Japanese interface. Screen recording of a region, a window's area or a monitor to MP4 (H.264 and AAC) at 30 or 60 fps or to GIF, with a countdown, pauses and discarding, and a choice of the pointer, click rings, the computer's sound, the microphone, click sounds and a running date and time.
-- **Not included:** macOS and Linux. SnapLite is for Windows only and calls the Windows APIs directly.
+- **Not included here:** macOS and Linux. These notes are about the app on Windows, which calls the Windows APIs directly. What is different on Linux, and how macOS is to follow, is in [`PLAN-RUST.md`](PLAN-RUST.md).
 - **Not included in recording:** choosing the bitrate, a separate track per sound source, following a window that moves, drawing on the video, a webcam picture. Showing pressed keys, because it would also show passwords.
 - **Not included:** upload, social sharing, similar image search, printing. Copying text out of a picture, because the recognizer that comes with Windows does not know Vietnamese (`OcrEngine.IsLanguageSupported("vi-VN")` is false on Windows 11 build 26300), and another one would have to be shipped with the app. Scrolling capture, because apps scroll in too many ways to put the pieces together reliably.
 
