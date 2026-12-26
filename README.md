@@ -24,7 +24,7 @@ English · [Tiếng Việt](README.vi.md)
 
 </div>
 
-SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4 or GIF. It has the everyday features of Lightshot in a single file and never sends anything over the network. This page describes the app on Windows; [macOS](#macos) and [Linux](#linux) say what is different there.
+SnapLite captures any part of the screen, lets you draw on it, then copies or saves it. It also records the screen to MP4 or GIF. It has the everyday features of Lightshot in a single file and never sends your pictures anywhere. This page describes the app on Windows; [macOS](#macos) and [Linux](#linux) say what is different there.
 
 ## Contents
 
@@ -50,7 +50,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 - **Record the screen.** To MP4 at 30 or 60 fps with the sound of the computer and the microphone, or to an animated GIF. With a countdown, pauses, and a ring or a sound for every click.
 - **Date and time, if you want them.** In one of six places in every picture, and as a running clock in every video.
 - **Watermark, if you want one.** A text of your own, faint and slanted all over every picture and video.
-- **Small.** A 1.1 MB exe on Windows that uses 1.8 to 5 MB of private memory and no CPU while it waits, a 1.4 MB program on macOS and a 2 MB one on Linux.
+- **Small.** A 1.1 MB exe on Windows that uses 1.8 to 5 MB of private memory and no CPU while it waits, a 1.5 MB program on macOS and a 2 MB one on Linux.
 - **Private.** No upload, no account. It uses the network only when you check for updates or get one.
 - **Portable.** Keep `settings.ini` next to the exe and take both with you.
 - **Three languages, light and dark.** Vietnamese (default), English and Japanese. The settings and the menu follow the theme of the system, or the one you choose.
@@ -69,7 +69,7 @@ On Windows; for the others see [macOS](#macos) and [Linux](#linux).
 
 **Where is it?** SnapLite waits as an icon next to the clock. Windows 11 puts new icons behind the `^` arrow; drag it out of there to keep it in sight. Opening the file again always shows the window. When SnapLite starts with Windows, it shows no window.
 
-**Updating:** open the new file. It offers to close the version that is running and takes its place. Your settings are kept. To put the new file in the place of the old one, which you need to do if you keep a `settings.ini` next to the exe, first right-click the icon and choose **Exit** (**Thoát**): Windows does not replace a file that is running.
+**Updating:** click **Check for updates** on the last page of the [settings](#updates). From a version before 2.0.0, open the new file: it offers to close the version that is running and takes its place. Your settings are kept. To put the new file in the place of the old one, which you need to do if you keep a `settings.ini` next to the exe, first right-click the icon and choose **Exit** (**Thoát**): Windows does not replace a file that is running.
 
 ## macOS
 

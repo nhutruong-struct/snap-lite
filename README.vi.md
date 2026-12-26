@@ -50,7 +50,7 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 - **Quay màn hình.** Thành MP4 ở 30 hoặc 60 fps, kèm âm thanh máy tính và micro, hoặc thành ảnh động GIF. Có đếm ngược, tạm dừng, vòng tròn hoặc tiếng cho mỗi cú bấm chuột.
 - **Ngày giờ, nếu bạn muốn.** Ở một trong sáu vị trí trên mỗi ảnh, và thành đồng hồ chạy trong mỗi video.
 - **Watermark, nếu bạn muốn.** Một dòng chữ của bạn, mờ và nằm chéo khắp mỗi ảnh và video.
-- **Nhỏ.** Trên Windows là tệp exe 1,1 MB, dùng 1,8 đến 5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ. Trên macOS là chương trình 1,4 MB, trên Linux là 2 MB.
+- **Nhỏ.** Trên Windows là tệp exe 1,1 MB, dùng 1,8 đến 5 MB bộ nhớ riêng và không tốn CPU trong lúc chờ. Trên macOS là chương trình 1,5 MB, trên Linux là 2 MB.
 - **Riêng tư.** Không tải lên, không tài khoản. Chỉ dùng mạng khi bạn kiểm tra hoặc tải bản mới.
 - **Mang theo được.** Để `settings.ini` cạnh tệp exe rồi mang cả hai đi.
 - **Ba ngôn ngữ, sáng và tối.** Tiếng Việt (mặc định), tiếng Anh và tiếng Nhật. Cửa sổ cài đặt và menu đi theo giao diện của hệ thống, hoặc giao diện bạn chọn.
@@ -69,7 +69,7 @@ Dành cho Windows; với hệ khác, xem [macOS](#macos) và [Linux](#linux).
 
 **SnapLite nằm ở đâu?** Ứng dụng chờ sẵn dưới dạng biểu tượng cạnh đồng hồ. Windows 11 cất biểu tượng mới sau dấu `^`; kéo nó ra ngoài nếu bạn muốn luôn nhìn thấy. Mở lại tệp lần nữa thì cửa sổ luôn hiện ra. Khi mở cùng Windows, SnapLite không hiện cửa sổ nào.
 
-**Cập nhật:** mở tệp mới. Ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ (cần làm vậy khi bạn để `settings.ini` cạnh tệp exe), hãy bấm chuột phải vào biểu tượng và chọn **Thoát** trước: Windows không cho ghi đè tệp đang chạy.
+**Cập nhật:** bấm **Kiểm tra bản mới** ở trang cuối của [Cài đặt](#cập-nhật). Nếu đang dùng bản trước 2.0.0, hãy mở tệp mới: ứng dụng hỏi bạn có muốn tắt bản đang chạy để dùng bản mới không. Các cài đặt của bạn được giữ nguyên. Nếu muốn chép đè lên tệp cũ (cần làm vậy khi bạn để `settings.ini` cạnh tệp exe), hãy bấm chuột phải vào biểu tượng và chọn **Thoát** trước: Windows không cho ghi đè tệp đang chạy.
 
 ## macOS
 
