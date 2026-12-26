@@ -307,7 +307,7 @@ Các số đo khác và lý do của từng quyết định nằm trong [ghi ch�
 - Windows 11 dành phím `PrtSc` cho Snipping Tool. SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác, hook không được cài.
 - Vị trí từng phần của ứng dụng lấy từ giao diện mà trình đọc màn hình dùng: UI Automation trên Windows, Accessibility trên macOS, AT-SPI trên Linux. Trên Windows, trình duyệt và các ứng dụng dựa trên trình duyệt có thể mất một hai giây mới sáng lên ở lần đầu. Một số ứng dụng, chẳng hạn game, không hỗ trợ; khi đó SnapLite chọn cả cửa sổ.
 - Cửa sổ được chụp đúng như đang hiện trên màn hình, nên thứ gì nằm đè lên nó cũng có trong ảnh.
-- Trên Windows, đã thử với Windows 11 và một màn hình. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.
+- Trên Windows, đã thử với Windows 11 và một màn hình, qua Remote Desktop và bằng bài thử end-to-end. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.
 
 Danh sách đầy đủ nằm ở [known limitations](PLAN.md#known-limitations).
 

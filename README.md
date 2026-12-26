@@ -307,7 +307,7 @@ More measurements, and the decisions behind them, are in the [design notes](PLAN
 - On Windows 11, the system reserves plain `PrtSc` for Snipping Tool. SnapLite catches that one key with a keyboard hook and passes every other key on untouched. If you choose a different shortcut, the hook is not installed.
 - The parts of an app come from the interface that screen readers use: UI Automation on Windows, Accessibility on macOS, AT-SPI on Linux. On Windows, browsers and apps built on them can take a second or two to light up the first time. Some apps, such as games, do not offer it; their whole window is selected instead.
 - A window is captured as it appears on the screen, so anything on top of it is in the picture too.
-- On Windows, tested with version 11 and a single monitor. Windows 10 and several monitors with different scaling have not been tested yet.
+- On Windows, tested with version 11 and a single monitor, over Remote Desktop and with the end-to-end test. Windows 10 and several monitors with different scaling have not been tested yet.
 
 The full list is under [known limitations](PLAN.md#known-limitations).
 

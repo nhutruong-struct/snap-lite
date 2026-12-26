@@ -9,8 +9,12 @@ use windows::core::{HSTRING, Interface, Result};
 
 use super::crash;
 
-/// The desktop may be in OneDrive or on another drive.
+/// The desktop may be in OneDrive or on another drive. `SNAPLITE_DESKTOP` names another folder, so that the end-to-end test leaves the
+/// desktop of the user alone.
 fn file() -> Option<PathBuf> {
+    if let Some(folder) = std::env::var_os("SNAPLITE_DESKTOP") {
+        return Some(PathBuf::from(folder).join("SnapLite.lnk"));
+    }
     // SAFETY: the text is freed after it was copied.
     unsafe {
         let name = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok()?;
@@ -59,11 +63,11 @@ fn target(file: &Path) -> Result<PathBuf> {
     Ok(HSTRING::from_wide(&path[..length]).to_os_string().into())
 }
 
-/// Follows the exe if the user moved it since.
+/// Follows the exe if the user moved it since. A copy that runs elsewhere, such as one to try, leaves a shortcut to another one alone.
 pub fn refresh() {
     let exe = std::env::current_exe().unwrap_or_default();
     if let Some(file) = file().filter(|f| f.is_file())
-        && target(&file).is_ok_and(|to| to != exe)
+        && target(&file).is_ok_and(|to| to != exe && !to.exists())
     {
         set(true);
     }

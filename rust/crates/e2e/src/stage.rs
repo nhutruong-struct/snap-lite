@@ -595,11 +595,31 @@ impl Stage {
 
     // ---- menus and windows
 
-    /// Opens the menu of the icon and chooses the entry that is `down` below the first one.
+    /// Opens the menu of the icon and chooses the entry that is `down` below the first one. On Windows and Linux the menu is on the
+    /// right button; the left one captures there.
     pub fn choose_from_tray(&mut self, down: usize) -> Done {
-        let icon = wait_for("the icon is not there", PATIENCE, || self.process.and_then(platform::tray_icon))?;
-        self.click(icon)?;
-        self.choose_entry(down)
+        #[cfg(windows)]
+        {
+            // The list of hidden icons may be closing just then, and the click go to what is under it. The keys must not follow it.
+            for _ in 0..3 {
+                let icon = wait_for("the icon is not there", PATIENCE, || self.process.and_then(platform::tray_icon))?;
+                self.right_click(icon)?;
+                if wait_for("", seconds(1.5), || platform::is_menu_open(self.process()).then_some(())).is_ok() {
+                    return self.choose_entry(down);
+                }
+            }
+            Err("the menu of the icon does not open".into())
+        }
+        #[cfg(not(windows))]
+        {
+            let icon = wait_for("the icon is not there", PATIENCE, || self.process.and_then(platform::tray_icon))?;
+            if cfg!(target_os = "macos") {
+                self.click(icon)?
+            } else {
+                self.right_click(icon)?
+            }
+            self.choose_entry(down)
+        }
     }
 
     pub fn tray_icon(&self) -> Result<Point, String> {

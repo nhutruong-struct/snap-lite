@@ -2,7 +2,8 @@
 //! left corner of the main display.
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(not(target_os = "macos"), path = "none.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "none.rs")]
 mod system;
 
 use snaplite_core::geometry::Rect;

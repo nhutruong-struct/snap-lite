@@ -15,14 +15,16 @@ import sys
 if len(sys.argv) != 3:
     raise SystemExit(__doc__)
 file, version = pathlib.Path(sys.argv[1]), sys.argv[2]
-content = file.read_bytes()
-release = {"tag_name": f"v{version}", "assets": [{"name": file.name, "digest": f"sha256:{hashlib.sha256(content).hexdigest()}"}]}
-answers = {"/latest": json.dumps(release).encode(), f"/{file.name}": content}
+# The digest is that of the file as it is now. The file itself is read at each download, so that one which is changed afterwards is
+# offered as a damaged one.
+digest = hashlib.sha256(file.read_bytes()).hexdigest()
+release = {"tag_name": f"v{version}", "assets": [{"name": file.name, "digest": f"sha256:{digest}"}]}
+answers = {"/latest": lambda: json.dumps(release).encode(), f"/{file.name}": file.read_bytes}
 
 
 class GitHub(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        answer = answers.get(self.path)
+        answer = answers[self.path]() if self.path in answers else None
         self.send_response(200 if answer else 404)
         self.send_header("Content-Length", str(len(answer or b"")))
         self.end_headers()

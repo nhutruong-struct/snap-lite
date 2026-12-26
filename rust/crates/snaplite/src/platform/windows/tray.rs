@@ -8,11 +8,12 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_NOSOUND, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFY_ICON_DATA_FLAGS, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NOTIFY_ICON_DATA_FLAGS, NOTIFYICONDATAW, QUNS_ACCEPTS_NOTIFICATIONS, SHQueryUserNotificationState, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, GetSystemMetrics, HICON, ICONINFO, SM_CXSMICON, WM_APP};
+use windows::core::w;
 
-use super::{app_icon, dib};
+use super::{app_icon, dib, registry};
 
 /// What the icon sends to its window; the event is in the lower half of the second parameter.
 pub const TRAY: u32 = WM_APP + 2;
@@ -79,6 +80,15 @@ pub fn show(hwnd: HWND, tip: &str, is_recording: bool) -> bool {
 
 pub fn remove(hwnd: HWND) {
     let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &data(hwnd, NOTIFY_ICON_DATA_FLAGS(0))) };
+}
+
+/// Whether Windows shows a notification now: not while an app fills the screen, a presentation runs or the screen is locked, nor
+/// when the user has turned notifications off. Windows tells no app whether the user does not want to be disturbed.
+pub fn shows_notifications() -> bool {
+    // SAFETY: it only answers.
+    let accepts = unsafe { SHQueryUserNotificationState() }.ok().is_none_or(|state| state == QUNS_ACCEPTS_NOTIFICATIONS);
+    let turned_on = registry::number(w!(r"Software\Microsoft\Windows\CurrentVersion\PushNotifications"), w!("ToastEnabled"));
+    accepts && turned_on != Some(0)
 }
 
 /// Returns whether the taskbar took it.

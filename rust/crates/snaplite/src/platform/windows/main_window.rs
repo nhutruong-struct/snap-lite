@@ -18,11 +18,13 @@ use snaplite_core::stamp::Stamp;
 use snaplite_core::{strings, taskbars};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Ole::OleInitialize;
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_SNAPSHOT};
 use windows::Win32::UI::Shell::NIN_BALLOONUSERCLICK;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, MB_ICONERROR, MSG, PostMessageW, PostQuitMessage,
-    RegisterWindowMessageW, SetTimer, SetWindowTextW, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
+    DefWindowProcW, DestroyWindow, DispatchMessageW, EnumThreadWindows, GetClassNameW, GetMessageW, IsWindowVisible, KillTimer,
+    MB_ICONERROR, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MSG, PostMessageW, PostQuitMessage, RegisterWindowMessageW,
+    SetForegroundWindow, SetTimer, SetWindowTextW, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
     WM_HOTKEY, WM_KEYUP, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER,
 };
 use windows::core::{HSTRING, PCWSTR, w};
@@ -68,6 +70,8 @@ const LATER_SECONDS: i32 = 5;
 /// The window for other threads, and what they want done.
 static SHOWN: AtomicIsize = AtomicIsize::new(0);
 static QUEUE: Mutex<VecDeque<fn()>> = Mutex::new(VecDeque::new());
+/// A warning for a dialog, shown once the main thread is done with what goes on now.
+static WARNING: Mutex<Option<String>> = Mutex::new(None);
 
 struct Saving {
     path: PathBuf,
@@ -174,7 +178,7 @@ fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
         WM_HOTKEY => match wp.0 as i32 {
             REGION => capture_region(),
             SCREEN => capture_screen(settings(|s| s.include_taskbar)),
-            RECORD => control::toggle(),
+            RECORD => record(),
             PAUSE => control::toggle_pause(),
             _ => return false,
         },
@@ -275,7 +279,7 @@ fn capture_region() {
     if scroll_capture::is_open() {
         return scroll_capture::copy(); // the same keys that began it end it
     }
-    if overlay::is_open() {
+    if overlay::is_open() || dialog_waits() {
         return;
     }
     let _ = unsafe { KillTimer(Some(handle()), LATER_TIMER) };
@@ -460,9 +464,51 @@ fn show_tray_icon() -> bool {
 }
 
 /// Returns whether the taskbar took it.
+/// Where Windows would not show it, a warning gets a dialog instead.
 fn notify(title: &str, text: &str, is_warning: bool, opens: Opens) -> bool {
+    if is_warning && !tray::shows_notifications() {
+        *WARNING.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("{title}\n\n{text}"));
+        soon(show_warning);
+        return true;
+    }
     NOTIFICATION.set(opens);
     tray::notify(handle(), title, text, is_warning)
+}
+
+fn show_warning() {
+    let Some(text) = WARNING.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
+    message(None, &text, MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+}
+
+/// Whether a dialog of SnapLite waits for an answer, which comes to the front then. An overlay would cover it meanwhile.
+fn dialog_waits() -> bool {
+    const DIALOG_CLASS: &[u16] = &[b'#' as u16, b'3' as u16, b'2' as u16, b'7' as u16, b'7' as u16, b'0' as u16];
+    unsafe extern "system" fn find(hwnd: HWND, found: LPARAM) -> windows::core::BOOL {
+        // SAFETY: `found` is the place below, which lives during the call.
+        let mut class = [0u16; 8];
+        // SAFETY: Windows writes no more than there is room for.
+        let length = unsafe { GetClassNameW(hwnd, &mut class) };
+        let is_dialog = unsafe { IsWindowVisible(hwnd).as_bool() } && class[..length.max(0) as usize] == *DIALOG_CLASS;
+        if is_dialog {
+            unsafe { *(found.0 as *mut HWND) = hwnd };
+        }
+        (!is_dialog).into()
+    }
+    let mut found = HWND::default();
+    // SAFETY: the windows of this thread are listed while `found` lives.
+    let _ = unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(find), LPARAM(&raw mut found as isize)) };
+    if found.is_invalid() {
+        return false;
+    }
+    let _ = unsafe { SetForegroundWindow(found) };
+    true
+}
+
+/// While a dialog waits, the shortcut does not begin a recording; it still ends one.
+fn record() {
+    if control::is_recording() || !dialog_waits() {
+        control::toggle();
+    }
 }
 
 fn report_error(reason: &str) {

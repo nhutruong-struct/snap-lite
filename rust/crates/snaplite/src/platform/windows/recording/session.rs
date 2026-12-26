@@ -469,6 +469,8 @@ impl Recording {
         let mut clock = Arc::new(RecordingClock::new(now()));
         let timer = Handle::timer()?; // keeps the slots even
         let (mut written, mut latest, mut busy) = (0, 0, None);
+        // Whether the last frame had a picture of its own.
+        let mut is_moving = false;
         let result = loop {
             if clock.is_paused() {
                 // Pictures are still taken, or the pool would hold an old one when the recording goes on.
@@ -499,7 +501,13 @@ impl Recording {
                     self.end = RecordingEnd::DisplayChanged;
                     break Ok(());
                 }
-                if let Some(writer) = &self.writer {
+                // Windows delivers pictures as often as there are slots, but not in step with them: one comes just after a slot, the
+                // next one just before the next. Taken at once, a frame would repeat the last one, and the next one would leave one
+                // out, which looks like a stutter. While the screen moves, a picture that is about to come is waited for.
+                let due_for = time - slots.time_of(slots.next_slot());
+                if is_moving && !source.is_fresh() && due_for < slots.time_of(1) / 3 {
+                    wait = SECOND / 1000;
+                } else if let Some(writer) = &self.writer {
                     match writer.new_frame() {
                         Ok(Some(new)) => frame = Some(new),
                         Ok(None) => {
@@ -522,6 +530,8 @@ impl Recording {
                 trace::mark(&format!("encoder was busy for {} ms", (moment - since) / 10_000));
             }
             let (slot, stays) = slots.take(time);
+            is_moving = source.is_fresh();
+            source.used();
             let late = time - slots.time_of(slot);
             latest = latest.max(late);
             // Where the pointer was when the frame was due, not when this thread got to it.

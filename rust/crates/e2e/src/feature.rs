@@ -24,4 +24,7 @@ pub enum Feature {
     SecondDisplay,
     /// A connection to GitHub, which knows the latest version.
     Network,
+    /// A window for a warning. Windows tells it in a notification instead while it shows notifications, and no program can read
+    /// those.
+    WarningWindow,
 }

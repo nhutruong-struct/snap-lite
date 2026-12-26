@@ -327,4 +327,13 @@ How an update works: the `curl` that every system has asks GitHub for the latest
 
 How two looks at the screen are joined: each row is reduced to the brightness of 64 parts. Parts that changed and that differ from the one above them are looked for at every distance. Rows that did not change at the top and the bottom are headers and footers. The new look takes over in the middle of what both show, which leaves out what floats at the edges. When nothing fits, the picture stays as it is and the bar asks the user to scroll back.
 
-Only the Mac could run this. For Windows and Linux it compiles and passes the lints; the shared parts have unit tests.
+The Mac and Windows 11 ran this. On Linux it compiles and passes the lints; the shared parts have unit tests.
+
+On Windows 11, over Remote Desktop with one display at a scale of 200 %, the end-to-end test passed all its scenarios but `second_display`, and the dialog of `recorder_killed` (see below). It found these in the app:
+
+- Windows.Graphics.Capture hands a new picture at most every 16 ms by default, and with the time that a frame costs a video had about 36 frames a second. SnapLite asks for 1 ms. A picture that comes a little before its slot is then waited for, instead of a slot being filled twice and the next one left out: 60 frames a second now, also over Remote Desktop.
+- A warning about a stopped recording went only to a notification, and Windows can be told to hold those. SnapLite shows a dialog instead when Windows says that it does not show notifications. Focus Assist and Do Not Disturb are not told to programs, so the dialog cannot come then.
+- UniKey, set to Telex, takes away the `R` after an `A` and sends a backspace and an `ả` instead, as letters without a key. The overlay drew with the wrong tool. It now finds the key behind what came at once, with `snaplite_core::vietnamese`, as on macOS.
+- The shortcut on the desktop and the entry for starting with Windows were written again at each start; now only when the program that they name is gone.
+
+A whole update was tried with `tools/try-update.py`, from a 2.0.0 for debugging to a 2.0.1, with `settings.ini` beside the exe: it works, also when the exe has another name. While a video is recorded the button says that SnapLite is busy and changes nothing; after the video, the next click updates. A file that was changed and a server that does not answer leave the old program as it was, and write why into `error.log`. A folder that cannot be written is found before anything is loaded, and the button offers the release to download by hand. No `.old` or `.new` file stays behind.

@@ -6,6 +6,7 @@ use std::slice;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::recording::plan::{self, VideoPlan};
 use snaplite_core::strings;
+use windows::Foundation::TimeSpan;
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
@@ -90,6 +91,8 @@ pub struct ScreenSource {
     in_memory: Option<InMemory>,
     is_lost: bool,
     has_picture: bool,
+    /// A picture came since the last frame was made.
+    is_fresh: bool,
 }
 
 impl ScreenSource {
@@ -111,7 +114,18 @@ impl ScreenSource {
         if captures.is_empty() {
             return Err(Error::new(E_FAIL, strings::screen_unreadable()));
         }
-        Ok(Self { gpu: gpu.clone(), plan, captures, current, scaler, painter, in_memory: None, is_lost: false, has_picture: false })
+        Ok(Self {
+            gpu: gpu.clone(),
+            plan,
+            captures,
+            current,
+            scaler,
+            painter,
+            in_memory: None,
+            is_lost: false,
+            has_picture: false,
+            is_fresh: false,
+        })
     }
 
     /// A monitor changed size or went away; the recording has to end.
@@ -122,6 +136,16 @@ impl ScreenSource {
     /// Whether every monitor has delivered a picture.
     pub fn has_picture(&self) -> bool {
         self.has_picture
+    }
+
+    /// Whether a picture came since [`used`](Self::used).
+    pub fn is_fresh(&self) -> bool {
+        self.is_fresh
+    }
+
+    /// A frame was made of the latest picture.
+    pub fn used(&mut self) {
+        self.is_fresh = false;
     }
 
     /// Takes the newest picture each monitor has delivered, if any.
@@ -145,6 +169,7 @@ impl ScreenSource {
                 self.gpu.run(&scaler.commands);
             }
             self.has_picture = self.captures.iter().all(|c| c.seen);
+            self.is_fresh = true;
         }
         Ok(())
     }
@@ -207,6 +232,9 @@ fn start(device: &IDirect3DDevice, monitor: HMONITOR, part: Rect, at: Point, wit
     // Older versions of Windows lack these two. Without the second, there is a yellow frame around the monitor while recording.
     let _ = session.SetIsCursorCaptureEnabled(with_pointer);
     let _ = session.SetIsBorderRequired(false);
+    // Windows waits 16 ms between pictures by default, and then delivers some 36 a second: too few for a video with 60. The frame
+    // clock decides how many are used. Older versions of Windows lack this too.
+    let _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 });
     session.StartCapture()?;
     Ok(Capture { pool, session, size, part, at, seen: false })
 }

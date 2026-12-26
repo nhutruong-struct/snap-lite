@@ -6,7 +6,7 @@ into the videos. The scenarios are the same on Windows, Linux and macOS. What a 
 | System | Driver | State |
 | --- | --- | --- |
 | macOS 15 or newer | `src/platform/macos.rs` | written and run |
-| Windows 10 and 11 | `src/platform/windows.rs` | to be written |
+| Windows 10 and 11 | `src/platform/windows.rs` | written and run on Windows 11 |
 | Ubuntu LTS with GNOME | `src/platform/linux.rs` | to be written: the X11 session of 24.04 first, then Wayland |
 
 Other Linux desktops are not tried here. The app may work there, but nothing says so.
@@ -73,24 +73,37 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
 
 ### Windows
 
-- **The app**: copy the `.exe` into the folder of the scenario with `settings.ini` beside it. SnapLite prefers that file to the one of
-  the user. The program is then in the folder too, so `start_again` has to start that copy.
+- **The app**: copy the `.exe` into a folder `SnapLite` beside the folders of the scenarios, with `settings.ini` beside it. SnapLite
+  prefers that file to the one of the user. It is one folder for all scenarios because Windows 11 makes a new, hidden icon for each
+  program that it has not seen. `start_again` starts that copy. `SNAPLITE_DESKTOP` points the desktop shortcut to the folder of the
+  scenario, so the desktop of the user is not touched.
 - **Pixels**: make the process aware of the DPI of each monitor (V2) before the first window, or all places are wrong at 150 %.
 - **Mouse and keys**: `SendInput`. Places are 0 to 65535 over the whole virtual desktop (`MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`);
-  `SetCursorPos` alone gives no movement to some windows. Letters go as `KEYEVENTF_UNICODE`. A window that runs as administrator
-  gets nothing from a process that does not, so no such window may be in front.
+  `SetCursorPos` alone gives no movement to some windows. A letter that the keyboard has goes as its key, with Shift if it needs it
+  (`VkKeyScanExW`): a pin enlarges on `VK_OEM_PLUS`, which `KEYEVENTF_UNICODE` never sends. Other letters go as `KEYEVENTF_UNICODE`. A
+  window that runs as administrator gets nothing from a process that does not, so no such window may be in front.
 - **Photograph**: `BitBlt` from the screen. SnapLite leaves its own bar out of captures, so the bar is not in it.
 - **Windows of a process**: `EnumWindows`, visible ones only, with `DWMWA_EXTENDED_FRAME_BOUNDS`, without those that are cloaked.
+  Shadows (`SysShadow`) and tooltips (`tooltips_class32`, and `SnapLite.Tip` of the recorder) are windows of the process too; leave them
+  out, or the tip of a button is taken for the bar of the recorder.
 - **The scene**: a `WS_POPUP` window with `WS_EX_TOPMOST | WS_EX_NOACTIVATE`. The part inside is a child window without a picture, which UI
   Automation sees.
-- **The icon**: `Shell_NotifyIconGetRect` wants the window and the number that SnapLite gave it. If the icon is in the overflow, open that
-  first.
-- **Programs for typing Vietnamese**: run `change_tool` and `whole_areas` with UniKey switched on too. On macOS such a program swallowed
-  keys of the overlay. `snaplite_core::vietnamese` finds the key behind the letter; on Windows nothing uses it yet, and the letter would
-  come as `VK_PACKET` and `WM_CHAR`.
-- **The clipboard**: SnapLite writes `PNG` and a bitmap. Read `PNG`.
+- **The icon**: `Shell_NotifyIconGetRect` wants the window and the number that SnapLite gave it. The menu is on the right button; the
+  left one captures an area. Windows 11 hides a new icon behind the arrow, and then gives the place of the arrow: `IsPromoted` in
+  `HKCU\Control Panel\NotifyIconSettings` says whether it is hidden. Open the list with the arrow first. But while a notification of
+  the app shows, and a little after, Windows puts the icon beside the arrow and gives its place: the driver keeps where the arrow was,
+  so that it does not click the icon with the left button.
+- **Programs for typing Vietnamese**: run `change_tool`, `whole_areas` and `text` with UniKey switched to Vietnamese (Telex) too. UniKey
+  takes the key away and sends a backspace and the letter it made instead, as `VK_PACKET` and `WM_CHAR`: `ả` for `A` and `R`, `ư` for
+  `W`. The overlay finds the key behind what came at once with `snaplite_core::vietnamese`, as on macOS. All three passed with UniKey.
+- **The clipboard**: SnapLite writes only `CF_DIB`, 32 bits, from the bottom up. Read that.
 - **Closing**: `WM_CLOSE` may only close a window; `ask_to_close` has to end the app as logging out does.
 - `Feature::Mp4` is missing only in editions without Media Foundation (N), `Feature::Microphone` only without a microphone.
+  `Feature::WarningWindow` is missing while Windows shows notifications: SnapLite warns in one then, which no program can read. Windows
+  tells no program whether the user does not want to be disturbed, so `recorder_killed` tries the dialog only when Windows says that
+  it shows no notifications (an app fills the screen, a presentation, notifications turned off).
+- **Remote Desktop** works, at 60 pictures a second too. Windows.Graphics.Capture waits 16 ms between pictures by default, which gave
+  some 36 a second on the computer that was tried; SnapLite asks for 1 ms, or `record_60` fails.
 
 ### Linux
 

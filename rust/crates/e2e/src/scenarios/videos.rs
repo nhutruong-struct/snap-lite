@@ -14,6 +14,7 @@ use snaplite_core::stamp::StampPlace;
 use super::windows::{close_folder, entry};
 use snaplite_core::pixels::Bitmap;
 
+use crate::feature::Feature;
 use crate::stage::{COMMAND, Done, NONE, Stage, expect, middle, pause, seconds, wait_for};
 use crate::video::{self, FEW_COLORS, LOSSY, Video};
 use crate::{picture, platform, scene};
@@ -360,13 +361,15 @@ pub fn tray(s: &mut Stage) -> Done {
     s.record(AREA)?;
     s.wait_for_first_frame(8.0)?;
     pause(seconds(1.0));
-    let icon = s.tray_icon()?;
+    // Asked anew each time: where Windows hides the icon behind an arrow, that is opened again for it.
     for _ in 0..2 {
+        let icon = s.tray_icon()?;
         s.right_click(icon)?;
         s.choose_entry(entry::PAUSE)?;
         pause(seconds(1.2));
     }
     // While something is recorded, a click stops it.
+    let icon = s.tray_icon()?;
     s.click(icon)?;
     let file = s.finished_video()?;
     let video = video::read(&file, AREA)?;
@@ -394,6 +397,12 @@ pub fn killed(s: &mut Stage) -> Done {
     expect(s.is_running(), "SnapLite ended too")?;
     // It says so there, as it should.
     let _ = fs::remove_file(platform::settings_file(&s.folder).with_file_name("error.log"));
+    if let Some(why) = platform::missing(Feature::WarningWindow) {
+        println!("      the message is not tried: {why}");
+        pause(seconds(1.0));
+        s.film(AREA, 1.0)?;
+        return expect(s.videos().len() == 2, "nothing can be recorded afterwards");
+    }
     // And it tells the user. An overlay would not hear of the mouse meanwhile, so there is none.
     let what = "it does not tell that the recording has ended";
     let dialog = s.wait_for_window(what)?;

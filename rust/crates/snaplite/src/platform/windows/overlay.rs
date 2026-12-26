@@ -9,10 +9,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use snaplite_core::geometry::{Point, Rect};
-use snaplite_core::input::{Cursor, Held};
+use snaplite_core::input::{Cursor, Held, Key};
 use snaplite_core::overlay::AppWindow;
 use snaplite_core::overlay::controller::{Options, Overlay, Request};
 use snaplite_core::stamp::Stamp;
+use snaplite_core::vietnamese::Composed;
 use snaplite_core::watermark::Watermark;
 use snaplite_core::{strings, text};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -24,7 +25,7 @@ use windows::Win32::UI::Input::Ime::{
     CFS_POINT, COMPOSITIONFORM, HIMC, IACE_DEFAULT, ImmAssociateContext, ImmAssociateContextEx, ImmGetContext, ImmReleaseContext,
     ImmSetCompositionWindow,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_PACKET, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -79,6 +80,11 @@ struct Window {
     front_tries: i32,
     /// Letters outside the first 65,536 come in two halves.
     first_half: Option<u16>,
+    /// Whether the last key was a letter that a program sent as itself, such as one for typing Vietnamese.
+    is_sent: bool,
+    /// What such a program sent at once, and the keys behind it.
+    sent: String,
+    composed: Composed,
 }
 
 thread_local! {
@@ -141,6 +147,9 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
         ime: false,
         front_tries: 2,
         first_half: None,
+        is_sent: false,
+        sent: String::new(),
+        composed: Composed::default(),
     };
     CURRENT.set(Some(window));
     HANDLE.set(hwnd);
@@ -398,6 +407,8 @@ fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
             act_on_input(|o| o.wheel(steps));
         }
         WM_KEYDOWN => {
+            let is_sent = wp.0 == VK_PACKET.0 as usize;
+            with(|w| w.is_sent = is_sent);
             let key = keys::from_windows(wp.0 as u32)?;
             // AltGr, which types letters on many keyboards, comes as Ctrl and Alt together.
             let held = Held { command: is_down(VK_CONTROL) && !is_down(VK_MENU), shift: is_down(VK_SHIFT) };
@@ -407,7 +418,10 @@ fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
             }
         }
         WM_CHAR => {
-            if let Some(letter) = with(|w| letter(&mut w.first_half, wp.0 as u16)).flatten() {
+            let Some(letter) = with(|w| letter(&mut w.first_half, wp.0 as u16)).flatten() else { return Some(0) };
+            if with(|w| w.is_sent && !w.overlay.is_typing())? {
+                key_behind(hwnd, letter);
+            } else {
                 act(|o| o.type_text(letter.encode_utf8(&mut [0; 4])));
             }
         }
@@ -442,6 +456,29 @@ fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
         _ => return None,
     }
     Some(0)
+}
+
+/// A program for typing Vietnamese, such as UniKey, does not know that SnapLite wants a key and not a text. After `A` and `R`, in the
+/// order of Telex, it takes away the `R`, and sends a backspace and an `ả` instead, as letters without a key. The key is found from
+/// all that it sent at once.
+fn key_behind(hwnd: HWND, letter: char) {
+    with(|w| w.sent.push(letter));
+    let mut next = MSG::default();
+    // SAFETY: it only looks at the queue.
+    let is_more = unsafe { PeekMessageW(&mut next, Some(hwnd), WM_KEYDOWN, WM_KEYDOWN, PM_NOREMOVE) }.as_bool()
+        && next.wParam.0 == VK_PACKET.0 as usize;
+    if is_more {
+        return;
+    }
+    let key = with(|w| {
+        let sent = std::mem::take(&mut w.sent);
+        w.composed.key(&sent)
+    })
+    .flatten();
+    if let Some(key) = key {
+        let held = Held { command: false, shift: is_down(VK_SHIFT) };
+        act_on_input(|o| o.key_down(Key::Char(key), held));
+    }
 }
 
 fn letter(first_half: &mut Option<u16>, unit: u16) -> Option<char> {

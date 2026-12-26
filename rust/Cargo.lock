@@ -496,6 +496,7 @@ dependencies = [
  "objc2-quartz-core",
  "png",
  "snaplite-core",
+ "windows",
 ]
 
 [[package]]

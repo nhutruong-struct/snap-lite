@@ -53,9 +53,27 @@ pub fn start_with_windows(on: bool) {
     }
 }
 
-/// Follows the exe if the user moved it since it was made to start with Windows.
+/// The program that an entry starts.
+fn program_of(entry: &str) -> &str {
+    entry.strip_prefix('"').and_then(|rest| rest.split_once('"')).map_or(entry, |(program, _)| program)
+}
+
+/// Follows the exe if the user moved it since it was made to start with Windows. A copy that runs elsewhere, such as one to try, leaves
+/// the entry of another one alone.
 pub fn refresh_start_with_windows() {
-    if text(RUN, NAME).is_some_and(|entry| Some(entry) != command()) {
+    let moved = |entry: &String| Some(entry) != command().as_ref() && !std::path::Path::new(program_of(entry)).exists();
+    if text(RUN, NAME).is_some_and(|entry| moved(&entry)) {
         start_with_windows(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_program_is_found_in_the_entry() {
+        assert_eq!(program_of(r#""C:\Programs\SnapLite.exe" --autostart"#), r"C:\Programs\SnapLite.exe");
+        assert_eq!(program_of(r"C:\SnapLite.exe"), r"C:\SnapLite.exe");
     }
 }
