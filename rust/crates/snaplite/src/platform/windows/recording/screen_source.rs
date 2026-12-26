@@ -4,6 +4,7 @@
 use std::slice;
 
 use snaplite_core::geometry::{Point, Rect};
+use snaplite_core::recording::clock::SECOND;
 use snaplite_core::recording::plan::{self, VideoPlan};
 use snaplite_core::strings;
 use windows::Foundation::TimeSpan;
@@ -98,7 +99,7 @@ pub struct ScreenSource {
 impl ScreenSource {
     /// `monitors` are those that the plan's source overlaps. `with_pointer` has Windows draw the pointer whenever the screen is
     /// refreshed; with a path in the extras, it is drawn at its place in every frame instead.
-    pub fn new(gpu: &Gpu, monitors: &[Shown], plan: VideoPlan, with_pointer: bool, extras: Extras) -> Result<Self> {
+    pub fn new(gpu: &Gpu, monitors: &[Shown], plan: VideoPlan, fps: i32, with_pointer: bool, extras: Extras) -> Result<Self> {
         let current = gpu.texture(&texture_of(plan.width, plan.height))?;
         let scaler = (plan.is_enlarged() || plan.is_reduced()).then(|| Scaler::new(gpu, plan, &current)).transpose()?;
         let painter = FramePainter::new(gpu, plan, &current, extras, monitors.first().map_or(1.0, |m| m.scale))?;
@@ -108,7 +109,7 @@ impl ScreenSource {
         let mut captures = Vec::new();
         for monitor in monitors {
             if let Some((part, at)) = plan::monitor_part(plan.source, monitor.bounds) {
-                captures.push(start(&device, monitor.handle, part, at, with_pointer)?);
+                captures.push(start(&device, monitor.handle, part, at, fps, with_pointer)?);
             }
         }
         if captures.is_empty() {
@@ -223,7 +224,7 @@ impl InMemory {
     }
 }
 
-fn start(device: &IDirect3DDevice, monitor: HMONITOR, part: Rect, at: Point, with_pointer: bool) -> Result<Capture> {
+fn start(device: &IDirect3DDevice, monitor: HMONITOR, part: Rect, at: Point, fps: i32, with_pointer: bool) -> Result<Capture> {
     let items = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
     let item: GraphicsCaptureItem = unsafe { items.CreateForMonitor(monitor)? };
     let size = item.Size()?;
@@ -232,9 +233,11 @@ fn start(device: &IDirect3DDevice, monitor: HMONITOR, part: Rect, at: Point, wit
     // Older versions of Windows lack these two. Without the second, there is a yellow frame around the monitor while recording.
     let _ = session.SetIsCursorCaptureEnabled(with_pointer);
     let _ = session.SetIsBorderRequired(false);
-    // Windows waits 16 ms between pictures by default, and then delivers some 36 a second: too few for a video with 60. The frame
-    // clock decides how many are used. Older versions of Windows lack this too.
-    let _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 });
+    // Windows waits 16 ms between pictures by default, and then delivers some 36 a second: too few for a video with 60. Without a wait,
+    // on a screen with 120 Hz or more, the two places of the pool are full long before the next frame, and the newer pictures are
+    // dropped: the frame would show the screen as it was 15 to 20 ms before. A third of a frame is in between. Older versions of
+    // Windows lack this too.
+    let _ = session.SetMinUpdateInterval(TimeSpan { duration: SECOND / i64::from(fps.max(1)) / 3 });
     session.StartCapture()?;
     Ok(Capture { pool, session, size, part, at, seen: false })
 }

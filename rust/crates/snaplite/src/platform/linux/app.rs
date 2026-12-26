@@ -413,6 +413,11 @@ pub fn report_recording(title: &str, text: &str, is_warning: bool, file: Option<
     notifications::show(title, text, is_warning, file.map_or(Opens::Nothing, Opens::File));
 }
 
+/// A recording ended before the user ended it.
+pub fn report_stopped(title: &str, text: &str, file: Option<PathBuf>) {
+    report_recording(title, text, true, file);
+}
+
 /// A recording started, paused or ended.
 pub fn on_recording_changed() {
     show_tray_icon();

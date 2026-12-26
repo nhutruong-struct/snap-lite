@@ -230,7 +230,7 @@ fn on_report(report: Option<Report>) {
                 let lost = path.filter(|p| p.exists());
                 let text = lost.as_ref().map(|p| strings::recorder_lost(&p.to_string_lossy()));
                 let text = text.unwrap_or_else(|| strings::recording_failed_text().into());
-                app::report_recording(strings::recording_failed_title(), &text, true, lost);
+                app::report_stopped(strings::recording_failed_title(), &text, lost);
             }
             choose_if_queued();
         }
@@ -252,7 +252,11 @@ fn finished(end: RecordingEnd, issues: RecordingIssues, mut path: PathBuf) {
         let _ = fs::remove_file(&path);
     }
     let Some(report) = RecordingReport::new(end, issues, &path, path.exists()) else { return };
-    app::report_recording(report.title, &report.text, report.warning, report.file.clone());
+    if matches!(end, RecordingEnd::Saved) {
+        app::report_recording(report.title, &report.text, report.warning, report.file.clone());
+    } else {
+        app::report_stopped(report.title, &report.text, report.file.clone());
+    }
     if let Some(file) = report.file
         && settings(|s| s.show_video_in_folder)
     {

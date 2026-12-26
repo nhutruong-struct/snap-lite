@@ -99,11 +99,14 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
 - **The clipboard**: SnapLite writes only `CF_DIB`, 32 bits, from the bottom up. Read that.
 - **Closing**: `WM_CLOSE` may only close a window; `ask_to_close` has to end the app as logging out does.
 - `Feature::Mp4` is missing only in editions without Media Foundation (N), `Feature::Microphone` only without a microphone.
-  `Feature::WarningWindow` is missing while Windows shows notifications: SnapLite warns in one then, which no program can read. Windows
-  tells no program whether the user does not want to be disturbed, so `recorder_killed` tries the dialog only when Windows says that
-  it shows no notifications (an app fills the screen, a presentation, notifications turned off).
+  `Feature::WarningWindow` is missing while Windows shows notifications: SnapLite tells of a recording that stopped by itself in one
+  then, which no program can read. So `recorder_killed` shows the scene on the whole display, in front: Windows takes it for a game or
+  a presentation, holds notifications back, and SnapLite shows its dialog. Only a scene on a whole display comes to the front; any
+  other one leaves the keyboard where it is.
 - **Remote Desktop** works, at 60 pictures a second too. Windows.Graphics.Capture waits 16 ms between pictures by default, which gave
-  some 36 a second on the computer that was tried; SnapLite asks for 1 ms, or `record_60` fails.
+  some 36 a second on the computer that was tried; SnapLite asks for a third of a frame, or `record_60` fails.
+- **The keyboard**: once, a whole run had overlays that never got the keyboard, and Escape did not close them; the next run passed.
+  `trace.txt` of a scenario says which window had the keyboard (`the keyboard is with ...`).
 
 ### Linux
 

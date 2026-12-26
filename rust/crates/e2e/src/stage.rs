@@ -217,7 +217,11 @@ impl Stage {
     }
 
     fn show_scene_with(&mut self, area: Rect, scrolls: bool) -> Done {
-        self.move_mouse(Point::new(area.l - 30, area.t - 30))?;
+        // Beside it; for a scene on the whole display, in its far corner, which is not filmed.
+        let beside = Point::new(area.l - 30, area.t - 30);
+        let is_on_screen = |d: &Display| (d.bounds.l..d.bounds.r).contains(&beside.x) && (d.bounds.t..d.bounds.b).contains(&beside.y);
+        let is_beside = platform::displays().iter().any(is_on_screen);
+        self.move_mouse(if is_beside { beside } else { Point::new(area.r - 2, area.b - 2) })?;
         self.scene = Some(Scene::show(area, scrolls)?);
         let file = self.folder.join("scene.png");
         // Its colours at the edge: then all of it is there.

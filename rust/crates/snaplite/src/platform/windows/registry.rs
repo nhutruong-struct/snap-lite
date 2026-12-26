@@ -1,11 +1,14 @@
 //! What the registry has about the user, and the entry there that starts the app with Windows.
 
 use std::ffi::c_void;
+use std::path::Path;
 
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::state;
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const NAME: PCWSTR = w!("SnapLite");
@@ -58,11 +61,17 @@ fn program_of(entry: &str) -> &str {
     entry.strip_prefix('"').and_then(|rest| rest.split_once('"')).map_or(entry, |(program, _)| program)
 }
 
-/// Follows the exe if the user moved it since it was made to start with Windows. A copy that runs elsewhere, such as one to try, leaves
-/// the entry of another one alone.
+/// Whether an entry or a shortcut that starts `other`, not the program that runs, is changed to start this one. It is, as in 1.6: a newer
+/// version that the browser saved as `SnapLite (1).exe` is the one that starts with Windows from then on. Only a portable copy, which has
+/// its settings next to it, such as one to try, leaves one to another program alone while that is still there.
+pub fn follows(other: &Path, is_portable: bool) -> bool {
+    !is_portable || !other.exists()
+}
+
+/// Follows the exe that runs, also if the user moved it since it was made to start with Windows.
 pub fn refresh_start_with_windows() {
-    let moved = |entry: &String| Some(entry) != command().as_ref() && !std::path::Path::new(program_of(entry)).exists();
-    if text(RUN, NAME).is_some_and(|entry| moved(&entry)) {
+    let Some(entry) = text(RUN, NAME) else { return };
+    if Some(&entry) != command().as_ref() && follows(Path::new(program_of(&entry)), state::is_portable()) {
         start_with_windows(true);
     }
 }
@@ -75,5 +84,15 @@ mod tests {
     fn the_program_is_found_in_the_entry() {
         assert_eq!(program_of(r#""C:\Programs\SnapLite.exe" --autostart"#), r"C:\Programs\SnapLite.exe");
         assert_eq!(program_of(r"C:\SnapLite.exe"), r"C:\SnapLite.exe");
+    }
+
+    #[test]
+    fn the_program_that_runs_is_followed_unless_it_is_portable() {
+        let there = std::env::current_exe().unwrap();
+        let gone = there.with_file_name("SnapLite that is gone.exe");
+        assert!(follows(&there, false), "an installed one takes over from another version");
+        assert!(follows(&gone, false));
+        assert!(!follows(&there, true), "a copy to try leaves the one of the user alone");
+        assert!(follows(&gone, true), "but follows one that was moved");
     }
 }

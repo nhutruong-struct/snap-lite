@@ -23,9 +23,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_NOREPEA
 use windows::Win32::UI::Shell::NIN_BALLOONUSERCLICK;
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, DispatchMessageW, EnumThreadWindows, GetClassNameW, GetMessageW, IsWindowVisible, KillTimer,
-    MB_ICONERROR, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MSG, PostMessageW, PostQuitMessage, RegisterWindowMessageW,
-    SetForegroundWindow, SetTimer, SetWindowTextW, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
-    WM_HOTKEY, WM_KEYUP, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER,
+    MB_ICONERROR, MB_ICONWARNING, MB_TOPMOST, MSG, PostMessageW, PostQuitMessage, RegisterWindowMessageW, SetForegroundWindow, SetTimer,
+    SetWindowTextW, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_HOTKEY, WM_KEYUP, WM_LBUTTONUP,
+    WM_RBUTTONUP, WM_TIMER,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -464,20 +464,15 @@ fn show_tray_icon() -> bool {
 }
 
 /// Returns whether the taskbar took it.
-/// Where Windows would not show it, a warning gets a dialog instead.
 fn notify(title: &str, text: &str, is_warning: bool, opens: Opens) -> bool {
-    if is_warning && !tray::shows_notifications() {
-        *WARNING.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("{title}\n\n{text}"));
-        soon(show_warning);
-        return true;
-    }
     NOTIFICATION.set(opens);
     tray::notify(handle(), title, text, is_warning)
 }
 
+/// On top of everything, but without the keyboard: it may come in the middle of a game.
 fn show_warning() {
     let Some(text) = WARNING.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
-    message(None, &text, MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+    message(None, &text, MB_ICONWARNING | MB_TOPMOST);
 }
 
 /// Whether a dialog of SnapLite waits for an answer, which comes to the front then. An overlay would cover it meanwhile.
@@ -519,6 +514,19 @@ fn report_error(reason: &str) {
 /// A click on the notification shows the file, if there is one.
 pub fn report_recording(title: &str, text: &str, is_warning: bool, file: Option<PathBuf>) {
     notify(title, text, is_warning, file.map_or(Opens::Nothing, Opens::File));
+}
+
+/// A recording ended before the user ended it. While Windows holds notifications back, as during a presentation or a game on the whole
+/// screen, the user would think that it still goes on: a dialog says it then. Other warnings stay notifications, as they come when the
+/// user just did something.
+pub fn report_stopped(title: &str, text: &str, file: Option<PathBuf>) {
+    if tray::shows_notifications() {
+        return report_recording(title, text, true, file);
+    }
+    trace::start("a dialog for a stopped recording");
+    trace::flush();
+    *WARNING.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("{title}\n\n{text}"));
+    soon(show_warning);
 }
 
 /// A recording started, paused or ended.

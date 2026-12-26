@@ -76,7 +76,7 @@ struct Window {
     wheel: i32,
     /// Whether input methods are on.
     ime: bool,
-    /// How often to try again to get the keyboard.
+    /// How often it tried to get the keyboard back since another program took it.
     front_tries: i32,
     /// Letters outside the first 65,536 come in two halves.
     first_half: Option<u16>,
@@ -145,7 +145,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
         dialog_open: false,
         wheel: 0,
         ime: false,
-        front_tries: 2,
+        front_tries: 0,
         first_half: None,
         is_sent: false,
         sent: String::new(),
@@ -175,12 +175,34 @@ fn show(hwnd: HWND, area: Rect) {
 
 fn come_to_front(hwnd: HWND) {
     front::bring(hwnd);
-    let in_front = unsafe {
-        let _ = SetFocus(Some(hwnd));
-        GetForegroundWindow() == hwnd
+    let _ = unsafe { SetFocus(Some(hwnd)) };
+    if unsafe { GetForegroundWindow() } != hwnd {
+        trace::mark(&format!("the keyboard is with {}", front::about()));
+        trace::flush();
+    }
+}
+
+/// An overlay without the keyboard covers the screen, and Escape does not close it. Whenever another program has the keyboard, the
+/// overlay asks for it again, twice a second; a dialog of SnapLite itself keeps it.
+fn keep_in_front(hwnd: HWND) {
+    if unsafe { GetForegroundWindow() } == hwnd || front::is_own() {
+        if with(|w| std::mem::take(&mut w.front_tries)).is_some_and(|tries| tries > 0) {
+            trace::mark("the keyboard is back");
+        }
+        return;
+    }
+    let Some(tries) = with(|w| {
+        w.front_tries += 1;
+        w.front_tries
+    }) else {
+        return;
     };
-    if in_front {
-        with(|w| w.front_tries = 0);
+    // Each try writes the trace: not more than a few, while the user looks at something else.
+    if tries <= 3 || tries % 20 == 0 {
+        come_to_front(hwnd);
+    } else {
+        front::bring(hwnd);
+        let _ = unsafe { SetFocus(Some(hwnd)) };
     }
 }
 
@@ -380,6 +402,10 @@ fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
         WM_ERASEBKGND | WM_SETCURSOR => return Some(1),
         WM_PAINT => paint(hwnd),
         WM_LBUTTONDOWN => {
+            // A click lets a window come to the front, also where Windows did not let the overlay at first.
+            if unsafe { GetForegroundWindow() } != hwnd && !front::is_own() {
+                come_to_front(hwnd);
+            }
             unsafe { SetCapture(hwnd) };
             act_on_input(|o| o.mouse_down(point_in(lp)));
         }
@@ -436,13 +462,8 @@ fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<isize> {
             }
         }
         WM_TIMER => {
-            let again = with(|w| {
-                let again = w.front_tries > 0 && !w.dialog_open;
-                w.front_tries -= again as i32;
-                again
-            })?;
-            if again {
-                come_to_front(hwnd);
+            if with(|w| !w.dialog_open)? {
+                keep_in_front(hwnd);
             }
             act(Overlay::blink_caret);
         }

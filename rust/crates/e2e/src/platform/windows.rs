@@ -60,9 +60,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW, ENDSESSION_LOGOFF, EnumWindows, FindWindowExW,
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowRect, GetWindowTextW,
     GetWindowThreadProcessId, HWND_MESSAGE, IsWindow, IsWindowVisible, MONITORINFOF_PRIMARY, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
-    RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG, SW_SHOWNOACTIVATE,
-    SendMessageTimeoutW, SetCursorPos, ShowWindow, TranslateMessage, WM_CLOSE, WM_ENDSESSION, WM_ERASEBKGND, WM_PAINT, WM_QUERYENDSESSION,
-    WNDCLASSW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+    RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG, SW_SHOW,
+    SW_SHOWNOACTIVATE, SendMessageTimeoutW, SetCursorPos, SetForegroundWindow, ShowWindow, TranslateMessage, WM_CLOSE, WM_ENDSESSION,
+    WM_ERASEBKGND, WM_PAINT, WM_QUERYENDSESSION, WNDCLASSW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
@@ -1156,13 +1157,23 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
 
     register(w!("SnapLiteE2E.Scene"), scene_proc);
     register(w!("SnapLiteE2E.Part"), part_proc);
-    let outside = ((WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW).0, WS_POPUP.0);
+    // One on a whole display is a program on the whole screen to Windows, as a game is, but only while it is in front: that one takes
+    // the keys. Any other one leaves them where they are.
+    let is_whole = displays().iter().any(|d| d.bounds == area);
+    let outside =
+        if is_whole { (WS_EX_TOPMOST.0, WS_POPUP.0) } else { ((WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW).0, WS_POPUP.0) };
     let Some(hwnd) = create_window(w!("SnapLiteE2E.Scene"), w!("e2e scene"), outside, area, None) else { exit(2) };
     // Something that UI Automation tells about, and that cannot be seen.
     let _ = create_window(w!("SnapLiteE2E.Part"), w!("part"), (0, (WS_CHILD | WS_VISIBLE).0), part, Some(hwnd));
-    // SAFETY: it shows the window without taking the keys.
+    // SAFETY: it only shows the window. Windows lets a program come to the front only right after an input of its own.
     unsafe {
-        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        if is_whole {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            send(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }]);
+            let _ = SetForegroundWindow(hwnd);
+        } else {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
     }
 
     let start = Instant::now();

@@ -386,7 +386,7 @@ impl Recording {
             watermark: Watermark::new(&self.watermark),
             stamp: self.setup.stamp,
         };
-        let mut source = ScreenSource::new(gpu, &monitors, *plan, self.setup.pointer && !is_drawn, extras)?;
+        let mut source = ScreenSource::new(gpu, &monitors, *plan, self.setup.fps, self.setup.pointer && !is_drawn, extras)?;
         trace::mark(&format!("capture started, pointer drawn by {}", if is_drawn { "SnapLite" } else { "Windows, if at all" }));
         // Pictures are taken during the countdown already, so that the pool keeps the newest.
         let (chosen_at, starts_at) = self.first_frame;

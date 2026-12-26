@@ -15,8 +15,17 @@ thread_local! {
 
 /// A settings file next to the program wins over the one of the user, which makes the app portable.
 pub fn folder() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.to_owned()));
-    beside.filter(|folder| folder.join(FILE_NAME).exists()).unwrap_or_else(|| platform::settings_folder().join("SnapLite"))
+    beside().unwrap_or_else(|| platform::settings_folder().join("SnapLite"))
+}
+
+fn beside() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+    folder.join(FILE_NAME).exists().then_some(folder)
+}
+
+/// Whether the settings are next to the program, as for a copy to try.
+pub fn is_portable() -> bool {
+    beside().is_some()
 }
 
 pub fn is_first_run() -> bool {

@@ -385,7 +385,14 @@ pub fn show_in_folder(s: &mut Stage) -> Done {
 }
 
 pub fn killed(s: &mut Stage) -> Done {
-    begin(s)?;
+    if cfg!(windows) {
+        // A window on the whole screen is to Windows what a game or a presentation is: it holds notifications back, and SnapLite has
+        // to tell in a dialog instead. That way the dialog is tried without a change to the settings of Windows.
+        s.show_scene_at(s.display.bounds)?;
+        s.start()?;
+    } else {
+        begin(s)?;
+    }
     s.record(AREA)?;
     s.wait_for_first_frame(8.0)?;
     pause(seconds(3.0));

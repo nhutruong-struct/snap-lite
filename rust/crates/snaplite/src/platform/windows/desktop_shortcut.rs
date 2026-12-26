@@ -7,7 +7,8 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTask
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, IShellLinkW, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellLink};
 use windows::core::{HSTRING, Interface, Result};
 
-use super::crash;
+use super::{crash, registry};
+use crate::state;
 
 /// The desktop may be in OneDrive or on another drive. `SNAPLITE_DESKTOP` names another folder, so that the end-to-end test leaves the
 /// desktop of the user alone.
@@ -63,11 +64,11 @@ fn target(file: &Path) -> Result<PathBuf> {
     Ok(HSTRING::from_wide(&path[..length]).to_os_string().into())
 }
 
-/// Follows the exe if the user moved it since. A copy that runs elsewhere, such as one to try, leaves a shortcut to another one alone.
+/// Follows the exe that runs, also if the user moved it since; see `registry::follows`.
 pub fn refresh() {
     let exe = std::env::current_exe().unwrap_or_default();
     if let Some(file) = file().filter(|f| f.is_file())
-        && target(&file).is_ok_and(|to| to != exe && !to.exists())
+        && target(&file).is_ok_and(|to| to != exe && registry::follows(&to, state::is_portable()))
     {
         set(true);
     }
