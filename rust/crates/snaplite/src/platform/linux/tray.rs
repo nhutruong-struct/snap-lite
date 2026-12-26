@@ -8,7 +8,7 @@ use snaplite_core::recording::recorder_bar::draw_recording_dot;
 
 use super::bus::value::{Value, options};
 use super::menu::Entry;
-use super::{app, app_icon, bus, event_loop};
+use super::{app, app_icon, bus, event_loop, x};
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
@@ -116,7 +116,10 @@ fn properties(interface: &str) -> Vec<(&'static str, Value)> {
 
 fn answer(m: &bus::Message) -> Option<Vec<Value>> {
     match m.member.as_str() {
-        "Activate" | "SecondaryActivate" => event_loop::soon(app::on_tray_click),
+        "Activate" | "SecondaryActivate" => event_loop::soon(|| {
+            x::clicked_elsewhere();
+            app::on_tray_click();
+        }),
         "ContextMenu" | "Scroll" | "ProvideXdgActivationToken" => {} // the desktop shows the menu
         _ => return bus::answer_properties(m, properties),
     }
@@ -224,7 +227,11 @@ fn answer_about_menu(m: &bus::Message) -> Option<Vec<Value>> {
 
 fn on_menu_event(id: i32, what: &str) {
     if what == "clicked" {
-        event_loop::soon(move || app::choose(id)); // the desktop waits for the answer
+        // The desktop waits for the answer.
+        event_loop::soon(move || {
+            x::clicked_elsewhere();
+            app::choose(id);
+        });
     }
 }
 

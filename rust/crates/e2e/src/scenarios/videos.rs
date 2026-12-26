@@ -210,7 +210,9 @@ pub fn countdown(s: &mut Stage) -> Done {
     begin(s)?;
     s.record(AREA)?;
     let start = Instant::now();
-    s.wait_for_first_frame(10.0)?;
+    s.wait_for_first_frame(14.0)?;
+    // Where the system asks before each recording, the countdown begins once the user has answered, not while the question is open.
+    let start = platform::desktop_answered().filter(|&answered| answered > start).unwrap_or(start);
     let waited = start.elapsed().as_secs_f32();
     expect((2.5..6.0).contains(&waited), format!("the first frame came after {waited:.1} s"))?;
     pause(seconds(1.0));
@@ -339,6 +341,19 @@ pub fn pin_in_video(s: &mut Stage) -> Done {
     s.drag(middle(pin), middle(s.on_screen(TO)))?;
     s.record(AREA)?;
     s.wait_for_first_frame(8.0)?;
+    pause(seconds(1.5));
+    let file = s.stop_recording()?;
+    let video = video::read(&file, AREA)?;
+    // Around it is its shadow.
+    video.expect_scene(&[TO.inflate(70)], LOSSY)?;
+    let count = frames_with_other(&video, TO.inflate(-10));
+    expect(count == video.frames.len(), format!("the pin is in {count} of {} frames", video.frames.len()))
+}
+
+pub fn bar_over_video(s: &mut Stage) -> Done {
+    begin(s)?;
+    s.record(AREA)?;
+    s.wait_for_first_frame(8.0)?;
     // The bar is dragged into the picture by its handle.
     let bar = s.recorder_bar()?;
     let handle = Point::new(bar.l + scaled(18.0, s.display.scale), middle(bar).y);
@@ -349,12 +364,8 @@ pub fn pin_in_video(s: &mut Stage) -> Done {
     expect(moved.intersects(area) && moved != bar, "the bar cannot be dragged")?;
     pause(seconds(1.5));
     let file = s.stop_recording()?;
-    let video = video::read(&file, AREA)?;
-    // Whatever is under the bar is seen, and the pin is.
-    // Around it is its shadow.
-    video.expect_scene(&[TO.inflate(70)], LOSSY)?;
-    let count = frames_with_other(&video, TO.inflate(-10));
-    expect(count == video.frames.len(), format!("the pin is in {count} of {} frames", video.frames.len()))
+    // Whatever is under the bar is seen.
+    video::read(&file, AREA)?.expect_scene(&[], LOSSY)
 }
 
 pub fn tray(s: &mut Stage) -> Done {
@@ -371,7 +382,7 @@ pub fn tray(s: &mut Stage) -> Done {
     }
     // While something is recorded, a click stops it.
     let icon = s.tray_icon()?;
-    s.click(icon)?;
+    s.click_tray_icon(icon)?;
     let file = s.finished_video()?;
     let video = video::read(&file, AREA)?;
     let jumps = video.numbers.windows(2).filter(|n| n[1].abs_diff(n[0]) > 40).count();
@@ -381,6 +392,8 @@ pub fn tray(s: &mut Stage) -> Done {
 pub fn show_in_folder(s: &mut Stage) -> Done {
     s.settings.show_video_in_folder = true;
     begin(s)?;
+    // Files comes over whatever has the keyboard, as it should, but not over a window that stays on top on every desktop.
+    platform::let_others_come_forward();
     s.film(AREA, 1.0)?;
     close_folder(&s.settings.video_folder)
 }

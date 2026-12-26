@@ -3,6 +3,8 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
+use std::thread::LocalKey;
 
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::input::Cursor;
@@ -13,11 +15,14 @@ use x11rb::protocol::shm::ConnectionExt as _;
 use x11rb::protocol::xfixes::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ColormapAlloc, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
-    CreateWindowAux, EventMask, GrabMode, GrabStatus, ImageOrder, PropMode, Rectangle, StackMode, VisualClass, Window, WindowClass,
+    CreateWindowAux, EventMask, GrabMode, GrabStatus, ImageOrder, MapState, PropMode, Rectangle, StackMode, VisualClass, Window,
+    WindowClass,
 };
 use x11rb::resource_manager::{self, Database};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
+
+use super::event_loop::Timer;
 
 x11rb::atom_manager! {
     pub Atoms: AtomsCookie {
@@ -359,9 +364,16 @@ pub fn place(window: Window, area: Rect) {
 
 pub fn show(window: Window) {
     let x = x();
+    // What the user did last, which a window manager that prevents stealing the focus compares with the window in front.
+    x.set_numbers(window, x.atoms._NET_WM_USER_TIME, AtomEnum::CARDINAL, &[user_time(window)]);
     let _ = x.conn.map_window(window);
     let _ = x.conn.configure_window(window, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
     x.flush();
+    TO_RAISE.with_borrow_mut(|all| {
+        if !all.contains(&window) {
+            all.push(window);
+        }
+    });
 }
 
 pub fn hide(window: Window) {
@@ -374,16 +386,102 @@ pub fn hide(window: Window) {
 /// It gets no more events, and is gone.
 pub fn destroy(window: Window) {
     super::event_loop::forget(window);
+    TO_ACTIVATE.with_borrow_mut(|all| all.retain(|&w| w != window));
+    TO_RAISE.with_borrow_mut(|all| all.retain(|&w| w != window));
     let x = x();
     let _ = x.conn.destroy_window(window);
     x.flush();
     super::keys::forget_held();
 }
 
-/// Brings a window to the front and gives it the keyboard, as if the user had clicked it.
+/// The user clicked something of the desktop for SnapLite, such as its icon or its menu, which tells no time on the clock of the screen.
+/// A window manager that prevents stealing the focus would keep a window of SnapLite behind for an older time.
+pub fn clicked_elsewhere() {
+    x().time.set(x11rb::CURRENT_TIME);
+}
+
+/// When the user did something last, or now if the desktop did not say.
+fn user_time(window: Window) -> u32 {
+    match x().time.get() {
+        x11rb::CURRENT_TIME => super::event_loop::time_there(window),
+        time => time,
+    }
+}
+
+/// Brings a window to the front and gives it the keyboard, as if the user had clicked it. A window that the window manager does not
+/// show yet gets that once it does: GNOME forgets a request before, and gives no keyboard to a new window that a window above all
+/// others would cover.
 pub fn activate(window: Window) {
     let x = x();
-    x.ask(window, x.atoms._NET_ACTIVE_WINDOW, [2, x.time.get(), 0, 0, 0]);
+    let attributes = x.conn.get_window_attributes(window).ok().and_then(|c| c.reply().ok());
+    if attributes.is_some_and(|a| a.map_state != MapState::VIEWABLE) {
+        TO_ACTIVATE.with_borrow_mut(|all| all.push(window));
+        return;
+    }
+    x.ask(window, x.atoms._NET_ACTIVE_WINDOW, [2, user_time(window), 0, 0, 0]);
+}
+
+/// Brings forward the next new window that another program shows for SnapLite, such as the dialog for files of the desktop or the
+/// folder of a video, as [`activate`] does with those of SnapLite. For a few seconds, or until [`stop_looking`].
+pub fn bring_forward_next(is_it: impl Fn(Window) -> bool + 'static) {
+    let x = x();
+    look(Rc::new(x.numbers(x.root, x.atoms._NET_CLIENT_LIST_STACKING)), Rc::new(is_it), 50);
+}
+
+fn look(before: Rc<Vec<Window>>, is_it: Rc<dyn Fn(Window) -> bool>, tries: u32) {
+    let x = x();
+    let is_shown = |w: Window| {
+        let attributes = x.conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok());
+        attributes.is_some_and(|a| a.map_state == MapState::VIEWABLE)
+    };
+    let all = x.numbers(x.root, x.atoms._NET_CLIENT_LIST_STACKING);
+    match all.into_iter().filter(|w| !before.contains(w)).find(|&w| is_it(w)) {
+        Some(window) if is_shown(window) => x.ask(window, x.atoms._NET_ACTIVE_WINDOW, [2, x.time.get(), 0, 0, 0]),
+        _ if tries > 0 => LOOKING.with(|t| t.start(100, move || look(before, is_it, tries - 1))),
+        _ => {}
+    }
+}
+
+/// The number of the process that made a window, where it tells.
+pub fn process_of(window: Window) -> Option<u32> {
+    let x = x();
+    x.numbers(window, x.atoms._NET_WM_PID).first().copied()
+}
+
+/// The title of a window of any program.
+pub fn title_of(window: Window) -> String {
+    let x = x();
+    let title = x.conn.get_property(false, window, x.atoms._NET_WM_NAME, AtomEnum::ANY, 0, 1024).ok().and_then(|c| c.reply().ok());
+    title.map(|t| String::from_utf8_lossy(&t.value).into_owned()).unwrap_or_default()
+}
+
+pub fn stop_looking() {
+    LOOKING.with(Timer::stop);
+}
+
+thread_local! {
+    static LOOKING: Timer = const { Timer::new() };
+    static TO_ACTIVATE: RefCell<Vec<Window>> = const { RefCell::new(Vec::new()) };
+    /// Shown, but not there yet.
+    static TO_RAISE: RefCell<Vec<Window>> = const { RefCell::new(Vec::new()) };
+}
+
+fn take_from(list: &'static LocalKey<RefCell<Vec<Window>>>, window: Window) -> bool {
+    list.with_borrow_mut(|all| all.iter().position(|&w| w == window).map(|i| all.swap_remove(i)).is_some())
+}
+
+/// The window manager shows a window now.
+pub fn mapped(window: Window) {
+    // GNOME puts a new window that does not get the keyboard just below the one that has it, even below one that stays in front, as a
+    // pin should; asked once it is there, it brings it to the front for what the user did last.
+    if take_from(&TO_RAISE, window) {
+        let x = x();
+        let _ = x.conn.configure_window(window, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
+        x.flush();
+    }
+    if take_from(&TO_ACTIVATE, window) {
+        activate(window);
+    }
 }
 
 /// Has a window get everything that mouse and keyboard do, wherever they do it. Returns whether it does: only one program can.

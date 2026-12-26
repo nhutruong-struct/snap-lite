@@ -100,6 +100,7 @@ macOS hỏi các quyền sau, mỗi quyền một lần:
 - Các trình duyệt dựa trên Chromium như Chrome và Edge cần hai đến ba giây trong mỗi lần chụp thì các phần của trang mới sáng lên.
 - Mỗi video quay một màn hình. Nếu vùng quay nằm trên hai màn hình, video lấy màn hình chứa phần lớn hơn, bỏ phần còn lại.
 - Trong lúc quay, macOS hiện dấu hiệu riêng trên menu bar. Dừng ở đó thì video kết thúc và vẫn được giữ.
+- Nếu một ứng dụng khác bắt đầu quay màn hình trong lúc SnapLite đang quay MP4, macOS có thể giao bộ mã hóa video cho ứng dụng đó. Khi ấy SnapLite dừng sau vài giây, giữ lại phần đã quay và cho biết lý do. Nếu ứng dụng kia quay trước, SnapLite vẫn quay được nhưng dùng nhiều bộ xử lý hơn.
 - Video nằm trong `Movies/SnapLite`, ảnh trong `Pictures/SnapLite`, cài đặt trong `~/Library/Application Support/SnapLite/settings.ini`.
 - Đã thử trên một máy Mac chạy macOS 27 với hai màn hình. Các bản macOS cũ hơn và màn hình không phải Retina thì chưa được thử.
 
@@ -123,8 +124,10 @@ Các hệ khác dùng tệp nén. `install.sh` trong đó cài SnapLite riêng c
 | Chụp ảnh dài | ✔ | ✔ | – |
 | Quay màn hình | ✔ | lần đầu hỏi quay màn hình nào | lần đầu hỏi quay màn hình nào |
 | Vòng tròn hoặc tiếng cho mỗi cú bấm chuột trong video | ✔ | – | – |
+| Con trỏ chuột trong ảnh chụp | ✔ | ✔ | – (trong video ✔) |
 
-- GNOME trên Wayland không cho ứng dụng nào biết cửa sổ của ứng dụng khác nằm ở đâu, nên ở đó bạn kéo chuột để chọn vùng. GNOME cũng nháy màn hình hoặc hỏi lại ở mỗi lần chụp, nên không thể chụp liên tục nhiều lần mỗi giây để ghép ảnh dài.
+- GNOME trên Wayland không cho ứng dụng nào biết cửa sổ của ứng dụng khác nằm ở đâu, nên ở đó bạn kéo chuột để chọn vùng. GNOME cũng nháy màn hình hoặc hỏi lại ở mỗi lần chụp, nên không thể chụp liên tục nhiều lần mỗi giây để ghép ảnh dài. Ảnh GNOME đưa cho ứng dụng không bao giờ có con trỏ chuột, nên ở đó SnapLite không hiện lựa chọn chụp cả con trỏ; video thì vẫn có con trỏ.
+- Trên GNOME với Wayland, cửa sổ hỏi nơi lưu ảnh và thư mục chứa video vừa quay mở ra phía sau các ảnh đang ghim (vốn luôn nằm trên) và khi đó chưa nhận bàn phím: bấm vào chúng. Với cửa sổ hỏi nơi lưu, nhấn phím tắt lần nữa cũng quay lại vùng chọn.
 - Thanh nút của ảnh dài cũng nằm cạnh vùng chụp. Khi vùng đó là toàn màn hình, ảnh chỉ lấy tới chỗ thanh nút.
 - Trên Linux, trình duyệt không cho biết các phần bên trong nó, nên SnapLite chọn cả cửa sổ. Trên Wayland, ứng dụng làm bằng Qt, tức phần lớn ứng dụng của KDE, chỉ cho biết khi hỗ trợ tiếp cận đang bật: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. Đổi thành `false` để tắt lại.
 - Quay màn hình cần GStreamer, thường có sẵn trong desktop. Nếu máy không có bộ mã hóa H.264, video là tệp WebM thay vì MP4. Trên Ubuntu, bộ mã hóa này nằm trong `gstreamer1.0-plugins-ugly`; trên Fedora là `gstreamer1-plugin-openh264`. Video có đúng kích thước của vùng quay: vùng nhỏ không được phóng lên như trên Windows.
@@ -133,7 +136,7 @@ Các hệ khác dùng tệp nén. `install.sh` trong đó cài SnapLite riêng c
 - Nếu desktop không cho ứng dụng đặt phím tắt, bạn gán một phím tùy ý cho lệnh `snaplite --capture`. `snaplite --help` liệt kê các lệnh khác.
 - Gõ tiếng Việt, tiếng Nhật và các bộ gõ khác được qua IBus và Fcitx.
 - Cài đặt nằm trong `~/.config/SnapLite/settings.ini`.
-- Đã thử trên Ubuntu 24.04 với X11, KDE Plasma 5.27 và GNOME 46, đều trong container. Máy thật, các desktop mới hơn như KDE Plasma 6, Fedora và bộ mã hóa của card đồ họa thì chưa được thử.
+- Đã thử trên Ubuntu 24.04 với X11, KDE Plasma 5.27 và GNOME 46 (GNOME với cả X11 lẫn Wayland, một và hai màn hình), đều trên màn hình ảo trong container. Máy thật, các desktop mới hơn như KDE Plasma 6, Fedora và bộ mã hóa của card đồ họa thì chưa được thử.
 
 ## Cách dùng
 
@@ -239,7 +242,7 @@ Nhấn `Ctrl+P`, hoặc bấm biểu tượng ghim trên thanh công cụ. Ảnh
 
    SnapLite nhớ lựa chọn của bạn cho lần quay sau.
 3. Bấm nút đỏ hoặc nhấn `Enter`. Đếm ngược chạy ở giữa vùng chọn, rồi bắt đầu quay.
-4. Một thanh nhỏ cạnh vùng quay cho biết thời gian, có các biểu tượng để tạm dừng, dừng và bỏ video. Nếu nó che chỗ bạn cần thao tác, nắm vào các dấu chấm ở đầu bên trái rồi kéo đi chỗ khác. Thanh này không có trong video.
+4. Một thanh nhỏ cạnh vùng quay cho biết thời gian, có các biểu tượng để tạm dừng, dừng và bỏ video. Nếu nó che chỗ bạn cần thao tác, nắm vào các dấu chấm ở đầu bên trái rồi kéo đi chỗ khác. Thanh này không có trong video, trừ trên Linux khi bạn kéo nó vào trong vùng quay.
    - **Tạm dừng:** `Ctrl+Shift+PrtSc` cũng làm việc này, nhấn lần nữa để quay tiếp. Những gì diễn ra lúc tạm dừng không vào video, kể cả âm thanh.
    - **Bỏ video:** SnapLite tạm dừng, phát tiếng cảnh báo của hệ thống và hỏi bạn muốn bỏ video hay quay tiếp. Cả câu hỏi lẫn tiếng cảnh báo đều không có trong video.
 5. Để dừng, bấm nút đỏ, bấm biểu tượng ở khay, hoặc nhấn `Ctrl+PrtSc` lần nữa. Thư mục mở ra với video mới được chọn sẵn.

@@ -309,6 +309,12 @@ What desktops do that SnapLite has to live with:
 - Toolkits tell different things about places. GTK 4 does not know where it is on the screen; Qt 5 is wrong about places inside the window, even about sizes; GTK 3 counts its own shadow. With the desktop enlarged, all of them count in units of their own. So the size of the window decides what an answer means (`Place` in `linux/regions.rs`).
 - Qt tells about parts at any time on X11, but on Wayland only while accessibility is on. Chrome 148 tells about nothing but its window even then; only when it is started with `--force-renderer-accessibility` as well, it tells about the page.
 - KDE on Wayland passes on what an X11 program copies only while one of them has the keyboard. After a shortcut that saves the whole screen, SnapLite opens a window of one invisible pixel for a moment.
+- GNOME puts a new window that does not have the keyboard under the one that has it, even one that stays on top, such as a pin; it ignores a request for the keyboard made before the window shows; and it gives no keyboard to a new window that a window on top covers. SnapLite raises its windows and asks for the keyboard once they show, and brings the dialogs of the portal forward.
+- GNOME on Wayland forgets what a window asked about its place while it was hidden: the overlay asks again to fill the screen before it shows again after the dialog for saving, and to span all monitors only once it is shown. Before, it came back as a window in the free part of the screen, or on one monitor only.
+- GNOME on Wayland opens the dialogs of its portal behind windows that stay on top, such as pins, and then without the keyboard. The shortcut for capturing withdraws the dialog for saving and goes back to the overlay, instead of seeming to do nothing.
+- GNOME on Wayland kept the keyboard from the overlay that "Try it" in the start window opened, for the time of that click was older than the overlay. The overlay now asks for it with the time of the screen, as after a click on the icon.
+- GNOME on Wayland keeps Files, opened after a recording, behind a window that stays on top, such as a pin, and SnapLite cannot bring it forward there as it does on X11. Over any other window Files comes to the front by itself.
+- GNOME's pictures never have the mouse pointer, so SnapLite does not offer it for pictures there; what was chosen is kept for the other desktops.
 
 ## 12. What is new in 2.0.0 beside the port
 
@@ -327,7 +333,19 @@ How an update works: the `curl` that every system has asks GitHub for the latest
 
 How two looks at the screen are joined: each row is reduced to the brightness of 64 parts. Parts that changed and that differ from the one above them are looked for at every distance. Rows that did not change at the top and the bottom are headers and footers. The new look takes over in the middle of what both show, which leaves out what floats at the edges. When nothing fits, the picture stays as it is and the bar asks the user to scroll back.
 
-The Mac and Windows 11 ran this. On Linux it compiles and passes the lints; the shared parts have unit tests.
+The Mac, Windows 11 and Linux ran this.
+
+On Linux the end-to-end test ran in a container, on Ubuntu 24.04 with GNOME 46 on a virtual screen, not on a real computer. Both runs were on the code with the plus at the mouse and `other_recorder`. With X11 and one display: 59 scenarios passed, `second_display` was not tried (one display), `bar_over_video` does not apply (Linux leaves no window out of a picture) and `other_recorder` was skipped (no program that every Linux desktop has records the screen by a command). With Wayland and two displays: 53 passed, 7 were skipped for what GNOME on Wayland does not allow (windows, parts, long screenshots, clicks, the pointer in pictures, two for shortcuts of the app's own), and `bar_over_video` and `other_recorder` as on X11. There GNOME draws no pointer of its own over the open overlay, on both displays, and its arrow again once Escape closed it. `show_video` failed at first: the scene of the test stays on top, and GNOME on Wayland keeps a new Files window behind such a window, which SnapLite cannot change there; now the scene stops staying on top for it, as no window of a user does. It found these in the app:
+
+- The encoders for videos were a constant, and each use of a constant may be another copy, so the one chosen was not found again by its address: "there is no encoder for this size" on some builds. They are a static now.
+- On Wayland the overlay came back after the cancelled dialog for saving as a window in the free part of the screen, and covered only one of two displays. GNOME forgets what was asked about a hidden window: the overlay asks again when it shows.
+- The shortcut did nothing while the dialog for saving was open, which on Wayland may be out of sight; now it withdraws the dialog and goes back to the overlay.
+- The overlay opened by "Try it" in the start window did not get the keyboard on Wayland, so Escape did nothing.
+- `wget`, used where there is no `curl`, refused the address of `tools/try-update.py`; it insists on HTTPS only for GitHub now, as `curl` does.
+- SIGTERM, SIGINT and SIGHUP end the app as its menu does: a logout lost the choices made in the overlay, and a recording ends as a whole video, also when the recorder gets the signal too. Started with `nohup`, it goes on when its terminal closes.
+- "Mouse pointer" in pictures is not offered where pictures never have it (GNOME on Wayland); what was chosen stays for X11.
+
+Still untried on Linux: whether a program for packages opens with the `.deb` or `.rpm` that an update loaded. The container has none, and `xdg-open` does not say, so SnapLite tells that the package is in the Downloads folder.
 
 On Windows 11, over Remote Desktop with one display at a scale of 200 %, the end-to-end test passed all its scenarios but `second_display`, which needs a second display. It found these in the app:
 

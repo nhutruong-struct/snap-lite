@@ -32,6 +32,7 @@ mod tests {
                 keys,
                 shows_icons: false,
                 clicks_unknown: true,
+                pointer_unknown: true,
                 missing: vec![Permission::Screen, Permission::Parts],
                 shortcut: Some(true),
                 update: Update::Unknown,

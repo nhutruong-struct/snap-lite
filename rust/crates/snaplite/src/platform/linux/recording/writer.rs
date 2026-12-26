@@ -54,7 +54,8 @@ pub struct Encoder {
 }
 
 /// The better ones first. The quality stays the same whatever moves, so text is sharp at once and a still screen needs little room.
-const ENCODERS: [Encoder; 6] = [
+/// A static and not a constant: an encoder is found in it again by its address, and each use of a constant may be another copy.
+static ENCODERS: [Encoder; 6] = [
     Encoder {
         name: "nvh264enc",
         is_hardware: true,

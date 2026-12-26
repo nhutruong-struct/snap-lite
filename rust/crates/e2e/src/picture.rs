@@ -72,6 +72,12 @@ pub fn count_changed(picture: &Bitmap, whole: Rect, part: Rect, near: u32) -> us
     count(picture, whole, part, |is, p| !scene::COUNTER.contains(p) && !is_near(is, scene::color_at(p), near))
 }
 
+/// The same where the overlay shows the scene at half brightness: everywhere but in the window under the mouse, and so everywhere where
+/// the system tells no app where windows are.
+pub fn count_changed_dimmed(picture: &Bitmap, whole: Rect, part: Rect, near: u32) -> usize {
+    count(picture, whole, part, |is, p| !scene::COUNTER.contains(p) && !is_near(is, scene::color_at(p) >> 1 & 0x7F_7F7F, near))
+}
+
 /// How many pixels of a part have a colour.
 pub fn count_colored(picture: &Bitmap, whole: Rect, part: Rect, color: u32) -> usize {
     count(picture, whole, part, |is, _| is_near(is, color, 14))

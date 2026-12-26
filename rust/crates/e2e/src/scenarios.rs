@@ -56,7 +56,7 @@ pub const ALL: &[Scenario] = &[
     case("watermark", "a text all over a picture, copied and saved", pictures::watermark),
     case("scroll", "a long picture of a page that scrolls: copied, saved, by its shortcut, cancelled", pictures::scroll)
         .needs(&[Feature::LongPictures]),
-    case("pointer", "the pointer in a picture, and not in it", pictures::pointer),
+    case("pointer", "the pointer in a picture, and not in it", pictures::pointer).needs(&[Feature::PointerInPictures]),
     case("screen", "everything at once by its shortcut, saved and copied", pictures::screen),
     case("no_taskbar", "the same without the taskbar", pictures::no_taskbar),
     case("second_display", "an area on another display", pictures::second_display).needs(&[Feature::SecondDisplay]),
@@ -94,7 +94,9 @@ pub const ALL: &[Scenario] = &[
     case("video_watermark", "a text all over a video", videos::watermark).needs(VIDEO),
     case("system_sound", "what the computer plays", videos::system_sound).needs(VIDEO),
     case("microphone", "a sound track from the microphone", videos::microphone).needs(&[Feature::Mp4, Feature::Microphone]),
-    case("pin_in_video", "a pin is in the video, the bar is not", videos::pin_in_video).needs(VIDEO),
+    case("pin_in_video", "a pin is in the video", videos::pin_in_video).needs(VIDEO),
+    case("bar_over_video", "the bar dragged over what is recorded is not in the video", videos::bar_over_video)
+        .needs(&[Feature::Mp4, Feature::BarLeftOut]),
     case("tray_recording", "pausing and stopping with the icon", videos::tray).needs(&[Feature::Mp4, Feature::TrayIcon]),
     case("show_video", "the folder of a finished video opens", videos::show_in_folder).needs(VIDEO),
     case("recorder_killed", "a video still plays when the recorder is killed", videos::killed).needs(VIDEO),

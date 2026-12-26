@@ -9,12 +9,16 @@ pub enum Feature {
     PickParts,
     /// Pictures of the screen several times a second, for long ones. GNOME on Wayland flashes or asks each time.
     LongPictures,
+    /// The mouse pointer in a picture of the screen. GNOME on Wayland gives apps pictures without it.
+    PointerInPictures,
     /// Shortcuts that SnapLite takes by itself, whatever the user chooses.
     OwnShortcuts,
     /// Videos as MP4, for which the system needs an encoder.
     Mp4,
     /// Rings and sounds for clicks in videos. Wayland tells no app about clicks elsewhere.
     Clicks,
+    /// The bar of a recording left out of the video wherever it is. Linux leaves no window out of the pictures of the screen.
+    BarLeftOut,
     /// An input that records sound.
     Microphone,
     /// Another program that records the whole screen meanwhile, and may take the encoder of the computer away.

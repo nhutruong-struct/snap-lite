@@ -25,7 +25,7 @@ use super::{
     appearance, autostart, crash, desktop_shortcut, dialog, event_loop, files, gnome_keys, local_time, mouse, now, overlay, portal, screen,
     settings_window,
 };
-use super::{scroll_capture, single_instance, tray, trim_memory};
+use super::{scroll_capture, single_instance, tray, trim_memory, x};
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Keys, Page};
 use crate::state::{self, settings};
@@ -102,6 +102,7 @@ pub fn run(silent: bool, command: Option<&str>) {
     }
 
     trim_memory();
+    event_loop::end_when_asked();
     event_loop::run();
     overlay::close();
     control::shutdown();
@@ -160,6 +161,7 @@ fn desktop() -> Desktop {
         keys,
         shows_icons: tray::has_place(),
         clicks_unknown: screen::is_wayland(),
+        pointer_unknown: !screen::shows_pointer(),
         missing: Vec::new(),
         shortcut: desktop_shortcut::state(),
         update: update::state(),
@@ -204,6 +206,8 @@ pub fn on_settings_saved() {
 /// The first capture of a new user, from the start window.
 pub fn try_capture() {
     settings_window::close_start();
+    // The click was in a window that is gone by then: for its time, GNOME on Wayland would leave the keyboard where it went meanwhile.
+    x::clicked_elsewhere();
     after_fading(capture_region);
 }
 
@@ -216,7 +220,7 @@ fn capture_region() {
         return scroll_capture::copy(); // the same keys that began it end it
     }
     if overlay::is_open() {
-        return;
+        return overlay::stop_asking(); // a shortcut that seems to do nothing makes the user press it again and again
     }
     LATER_TIMER.with(Timer::stop);
     countdown::close();

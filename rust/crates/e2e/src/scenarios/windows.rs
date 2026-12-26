@@ -13,7 +13,7 @@ use snaplite_core::strings::Language;
 
 use crate::picture;
 use crate::platform;
-use crate::stage::{COMMAND, Done, NONE, Stage, clicks_unknown, expect, pause, seconds, wait_for};
+use crate::stage::{COMMAND, Done, NONE, Stage, clicks_unknown, expect, pause, pointer_unknown, seconds, wait_for};
 
 /// The entries of the menu while nothing is recorded, without the lines between them.
 pub mod entry {
@@ -55,7 +55,10 @@ pub fn tray_menu(s: &mut Stage) -> Done {
         let file = s.saved_after(count)?;
         heights.push(s.open_picture(&file)?.height());
     }
-    expect(heights[1] < heights[0] || s.display.work == s.display.bounds, "the taskbar is in both pictures")?;
+    // All displays are in it: a taskbar on only one of them leaves the height alone if another one is as high without it.
+    let all = platform::displays();
+    let height = |part: fn(&platform::Display) -> Rect| all.iter().fold(Rect::default(), |r, d| r.union(part(d))).height();
+    expect(heights[1] < heights[0] || height(|d| d.work) == height(|d| d.bounds), "the taskbar is in both pictures")?;
 
     s.choose_from_tray(entry::RECORD)?;
     s.wait_for_open_overlay(3.0)?;
@@ -178,7 +181,7 @@ const BACK: [&[Change]; 4] = [
 ];
 
 fn is_offered(choice: &&Change) -> bool {
-    !(clicks_unknown() && matches!(choice.0, id::CLICK_MARK | id::CLICK_SOUND))
+    !(clicks_unknown() && matches!(choice.0, id::CLICK_MARK | id::CLICK_SOUND) || pointer_unknown() && choice.0 == id::CURSOR)
 }
 
 fn click_all(s: &mut Stage, window: Rect, pages: &[&[Change]; 4]) -> Done {

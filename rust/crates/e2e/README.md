@@ -7,7 +7,7 @@ into the videos. The scenarios are the same on Windows, Linux and macOS. What a 
 | --- | --- | --- |
 | macOS 15 or newer | `src/platform/macos.rs` | written and run |
 | Windows 10 and 11 | `src/platform/windows.rs` | written and run on Windows 11 |
-| Ubuntu LTS with GNOME | `src/platform/linux.rs` | to be written: the X11 session of 24.04 first, then Wayland |
+| Ubuntu LTS with GNOME | `src/platform/linux.rs` | written and run on 24.04 with GNOME 46, X11 and Wayland, on a virtual screen in a container |
 
 Other Linux desktops are not tried here. The app may work there, but nothing says so.
 
@@ -112,22 +112,50 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
 
 ### Linux
 
-- **One system**: Ubuntu LTS with GNOME, in a real or a virtual machine with a desktop; a container has none. Say in the report which
-  release and which session (`XDG_SESSION_TYPE`) was tried. Read section 11 of PLAN-RUST.md first: it says how SnapLite works there.
+- **One system**: Ubuntu LTS with GNOME. It has run so far only in a container, with GNOME Shell on a virtual screen (Xvfb for X11,
+  `--headless --virtual-monitor` for Wayland): no real computer, no graphics card. Say in the report which release, which session
+  (`XDG_SESSION_TYPE`) and how many monitors were tried. Read section 11 of PLAN-RUST.md first: it says how SnapLite works there.
 - **The app**: set `HOME`, `XDG_CONFIG_HOME` and the other `XDG_…_HOME` to the folder of the scenario. `HOME` alone is not enough where
   the others are set. Leave `XDG_RUNTIME_DIR` as it is: the bus of the desktop is there.
 - **X11 first**: XTest for the mouse and the keys, `GetImage` for the photograph. Letters that the keyboard does not have need a key that
   is mapped to them for that moment. On Wayland the windows of SnapLite are X11 windows too, through XWayland, so the way to find them is
   the same: the tree of windows with `_NET_WM_PID`.
-- **Wayland next**: no program may move the mouse or take a picture just like that. The portals for remote control and for the screen ask
-  the user first, as SnapLite itself does there. If a scenario has no way without weakening the system, leave it to a person and say so in
-  the report; it is not a pass.
-- **Skips**, as the table in the main README has them. On GNOME with Wayland: `PickWindows`, `PickParts`, `LongPictures` and `Clicks`. On X11 nothing of
-  these. `Mp4` only where no encoder for H.264 is installed; SnapLite writes WebM then. On Ubuntu, `gstreamer1.0-plugins-ugly` has one.
+- **Wayland**: XTest reaches no window there. The driver takes Mutter's own remote desktop (`org.gnome.Mutter.RemoteDesktop`, with one
+  stream of `ScreenCast` per monitor for absolute positions) for the mouse and the keys, which asks nobody; the remote pointer is the real
+  one, so switch the hot corner off (`enable-hot-corners false`) or the overview opens. Mutter drops characters that no key of its own
+  has: those go to a spare key of XWayland, pressed by its number, never key 8, which Linux does not have. The windows come from
+  `org.gnome.Shell.Eval`, which needs `gnome-shell --unsafe-mode`, as a computer for tests may have it; photographs from
+  `org.gnome.Shell.Screenshot`, the time without input from Mutter's `IdleMonitor`. The shortcuts are `snaplite --capture` and the
+  others, as a user binds them where GNOME gives apps none.
+- **The questions of the desktop**: SnapLite asks once whether it may take pictures, and before each recording which screen to share. A
+  thread of the driver answers both dialogs as a user would, by Shell Eval, and remembers when, so that `countdown` counts from the answer.
+  These dialogs open behind windows that stay on top and without the keyboard. GNOME 46's portal crashes when a question for sharing the
+  screen is withdrawn while it is open; GNOME starts it again.
+- **The overlay dims everything** where there are no places of windows (Wayland): `magnifier` and `crosshair` compare with the dimmed
+  scene there.
+- **Skips**, as the table in the main README has them. On GNOME with Wayland: `PickWindows`, `PickParts`, `LongPictures`, `Clicks`,
+  `PointerInPictures` (GNOME's pictures never have it, so SnapLite does not offer it) and `OwnShortcuts`. On X11 nothing of these.
+  `BarLeftOut` everywhere on Linux: no window can be left out of the pictures of the screen, so the bar goes beside the area or hides.
+  `Mp4` only where no encoder for H.264 is installed; SnapLite writes WebM then. On Ubuntu, `gstreamer1.0-plugins-ugly` has one.
+- **Windows that stay on top** keep new windows of other programs behind them on GNOME Wayland, without the keyboard, and SnapLite, an
+  X11 program there, cannot bring those forward as it does on X11. The scene is such a window: `show_video` has it stop staying on top
+  first (`platform::let_others_come_forward`), as no window of a user does, and Files then comes to the front by itself. Pins of the
+  user do the same to Files and to the dialog for saving; the shortcut withdraws that dialog and brings the overlay back (tried by
+  hand, with two monitors).
+- **Leftovers**: a Files window from an earlier run keeps the keyboard and gets the next folder instead of a new window. Close all
+  windows of the desktop before a run, as the user who runs the session.
+- **The session**: switch the banners of notifications off (`org.gnome.desktop.notifications show-banners false`), as Do Not Disturb
+  does: a banner at the top would lie over the scene. Where the session was not started by GDM, set `GNOME_DESKTOP_SESSION_ID`, or
+  `xdg-open` does not take GNOME's programs for folders.
+- **The icon** is a menu in the top bar, made by the AppIndicator extension, found through what GNOME tells screen readers. It opens
+  the menu on one click and has the app do what it does on a click on two: `clicks_on_tray_icon()` is 2 here.
 - **Shortcuts on GNOME before 48** are in its own list, after a click on **Add keys**. That list is the user's: put it back as it was.
-- Saving another shortcut with a click on **OK** was wrong here too, and was corrected without a Linux computer: `settings_fields` has to
-  pass.
 - Small areas are not enlarged in videos; `Video::expect_size` accepts both.
+- **Updates by hand** (GNOME X11 in the container, a debug 2.0.0 against a 2.0.1 from `tools/try-update.py`): a copy from `install.sh`
+  replaced itself and restarted, with nothing left beside it; also with `wget` and no `curl`; a changed file and no network were refused
+  with their messages; while recording it asked to finish first, and updated after. A `.deb` went to `~/Downloads` and `dpkg -i` of it
+  gave 2.0.1, but the container has no program for packages, so whether one opens is untried; `xdg-open` does not say,
+  so SnapLite tells that the package is in the Downloads folder. Stopping with SIGTERM while recording leaves a whole video.
 
 ## What only a person can try
 

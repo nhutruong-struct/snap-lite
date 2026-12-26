@@ -749,7 +749,10 @@ impl View {
         new.jpeg_quality = quality;
         new.ask_where_to_save = self.is_on(id::ASK);
         new.notify_after_save = self.is_on(id::NOTIFY);
-        new.capture_cursor = self.is_on(id::CURSOR);
+        // What is not shown stays as it was, for the desktop where it means something.
+        if !self.desktop.pointer_unknown {
+            new.capture_cursor = self.is_on(id::CURSOR);
+        }
         new.include_taskbar = self.is_on(id::TASKBAR);
         new.magnifier = self.is_on(id::MAGNIFIER);
         new.image_stamp = self.chosen(id::IMAGE_STAMP, &StampPlace::ALL);
@@ -1063,6 +1066,15 @@ mod tests {
         click(&mut v, id::MP4);
         click(&mut v, id::MICROPHONE);
         assert_ne!(v.is_on(id::MICROPHONE), before);
+    }
+
+    #[test]
+    fn the_pointer_is_not_offered_where_pictures_never_show_it() {
+        install_for_tests();
+        let desktop = Desktop { pointer_unknown: true, ..Desktop::usual(String::new()) };
+        let v = View::settings(Page::Pictures, 1.0, false, desktop);
+        assert!(v.find(id::CURSOR).is_none());
+        assert!(v.find(id::TASKBAR).is_some() && v.find(id::MAGNIFIER).is_some());
     }
 
     #[test]

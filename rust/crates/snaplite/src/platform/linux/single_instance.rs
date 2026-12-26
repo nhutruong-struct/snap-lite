@@ -9,7 +9,7 @@ use snaplite_core::app::instance;
 use snaplite_core::strings;
 
 use super::bus::value::Value;
-use super::{APP_ID, VERSION, app, bus, dialog, event_loop};
+use super::{APP_ID, VERSION, app, bus, dialog, event_loop, x};
 use crate::recording_control;
 use crate::state::settings;
 
@@ -86,7 +86,11 @@ pub fn answer() {
             "IsRecording" => Some(vec![recording_control::is_recording().into()]),
             "Do" => {
                 let command = m.body.first()?.text()?.to_owned();
-                event_loop::soon(move || app::obey(&command)); // the other copy waits for the answer
+                // The other copy waits for the answer.
+                event_loop::soon(move || {
+                    x::clicked_elsewhere();
+                    app::obey(&command);
+                });
                 Some(vec![])
             }
             _ => None,

@@ -58,6 +58,8 @@ pub struct Desktop {
     pub shows_icons: bool,
     /// Whether it says nothing of clicks in other windows, so that there is nothing to choose about them.
     pub clicks_unknown: bool,
+    /// Whether its pictures of the screen never show the mouse pointer, so that there is nothing to choose about it.
+    pub pointer_unknown: bool,
     /// Whether there is a shortcut to SnapLite on the desktop; `None` where there cannot be one.
     pub shortcut: Option<bool>,
     /// What is known about a newer version.
@@ -71,6 +73,7 @@ impl Desktop {
             keys: if taken.is_empty() { Keys::Work } else { Keys::Taken(taken) },
             shows_icons: true,
             clicks_unknown: false,
+            pointer_unknown: false,
             missing: Vec::new(),
             shortcut: None,
             update: Update::Unknown,
@@ -245,7 +248,7 @@ impl Layout {
             let entry = l.add(Kind::Nav, id::NAV + i, text, Rect::from_size(8, TOP + i * 40, NAV_WIDTH - 16, 36));
             (entry.icon, entry.group) = (Some(icon), i == 0);
         }
-        l.pictures(s);
+        l.pictures(s, desktop.pointer_unknown);
         l.recording(s, desktop.clicks_unknown);
         l.shortcuts(s, &desktop.keys);
         l.general(s, autostart, desktop.shortcut);
@@ -326,7 +329,7 @@ impl Layout {
 
     // ---- the pages
 
-    fn pictures(&mut self, s: &Settings) {
+    fn pictures(&mut self, s: &Settings, pointer_unknown: bool) {
         self.page = Some(Page::Pictures);
         self.card(Some(strings::when_saving()), 5, ROW);
         self.folder(0, id::FOLDER, id::BROWSE, &s.save_folder.to_string_lossy());
@@ -337,11 +340,14 @@ impl Layout {
         self.field(2, Kind::Field, id::QUALITY, &s.jpeg_quality.to_string(), right - 64, right);
         self.switch(3, id::ASK, strings::ask_where_to_save(), s.ask_where_to_save);
         self.switch(4, id::NOTIFY, strings::notify_after_save(), s.notify_after_save);
-        self.card(Some(strings::when_capturing()), 4, ROW);
-        self.switch(0, id::CURSOR, strings::capture_cursor(), s.capture_cursor);
-        self.switch(1, id::TASKBAR, strings::include_taskbar(), s.include_taskbar);
-        self.switch(2, id::MAGNIFIER, strings::show_magnifier(), s.magnifier);
-        self.places(3, id::IMAGE_STAMP, s.image_stamp);
+        let first = i32::from(!pointer_unknown);
+        self.card(Some(strings::when_capturing()), first + 3, ROW);
+        if !pointer_unknown {
+            self.switch(0, id::CURSOR, strings::capture_cursor(), s.capture_cursor);
+        }
+        self.switch(first, id::TASKBAR, strings::include_taskbar(), s.include_taskbar);
+        self.switch(first + 1, id::MAGNIFIER, strings::show_magnifier(), s.magnifier);
+        self.places(first + 2, id::IMAGE_STAMP, s.image_stamp);
     }
 
     fn recording(&mut self, s: &Settings, clicks_unknown: bool) {

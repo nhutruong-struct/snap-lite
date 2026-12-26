@@ -11,6 +11,7 @@ use snaplite_core::overlay::palette::{COLORS, Palette, WIDTHS};
 use snaplite_core::overlay::shapes::{GREEN, RED};
 use snaplite_core::pixels::Bitmap;
 
+use crate::feature::Feature;
 use crate::picture::{self, EXACT, PHOTO};
 use crate::scene::{self, PART};
 use crate::stage::{COMMAND, Done, NONE, Stage, expect, middle, pause, seconds, stamp_places};
@@ -18,6 +19,11 @@ use crate::{platform, video};
 
 /// Odd on purpose: no edge lies on one of a square or of a point.
 const AREA: Rect = Rect::from_size(103, 141, 701, 523);
+/// How many pixels of text are as many as `at_double` at twice the usual size, where they were counted: text grows both ways.
+fn text_pixels(s: &Stage, at_double: usize) -> usize {
+    (at_double as f32 * s.display.scale * s.display.scale / 4.0) as usize
+}
+
 /// All of the picture of the scene.
 fn whole(s: &Stage) -> Rect {
     Rect::from_size(0, 0, s.scene_area().width(), s.scene_area().height())
@@ -200,6 +206,7 @@ fn draw_all(s: &mut Stage, choose: fn(&mut Stage, ButtonId, char) -> Done) -> Do
             // Lets the picture through.
             ButtonId::Marker => changed > 2000 && colored < changed / 10,
             ButtonId::Pixelate => changed > 2000 && colored == 0,
+            ButtonId::Text => colored > text_pixels(s, 150) && changed >= colored,
             _ => colored > 150 && changed >= colored,
         };
         expect(is_drawn, format!("{tool:?}: {changed} pixels changed, {colored} have the colour"))?;
@@ -317,7 +324,8 @@ pub fn text(s: &mut Stage) -> Done {
     s.write(LINES[1])?;
     let typed = finish(s)?;
     let colored = picture::count_colored(&typed, BOARD, BOARD, s.settings.style.color);
-    expect(colored > 1500, format!("only {colored} pixels have the colour of the text"))?;
+    let enough = text_pixels(s, 1500);
+    expect(colored > enough, format!("only {colored} pixels have the colour of the text, not more than {enough}"))?;
 
     // The same by a detour: corrected, and with a letter in the middle that was forgotten.
     place(s)?;
@@ -491,7 +499,7 @@ pub fn magnifier(s: &mut Stage) -> Done {
         pause(seconds(0.5));
         // It repeats the pixels at the mouse, so there are fewer colours than in as much of the scene, and none is where it was.
         let photo = s.photograph(s.on_screen(beside), if on { "with.png" } else { "without.png" })?;
-        let changed = picture::count_changed(&photo, beside, beside, PHOTO);
+        let changed = overlay_changed(&photo, beside);
         s.leave_overlay()?;
         let share = changed * 100 / photo.len();
         expect(
@@ -500,6 +508,16 @@ pub fn magnifier(s: &mut Stage) -> Done {
         )?;
     }
     Ok(())
+}
+
+/// How many pixels of a part of the scene the open overlay shows otherwise than it shows the scene. That is bright where the overlay knows
+/// the scene as the window under the mouse, and else dimmed.
+fn overlay_changed(photo: &Bitmap, part: Rect) -> usize {
+    if platform::missing(Feature::PickWindows).is_none() {
+        picture::count_changed(photo, part, part, PHOTO)
+    } else {
+        picture::count_changed_dimmed(photo, part, part, PHOTO)
+    }
 }
 
 /// The dashed lines through the mouse that go all over the display, and the plus where they meet.
@@ -514,7 +532,7 @@ pub fn crosshair(s: &mut Stage) -> Done {
     for (part, name) in along.into_iter().zip(["across.png", "down.png"]) {
         for (part, is_line) in [(part, true), (part.offset(20, 20), false)] {
             let photo = s.photograph(s.on_screen(part), name)?;
-            let changed = picture::count_changed(&photo, part, part, PHOTO);
+            let changed = overlay_changed(&photo, part);
             let length = part.width().max(part.height()) as usize;
             expect(
                 (changed > length / 2) == is_line,

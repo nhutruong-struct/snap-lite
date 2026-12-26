@@ -239,6 +239,11 @@ pub fn capture(area: Rect, with_pointer: bool) -> Result<Bitmap, String> {
 
 thread_local!(static KWIN_SHOWS: Cell<bool> = const { Cell::new(false) });
 
+/// Whether pictures of the screen can show the mouse pointer. On Wayland only KWin draws it in; the portal, which GNOME has, does not.
+pub fn shows_pointer() -> bool {
+    !is_wayland() || super::bus::is_there("org.kde.KWin")
+}
+
 /// Whether the screen can be looked at several times a second. On Wayland that is so where KWin hands out pictures, as far as the last
 /// one tells; other desktops flash or ask the user every time.
 pub fn can_watch() -> bool {

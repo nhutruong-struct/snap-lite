@@ -132,6 +132,11 @@ pub fn clicks_unknown() -> bool {
     platform::missing(Feature::Clicks).is_some()
 }
 
+/// Nor about the pointer in pictures where the system leaves it out.
+pub fn pointer_unknown() -> bool {
+    platform::missing(Feature::PointerInPictures).is_some()
+}
+
 impl Stage {
     // ---- the app
 
@@ -223,13 +228,15 @@ impl Stage {
         let is_beside = platform::displays().iter().any(is_on_screen);
         self.move_mouse(if is_beside { beside } else { Point::new(area.r - 2, area.b - 2) })?;
         self.scene = Some(Scene::show(area, scrolls)?);
+        wait_for("the scene does not show", seconds(10.0), || self.shows_scene(area))
+    }
+
+    /// Its colours at the edge: then all of it is there.
+    fn shows_scene(&self, area: Rect) -> Option<()> {
         let file = self.folder.join("scene.png");
-        // Its colours at the edge: then all of it is there.
-        wait_for("the scene does not show", seconds(10.0), || {
-            platform::photograph(Rect::from_size(area.l, area.t + 200, 200, 100), &file).ok()?;
-            let photo = picture::from_png(&fs::read(&file).ok()?).ok()?;
-            picture::expect_scene(&photo, Rect::from_size(0, 200, 200, 100), &[], picture::PHOTO).ok()
-        })
+        platform::photograph(Rect::from_size(area.l, area.t + 200, 200, 100), &file).ok()?;
+        let photo = picture::from_png(&fs::read(&file).ok()?).ok()?;
+        picture::expect_scene(&photo, Rect::from_size(0, 200, 200, 100), &[], picture::PHOTO).ok()
     }
 
     pub fn hide_scene(&mut self) {
@@ -311,6 +318,13 @@ impl Stage {
 
     /// Only for shortcuts of the whole system. Other keys go to the app in front, so they need [`Self::key`].
     pub fn shortcut(&self, shortcut: Hotkey) {
+        let s = &self.settings;
+        let named = [(s.region_hotkey, "capture"), (s.screen_hotkey, "screen"), (s.record_hotkey, "record"), (s.pause_hotkey, "pause")];
+        if let Some((_, name)) = named.iter().find(|n| n.0 == shortcut)
+            && platform::shortcut_by_desktop(name)
+        {
+            return;
+        }
         if let Some(key) = shortcut.key {
             platform::press_key(key, shortcut.modifiers);
         }
@@ -382,7 +396,13 @@ impl Stage {
     }
 
     pub fn wait_until_overlay_closed(&self) -> Done {
-        wait_for("the overlay stays open", PATIENCE, || (!self.is_overlay_open()).then_some(()))
+        wait_for("the overlay stays open", PATIENCE, || (!self.is_overlay_open()).then_some(()))?;
+        // A desktop that puts the windows together may show it a little longer, a slow one much longer: the next picture of the screen
+        // would have it in. Where something else now covers the scene, that is never seen, and the scenario goes on.
+        if let Some(area) = self.scene.as_ref().map(|s| s.area) {
+            let _ = wait_for("", seconds(1.0), || self.shows_scene(area));
+        }
+        Ok(())
     }
 
     // ---- the overlay
@@ -630,6 +650,12 @@ impl Stage {
         wait_for("the icon is not there", PATIENCE, || self.process.and_then(platform::tray_icon))
     }
 
+    /// Does what the user does to the icon instead of opening its menu: a click, or where a click opens the menu, what the system has
+    /// for that.
+    pub fn click_tray_icon(&mut self, icon: Point) -> Done {
+        self.click_with(Button::Left, icon, platform::clicks_on_tray_icon())
+    }
+
     /// In a menu that has just opened.
     pub fn choose_entry(&self, down: usize) -> Done {
         pause(seconds(0.5));
@@ -644,7 +670,8 @@ impl Stage {
 
     pub fn settings_layout(&self) -> Layout {
         let shortcut = platform::missing(Feature::DesktopShortcut).is_none().then_some(false);
-        let desktop = Desktop { clicks_unknown: clicks_unknown(), shortcut, ..Desktop::usual(String::new()) };
+        let desktop =
+            Desktop { clicks_unknown: clicks_unknown(), pointer_unknown: pointer_unknown(), shortcut, ..Desktop::usual(String::new()) };
         Layout::settings(&self.settings, false, "", &desktop)
     }
 

@@ -3,12 +3,38 @@
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(not(any(target_os = "macos", windows)), path = "none.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), path = "none.rs")]
 mod system;
 
 use snaplite_core::geometry::Rect;
 
 pub use system::*;
+
+/// How many clicks on the icon in the tray do what the app does on a click there; the menu is for the right button.
+#[cfg(not(target_os = "linux"))]
+pub fn clicks_on_tray_icon() -> i64 {
+    1
+}
+
+/// Does what a shortcut of SnapLite named so on its command line does, where the desktop keeps the keys and the user gives one to that
+/// command in its settings. False where SnapLite takes its keys itself.
+#[cfg(not(target_os = "linux"))]
+pub fn shortcut_by_desktop(_name: &str) -> bool {
+    false
+}
+
+/// When the user last allowed an app pictures of the screen, where the system asks for each recording. `None` where it does not ask.
+#[cfg(not(target_os = "linux"))]
+pub fn desktop_answered() -> Option<std::time::Instant> {
+    None
+}
+
+/// The scene stays on top, so that nothing covers what is photographed; no window of a user does that unless the user wants it.
+/// Where the desktop then lets no new window of another program come over it, and the app cannot bring one forward, the scene
+/// stops staying on top before such a window is to come. Nothing to do elsewhere.
+#[cfg(not(target_os = "linux"))]
+pub fn let_others_come_forward() {}
 
 /// A display.
 #[derive(Clone, Copy, Debug)]

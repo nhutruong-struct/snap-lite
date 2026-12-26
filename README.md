@@ -124,8 +124,10 @@ For other systems there is an archive. Its `install.sh` installs SnapLite for yo
 | Long screenshots | ✔ | ✔ | – |
 | Record the screen | ✔ | asks at first which screen | asks at first which screen |
 | A ring or a sound for every click in a video | ✔ | – | – |
+| The mouse pointer in pictures | ✔ | ✔ | – (in videos ✔) |
 
-- GNOME on Wayland tells no app where the windows of others are, so there you drag over what you want. It also flashes or asks for every picture of the screen, which leaves no way to look at it several times a second for a long one.
+- GNOME on Wayland tells no app where the windows of others are, so there you drag over what you want. It also flashes or asks for every picture of the screen, which leaves no way to look at it several times a second for a long one. Its pictures never show the mouse pointer, so SnapLite does not offer it for pictures there; videos still show it.
+- On GNOME on Wayland the window that asks where to save, and the folder with a new video, open behind pinned pictures, which stay on top, and then without the keyboard: click them. For the first, pressing the shortcut again goes back to the area.
 - The bar of a long screenshot goes beside the area too. When that is the full screen, the picture ends at the bar.
 - Browsers keep their parts to themselves on Linux, so their whole window is selected. On Wayland, apps made with Qt, which most apps of KDE are, tell theirs only while accessibility is switched on: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`. The same with `false` switches it off again.
 - Recording needs GStreamer, which most desktops have. Without an encoder for H.264 the video is a WebM file instead of an MP4. On Ubuntu, `gstreamer1.0-plugins-ugly` has such an encoder; on Fedora, `gstreamer1-plugin-openh264`. A video has the size of the area: small ones are not enlarged as on Windows.
@@ -134,7 +136,7 @@ For other systems there is an archive. Its `install.sh` installs SnapLite for yo
 - Where a desktop does not let apps have shortcuts, let a key of your choice run `snaplite --capture`. `snaplite --help` lists the others.
 - Vietnamese, Japanese and other input methods work through IBus and Fcitx.
 - Settings are stored in `~/.config/SnapLite/settings.ini`.
-- Tested on Ubuntu 24.04 with X11, KDE Plasma 5.27 and GNOME 46, all of them in a container. A real computer, newer desktops such as KDE Plasma 6, Fedora and the encoders of graphics cards have not been tested yet.
+- Tested on Ubuntu 24.04 with X11, KDE Plasma 5.27 and GNOME 46, the latter with X11 and with Wayland and with one and two monitors, all of them on a virtual screen in a container. A real computer, newer desktops such as KDE Plasma 6, Fedora and the encoders of graphics cards have not been tested yet.
 
 ## Usage
 
@@ -240,7 +242,7 @@ Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all
 
    SnapLite remembers your choices for the next recording.
 3. Click the red button or press `Enter`. The countdown runs in the middle of the area, then recording begins.
-4. A small bar next to the area shows the time, with icons to pause, to stop and to discard. If it is in your way, drag it somewhere else by the dots at its left end. It is not in the video.
+4. A small bar next to the area shows the time, with icons to pause, to stop and to discard. If it is in your way, drag it somewhere else by the dots at its left end. It is not in the video, except on Linux where you drag it over the area.
    - **Pause:** `Ctrl+Shift+PrtSc` does the same, and goes on again. What happens during a pause is left out, sound included.
    - **Discard:** SnapLite pauses, plays the warning sound of the system and asks whether to discard the video or to go on. Neither the question nor its sound is in the video.
 5. To stop, click the red button, click the tray icon, or press `Ctrl+PrtSc` again. The folder opens with the new video selected.

@@ -180,9 +180,9 @@ pub fn update_state(update: &Update) -> String {
             )
         }
         Update::Handed(version) => tf!(
-            "Install the package of {version} that has just opened, then open SnapLite again.",
-            "Cài gói {version} vừa mở ra, rồi mở lại SnapLite.",
-            "開いた {version} のパッケージをインストールし、SnapLite を開き直してください。"
+            "Install the package of {version}, which is in your Downloads folder, then open SnapLite again.",
+            "Cài gói {version} trong thư mục Tải về, rồi mở lại SnapLite.",
+            "ダウンロード フォルダーの {version} パッケージをインストールし、SnapLite を開き直してください。"
         ),
         Update::Offline => t(
             "GitHub cannot be reached. Check the connection to the internet.",

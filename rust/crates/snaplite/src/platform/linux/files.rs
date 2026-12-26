@@ -83,6 +83,12 @@ pub fn show(file: &Path) {
     const SERVICE: &str = "org.freedesktop.FileManager1";
     let uris = texts(&[&portal::uri_of(file)]);
     let folder = file.parent().map(Path::to_owned);
+    // A window that the user asked for, which GNOME leaves without the keyboard behind a window that stays in front, such as a pin.
+    if let Some(name) = folder.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned())
+        && !super::screen::is_wayland()
+    {
+        super::x::bring_forward_next(move |w| super::x::process_of(w) != Some(std::process::id()) && super::x::title_of(w).contains(&name));
+    }
     bus::ask(SERVICE, "/org/freedesktop/FileManager1", SERVICE, "ShowItems", vec![uris, "".into()], move |shown| {
         if let (Err(_), Some(folder)) = (shown, folder) {
             open(&folder.to_string_lossy());

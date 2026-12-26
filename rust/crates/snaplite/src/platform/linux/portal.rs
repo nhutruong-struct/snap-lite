@@ -29,6 +29,13 @@ pub enum Refusal {
     Failed(String),
 }
 
+thread_local!(static GIVEN_UP: Cell<bool> = const { Cell::new(false) });
+
+/// Stops waiting for what is asked now, as if the user had cancelled it; what the desktop shows for it goes away.
+pub fn give_up() {
+    GIVEN_UP.set(true);
+}
+
 /// A name for something that is asked for; no two are the same.
 pub fn new_token() -> String {
     thread_local!(static COUNT: Cell<u32> = const { Cell::new(0) });
@@ -61,22 +68,40 @@ pub fn request(
     about.push(("handle_token", token.as_str().into()));
     body.push(options(about));
     let interface = format!("org.freedesktop.portal.{interface}");
-    bus::call(DESKTOP, PATH, &interface, member, body).map_err(Refusal::Failed)?;
+    // Its dialog is a window of the desktop, which GNOME leaves without the keyboard behind a window that stays in front, such as a pin.
+    let shows_dialog = interface.ends_with(".FileChooser") && !super::screen::is_wayland();
+    if shows_dialog {
+        super::x::bring_forward_next(|w| super::x::process_of(w).is_some_and(is_desktop_program));
+    }
+    let asked = bus::call(DESKTOP, PATH, &interface, member, body);
+    if asked.is_err() && shows_dialog {
+        super::x::stop_looking();
+    }
+    asked.map_err(Refusal::Failed)?;
     let until = now() + patience * SECOND;
     let timer = Timer::new();
     if patience > 0 {
         timer.start(patience as u32 * 1000, || ()); // only to wake up
     }
-    event_loop::run_until(|| answer.borrow().is_some() || (patience > 0 && now() > until));
+    GIVEN_UP.set(false);
+    event_loop::run_until(|| answer.borrow().is_some() || GIVEN_UP.get() || (patience > 0 && now() > until));
     timer.stop();
+    if shows_dialog {
+        super::x::stop_looking();
+    }
     drop(listening);
     if answer.borrow().is_none() {
         // Nobody waits any more: what the desktop asks the user goes away.
         bus::tell(DESKTOP, &path, REQUEST, "Close", vec![]);
     }
+    if GIVEN_UP.replace(false) && answer.borrow().is_none() {
+        return Err(Refusal::Cancelled);
+    }
     match answer.take() {
         Some((0, results)) => Ok(results),
         Some((1, _)) => Err(Refusal::Cancelled),
+        // A dialog for files that is closed with Escape or its button has ended in another way to GNOME, but the user wanted nothing.
+        Some((2, _)) if interface.ends_with(".FileChooser") => Err(Refusal::Cancelled),
         Some((code, _)) => Err(Refusal::Failed(format!("{member}: the desktop answered {code}"))),
         None => Err(Refusal::Failed(format!("{member}: no answer"))),
     }
@@ -92,6 +117,14 @@ pub fn version(interface: &str) -> i64 {
 /// that are installed have a name.
 pub fn introduce() {
     let _ = bus::call(DESKTOP, PATH, "org.freedesktop.host.portal.Registry", "Register", vec![super::APP_ID.into(), options(vec![])]);
+}
+
+/// Whether a process is the one of the desktop that shows the dialogs of portals for apps.
+fn is_desktop_program(process: u32) -> bool {
+    let command = fs::read(format!("/proc/{process}/cmdline")).unwrap_or_default();
+    let program = command.split(|&b| b == 0).next().unwrap_or_default();
+    let name = program.rsplit(|&b| b == b'/').next().unwrap_or_default();
+    name.starts_with(b"xdg-desktop-portal")
 }
 
 // ---- files

@@ -178,15 +178,11 @@ fn fetch(address: &str, to: Option<&Path>) -> io::Result<Vec<u8>> {
         // Some Linux systems come with the other one.
         Err(e) if e.kind() == io::ErrorKind::NotFound && cfg!(target_os = "linux") => {
             let mut wget = Command::new("wget");
-            wget.args([
-                "--no-config",
-                "--quiet",
-                "--https-only",
-                "--tries=1",
-                "--timeout=30",
-                "--user-agent=SnapLite",
-                "--output-document",
-            ]);
+            wget.args(["--no-config", "--quiet"]);
+            if other_place().is_none() {
+                wget.arg("--https-only");
+            }
+            wget.args(["--tries=1", "--timeout=30", "--user-agent=SnapLite", "--output-document"]);
             wget.arg(to.unwrap_or(Path::new("-"))).arg(address);
             run(&mut wget)?
         }

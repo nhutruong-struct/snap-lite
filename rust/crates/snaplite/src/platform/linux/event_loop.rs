@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::os::fd::{AsRawFd, RawFd};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use x11rb::connection::Connection;
@@ -47,6 +48,29 @@ fn waker() -> [RawFd; 2] {
         unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) };
         ends
     })
+}
+
+static IS_ASKED_TO_END: AtomicBool = AtomicBool::new(false);
+static WAKER_IN: AtomicI32 = AtomicI32::new(-1);
+
+/// When the session ends, or somebody asks the program to end, it ends as from its menu, and keeps what the user chose meanwhile.
+pub fn end_when_asked() {
+    extern "C" fn asked(_: libc::c_int) {
+        IS_ASKED_TO_END.store(true, Ordering::Relaxed);
+        // SAFETY: writing to a pipe is all a signal may do, and does here.
+        unsafe { libc::write(WAKER_IN.load(Ordering::Relaxed), [0u8].as_ptr().cast(), 1) };
+    }
+    WAKER_IN.store(waker()[1], Ordering::Relaxed);
+    let handler = asked as extern "C" fn(libc::c_int) as libc::sighandler_t;
+    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        // SAFETY: the handler only does what a signal may.
+        let before = unsafe { libc::signal(signal, handler) };
+        // Started with `nohup`, it goes on when its terminal closes.
+        if before == libc::SIG_IGN {
+            // SAFETY: as it was.
+            unsafe { libc::signal(signal, libc::SIG_IGN) };
+        }
+    }
 }
 
 /// Has the main thread do something. May be called from every thread.
@@ -132,6 +156,10 @@ pub fn run_briefly(ms: u32, is_done: impl Fn() -> bool) {
 }
 
 fn step() {
+    // Once: what is still to be done while it ends may run the loop again.
+    if IS_ASKED_TO_END.swap(false, Ordering::Relaxed) {
+        quit();
+    }
     run_timers();
     if IS_OVER.get() {
         return;
@@ -200,8 +228,10 @@ fn read_events() {
 fn handle_event() -> bool {
     read_events();
     let Some(event) = WAITING.with_borrow_mut(VecDeque::pop_front) else { return false };
-    if let Event::MappingNotify(_) = event {
-        super::keys::forget_layout();
+    match &event {
+        Event::MappingNotify(_) => super::keys::forget_layout(),
+        Event::MapNotify(e) => super::x::mapped(e.window),
+        _ => {}
     }
     super::clipboard::see(&event);
     let handler = window_of(&event).and_then(|window| WINDOWS.with_borrow(|all| all.get(&window).cloned()));

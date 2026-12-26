@@ -25,7 +25,7 @@ use super::picture::Picture as Shown;
 use super::regions::Accessibility;
 use super::screen::OpenWindow;
 use super::x::{self, Kind, x};
-use super::{app, dialog, files, input_method, keys, local_time, mouse, pin, screen, scroll_capture, settings_window, trim_memory};
+use super::{app, dialog, files, input_method, keys, local_time, mouse, pin, portal, screen, scroll_capture, settings_window, trim_memory};
 use crate::export::Picture;
 use crate::regions::RegionFinder;
 use crate::state::settings;
@@ -96,6 +96,13 @@ pub fn is_open() -> bool {
     HANDLE.get() != 0 || IS_OPENING.get()
 }
 
+/// Back to the overlay from the dialog for saving, which the user may not find any more: on Wayland the desktop puts it behind.
+pub fn stop_asking() {
+    if with(|w| w.dialog_open) == Some(true) {
+        portal::give_up();
+    }
+}
+
 pub fn open(purpose: Purpose) -> Result<(), String> {
     if is_open() {
         return Ok(());
@@ -156,9 +163,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let p = mouse();
     act_on_input(|o, at| o.mouse_move(at(p), false));
     x::show(window);
-    if is_managed {
-        spread(window);
-    } else {
+    if !is_managed {
         repaint(area.offset(-area.l, -area.t)); // at once, not when the screen asks for it
     }
     take_input();
@@ -180,7 +185,7 @@ fn fill_the_screen(window: u32) {
     );
 }
 
-/// Over all monitors, not only over one of them. Said once the desktop knows the window.
+/// Over all monitors, not only over one of them. Said once the desktop shows the window.
 fn spread(window: u32) {
     if let Some([top, bottom, left, right]) = screen::outer_monitors() {
         x().ask(window, x().atoms._NET_WM_FULLSCREEN_MONITORS, [top, bottom, left, right, 1]);
@@ -401,6 +406,10 @@ fn save(area: Rect) {
     with(|w| w.dialog_open = false);
     let Some((path, format)) = target else {
         if HANDLE.get() == window {
+            // A hidden window has lost its state to the desktop, which would show it again as a window in the free part of the screen.
+            if screen::is_wayland() {
+                fill_the_screen(window);
+            }
             x::show(window);
             take_input();
         }
@@ -466,6 +475,8 @@ fn on_event(event: &Event) {
             trace::mark(&format!("the desktop made it {} x {}", e.width, e.height));
         }
         Event::ClientMessage(e) if e.data.as_data32()[0] == x().atoms.WM_DELETE_WINDOW => close(),
+        // The desktop forgets what it is asked about a window that it does not show yet.
+        Event::MapNotify(e) if screen::is_wayland() => spread(e.window),
         _ => {}
     }
 }
