@@ -52,6 +52,7 @@ fn of_ending(end: RecordingEnd) -> By {
         RecordingEnd::DiskFull => Hand("it needs a disk that is nearly full"),
         RecordingEnd::Failed | RecordingEnd::CutShort => Hand("the system has to fail"),
         RecordingEnd::NoMediaFoundation => Hand("it needs an edition of Windows without Media Foundation"),
+        RecordingEnd::EncoderBusy => Scenario("other_recorder"),
     }
 }
 

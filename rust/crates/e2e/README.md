@@ -64,7 +64,8 @@ each step can be tried before the next one:
 2. `displays`, `photograph`, `show_scene`. `show_scene` fails by itself if the pixels are not those of the scene.
 3. Mouse, keys and the clipboard. Now `copy`, `save` and `draw_keys` have to pass.
 4. `windows`, `tray_icon`, `front_title`, `close_front_window`: now the pins, the settings and the menus.
-5. `play`, `usage`: now the videos and `resources`.
+5. `play`, `usage`, `record_beside`: now the videos and `resources`. Without a program that records the screen by a command,
+   `missing` leaves out `Feature::OtherRecorder`.
 
 Then run everything, and find out for each failure whether the driver, the scenario or SnapLite is wrong. Look at `failed.png` first. Fix
 what is wrong there; do not make a check weaker to get past it. If SnapLite is wrong, fix the app and keep the scenario.

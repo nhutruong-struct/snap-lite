@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use std::process::{Command, exit};
+use std::process::{Command, Stdio, exit};
 use std::ptr::NonNull;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -519,6 +519,12 @@ pub fn picture_on_clipboard() -> Option<Vec<u8>> {
 
 pub fn play(file: &Path) -> Result<std::process::Child, String> {
     Command::new("/usr/bin/afplay").arg(file).spawn().map_err(|e| e.to_string())
+}
+
+/// Records the main display until it is killed, with the program that macOS has for that.
+pub fn record_beside(file: &Path) -> Result<std::process::Child, String> {
+    let mut recorder = Command::new("/usr/sbin/screencapture");
+    recorder.args(["-v", "-x", "-V", "120", "-D", "1"]).arg(file).stdin(Stdio::null()).spawn().map_err(|e| e.to_string())
 }
 
 // ---- the scene

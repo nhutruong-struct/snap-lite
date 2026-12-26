@@ -185,12 +185,22 @@ pub enum RecordingEnd {
     CutShort,
     /// Windows has no Media Foundation (N editions without the Media Feature Pack), so nothing can be recorded.
     NoMediaFoundation,
+    /// Another program that records has the encoder of the computer for itself. What was encoded before is in the file.
+    EncoderBusy,
 }
 
 impl RecordingEnd {
     /// In the order of their numbers.
-    pub const ALL: [Self; 7] =
-        [Self::Saved, Self::DisplayChanged, Self::DiskFull, Self::Failed, Self::NothingRecorded, Self::CutShort, Self::NoMediaFoundation];
+    pub const ALL: [Self; 8] = [
+        Self::Saved,
+        Self::DisplayChanged,
+        Self::DiskFull,
+        Self::Failed,
+        Self::NothingRecorded,
+        Self::CutShort,
+        Self::NoMediaFoundation,
+        Self::EncoderBusy,
+    ];
 }
 
 /// What the user is told about a recording that goes ahead anyway: sound that could not be recorded, a smaller video.

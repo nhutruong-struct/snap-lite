@@ -100,6 +100,7 @@ macOS asks for these permissions, each of them once:
 - Browsers made from Chromium, such as Chrome and Edge, need two to three seconds in every capture before the parts of a page light up.
 - A video shows one display. For an area on two of them, that is the display with more of it, and the rest is left out.
 - While something is recorded, macOS shows its own sign in the menu bar. Stopping there ends the video, and it is kept.
+- If another app starts to record the screen while SnapLite makes an MP4, macOS may give the video encoder to that app. SnapLite then ends the recording after a few seconds, keeps what it has and tells you why. If the other app was there first, SnapLite records all the same and uses more of the processor.
 - Videos go to `Movies/SnapLite`, pictures to `Pictures/SnapLite`, and the settings are in `~/Library/Application Support/SnapLite/settings.ini`.
 - Tested on one Mac with macOS 27 and two displays. Older versions, and displays with one pixel for each point, have not been tested yet.
 

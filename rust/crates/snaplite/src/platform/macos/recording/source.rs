@@ -249,15 +249,16 @@ impl Source {
         pictures.front().map(|p| p.1.clone())
     }
 
-    /// The screen at a moment that is [`LATENCY`] ago. `None` before the first picture.
-    pub fn picture(&mut self, moment: i64) -> Option<Picture> {
+    /// The screen at a moment that is [`LATENCY`] ago. `None` before the first picture. `copy` is for somebody who keeps many of them:
+    /// macOS has only a few.
+    pub fn picture(&mut self, moment: i64, copy: bool) -> Option<Picture> {
         let latest = self.shown_at(moment)?;
         let mut rings = [(Point::default(), 0); click_rings::MOST];
         let count = self.extras.rings.as_ref().map_or(0, |r| r.at(moment, &mut rings));
         let has_stamp = self.extras.stamp != StampPlace::None;
         let watermark = &mut self.extras.watermark;
         watermark.fit(Rect::new(0, 0, self.plan.width, self.plan.height), self.scale);
-        if count == 0 && !has_stamp && watermark.is_empty() {
+        if !copy && count == 0 && !has_stamp && watermark.is_empty() {
             return Some(latest);
         }
         // The one of macOS stays as it is: it may be the next one too.

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::Child;
 use std::time::Instant;
 
 use snaplite_core::geometry::{Point, Rect, scaled};
@@ -384,6 +385,20 @@ pub fn show_in_folder(s: &mut Stage) -> Done {
     close_folder(&s.settings.video_folder)
 }
 
+/// Reads and closes a message that has come by itself. It does not take the keys away from what the user is typing into, so Enter would
+/// go there. A shortcut of SnapLite brings it to the front.
+fn close_message(s: &mut Stage, what_if_none: &str) -> Done {
+    let dialog = s.wait_for_window(what_if_none)?;
+    for shortcut in [s.settings.region_hotkey, s.settings.record_hotkey] {
+        s.shortcut(shortcut);
+        pause(seconds(1.0));
+        expect(!s.is_overlay_open(), "an overlay opens over the message")?;
+    }
+    expect(s.windows().contains(&dialog), "the message is gone")?;
+    s.key(Key::Enter, NONE)?;
+    s.wait_for_no_window("Enter does not close the message")
+}
+
 pub fn killed(s: &mut Stage) -> Done {
     if cfg!(windows) {
         // A window on the whole screen is to Windows what a game or a presentation is: it holds notifications back, and SnapLite has
@@ -412,18 +427,81 @@ pub fn killed(s: &mut Stage) -> Done {
     }
     // And it tells the user. An overlay would not hear of the mouse meanwhile, so there is none.
     let what = "it does not tell that the recording has ended";
-    let dialog = s.wait_for_window(what)?;
-    for shortcut in [s.settings.region_hotkey, s.settings.record_hotkey] {
-        s.shortcut(shortcut);
-        pause(seconds(1.0));
-        expect(!s.is_overlay_open(), "an overlay opens over the message")?;
-    }
-    expect(s.windows().contains(&dialog), "the message is gone")?;
-    s.key(Key::Enter, NONE)?;
-    s.wait_for_no_window("Enter does not close the message")?;
+    close_message(s, what)?;
     // And the next one works.
     s.film(AREA, 1.0)?;
     expect(s.videos().len() == 2, "nothing can be recorded afterwards")
+}
+
+/// Records the whole screen for as long as this lives.
+struct OtherRecorder(Child);
+
+impl OtherRecorder {
+    fn start(s: &Stage) -> Result<Self, String> {
+        let other = Self(platform::record_beside(&s.folder.join("other.mov"))?);
+        pause(seconds(2.5));
+        Ok(other)
+    }
+}
+
+impl Drop for OtherRecorder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// macOS may give the encoder to one of them alone.
+pub fn other_recorder(s: &mut Stage) -> Done {
+    begin(s)?;
+    let other = OtherRecorder::start(s)?;
+    let file = s.film(AREA, 3.0)?;
+    let video = video::read(&file, AREA)?;
+    let different = 1 + video.numbers.windows(2).filter(|n| n[1] > n[0]).count();
+    expect(different >= 60, format!("only {different} different frames in 3 s beside another recorder"))?;
+    video.expect_scene(&[], LOSSY)?;
+    drop(other);
+
+    // One that begins later may take the encoder away. SnapLite either goes on or says why it stops; it never hangs.
+    s.record(AREA)?;
+    s.wait_for_first_frame(8.0)?;
+    pause(seconds(2.0));
+    let other = OtherRecorder::start(s)?;
+    let begin = Instant::now();
+    while s.recorder().is_some() && begin.elapsed() < seconds(12.0) {
+        pause(seconds(0.2));
+    }
+    let went_on = s.recorder().is_some();
+    println!("      with another one that began later, {}", if went_on { "it went on" } else { "it stopped by itself" });
+    let file = if went_on { s.stop_recording()? } else { s.finished_video()? };
+    drop(other);
+    let video = video::read(&file, AREA)?;
+    let different = 1 + video.numbers.windows(2).filter(|n| n[1] > n[0]).count();
+    // Of the 2 s before, or of all the time.
+    let least = if went_on { 200 } else { 45 };
+    expect(different >= least, format!("only {different} different frames"))?;
+    video.expect_scene(&[], LOSSY)?;
+    if !went_on {
+        close_message(s, "it does not tell why it has stopped")?;
+    }
+
+    // Stopping works at once, also while the encoder has something left that it does not give back.
+    s.record(AREA)?;
+    s.wait_for_first_frame(8.0)?;
+    pause(seconds(1.0));
+    let other = OtherRecorder::start(s)?;
+    let begin = Instant::now();
+    s.stop_recording()?;
+    let time = begin.elapsed().as_secs_f32();
+    println!("      stopping took {time:.1} s");
+    expect(time < 4.0, format!("stopping took {time:.1} s"))?;
+    drop(other);
+    pause(seconds(1.0));
+    if !s.windows().is_empty() {
+        close_message(s, "the message is gone")?;
+    }
+    s.film(AREA, 1.0)?;
+    expect(s.videos().len() == 4, "nothing can be recorded afterwards")
 }
 
 pub fn exit(s: &mut Stage) -> Done {

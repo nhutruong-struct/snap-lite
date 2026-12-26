@@ -98,5 +98,7 @@ pub const ALL: &[Scenario] = &[
     case("tray_recording", "pausing and stopping with the icon", videos::tray).needs(&[Feature::Mp4, Feature::TrayIcon]),
     case("show_video", "the folder of a finished video opens", videos::show_in_folder).needs(VIDEO),
     case("recorder_killed", "a video still plays when the recorder is killed", videos::killed).needs(VIDEO),
+    case("other_recorder", "while another program records, and when one begins to", videos::other_recorder)
+        .needs(&[Feature::Mp4, Feature::OtherRecorder]),
     case("exit_recording", "a video still plays when SnapLite is closed", videos::exit).needs(VIDEO),
 ];

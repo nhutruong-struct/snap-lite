@@ -867,6 +867,20 @@ pub fn display_changed_title() -> &'static str {
 pub fn disk_full_title() -> &'static str {
     t("Recording stopped: the disk is almost full", "Đã dừng quay vì ổ đĩa sắp đầy", "ディスクの空きが少ないため録画を停止しました")
 }
+pub fn encoder_busy_title() -> &'static str {
+    t(
+        "Recording stopped: another app is recording too",
+        "Đã dừng quay vì ứng dụng khác cũng đang quay",
+        "ほかのアプリも録画中のため録画を停止しました",
+    )
+}
+pub fn encoder_busy_text() -> &'static str {
+    t(
+        "The other app has the video encoder of this computer for itself. Stop it there, then record again.",
+        "Ứng dụng kia đang chiếm bộ mã hóa video của máy. Hãy dừng quay ở đó rồi quay lại.",
+        "そのアプリが動画エンコーダーを占有しています。そちらを停止してから、もう一度録画してください。",
+    )
+}
 pub fn recording_failed_title() -> &'static str {
     t("The recording failed", "Không quay được video", "録画できませんでした")
 }

@@ -163,6 +163,11 @@ pub fn play(_file: &Path) -> Result<Child, String> {
     Err(NOTHING_HERE.into())
 }
 
+/// Records the whole screen until it is killed, with another program than SnapLite. For `Feature::OtherRecorder`.
+pub fn record_beside(_file: &Path) -> Result<Child, String> {
+    Err(NOTHING_HERE.into())
+}
+
 /// Shows a window without a frame in front of all others, whose pixels are those of the screen, and which does not take the keys.
 /// `paint` always gets the same picture, 60 times a second, and the number of the frame. `part` is the place in it of a control that
 /// cannot be seen, but that programs for people who cannot see the screen are told about. Never returns.

@@ -236,6 +236,10 @@ impl RecordingReport {
             RecordingEnd::NoMediaFoundation => {
                 report(strings::no_media_foundation_title(), strings::no_media_foundation_text().into(), true, false)
             }
+            RecordingEnd::EncoderBusy => {
+                let saved = if exists { format!("\n{}", strings::saved_text(&name)) } else { String::new() };
+                report(strings::encoder_busy_title(), strings::encoder_busy_text().to_owned() + &saved, true, exists)
+            }
             RecordingEnd::NothingRecorded => None,
         }
     }
@@ -523,6 +527,14 @@ mod tests {
         assert!(r.title.contains(missing));
         assert!(r.text.contains(missing));
         assert_eq!(r.file, None);
+    }
+
+    #[test]
+    fn when_another_app_has_the_encoder_the_user_is_told_and_keeps_what_there_is() {
+        let r = report(RecordingEnd::EncoderBusy, RecordingIssues::NONE, "a.mp4", true).unwrap();
+        assert!(r.text.contains(strings::encoder_busy_text()) && r.text.contains("a.mp4") && r.warning);
+        assert_eq!(r.file.as_deref(), Some(Path::new("a.mp4")));
+        assert_eq!(report(RecordingEnd::EncoderBusy, RecordingIssues::NONE, "a.mp4", false).unwrap().file, None);
     }
 
     #[test]

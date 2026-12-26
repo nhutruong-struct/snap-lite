@@ -120,6 +120,7 @@ Pictures and videos
 - `SCStreamErrorCode.UserStopped` means that the user pressed Stop in the menu bar of the system **[checked]**. Save the video as usual; it is no error.
 - Do not raise `queueDepth` above 8 **[checked]**, and give pictures back quickly: a stream without free ones stands still.
 - What `Mp4Writer::describe` wants: for H.264 the content of `avcC`, which is among the extensions of the format description of the first encoded frame; for AAC two bytes, `11 90` for the usual profile with 48 kHz and two channels. The cookie of `AudioConverter` is not that, but a box around it.
+- While another program records the screen, as the recorder of macOS does, the hardware encoder gives SnapLite nothing back, or a picture a second, until that program ends **[checked]**. Without a picture after half a second, the encoder on the processor takes over; it keeps some 15 pictures inside, so it needs copies. Later in a file that is impossible, so the recording ends after 5 seconds and says why. Never wait for `CompleteFrames` without a limit. Test: `other_recorder`.
 - The encoder for AAC puts silence in front, about 44 ms. Leave it out, or the sound comes late. Test: a click with ring and click sound, looked at frame by frame.
 - Sound of the computer comes with one buffer per channel, the mixer wants them interleaved. The microphone may have another rate or one channel only.
 - Pictures from a Retina display need their resolution in the file (`pHYs`, 144 dpi) and on the clipboard, or other apps show them twice as large.

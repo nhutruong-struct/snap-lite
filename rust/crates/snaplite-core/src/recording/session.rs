@@ -29,6 +29,61 @@ impl FirstFrame {
     }
 }
 
+/// What the encoder is up to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EncoderState {
+    /// It takes the next picture.
+    Ready,
+    /// It has to finish something first.
+    Busy,
+    /// It has taken pictures and given nothing back since it was opened.
+    Silent,
+    /// It has given back next to nothing for a while.
+    Stuck,
+}
+
+/// Notices when the encoder of the computer stops working for SnapLite, because another program that records has it for itself. An
+/// encoder that is only slow gives back many more pictures than that.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EncoderWatch {
+    /// Since when it has been full most of the time, and how many pictures it had given back by then.
+    trouble: Option<(i64, usize)>,
+    last_full: i64,
+}
+
+impl EncoderWatch {
+    /// The first pictures take a tenth of a second. The video stands still for as long as this.
+    const SILENT: i64 = SECOND / 2;
+    const STUCK: i64 = SECOND * 5;
+    /// With this many pictures in that time, it is not stuck.
+    const FEW: usize = 10;
+    /// After so long with room for another picture, all is well again.
+    const RECOVERED: i64 = SECOND / 2;
+
+    /// `came_out` is how many pictures it has given back so far.
+    pub fn look(&mut self, now: i64, is_full: bool, came_out: usize) -> EncoderState {
+        if !is_full {
+            if now - self.last_full > Self::RECOVERED {
+                self.trouble = None;
+            }
+            return EncoderState::Ready;
+        }
+        self.last_full = now;
+        let trouble = self.trouble.get_or_insert((now, came_out));
+        if came_out - trouble.1 >= Self::FEW {
+            *trouble = (now, came_out);
+        }
+        let waited = now - trouble.0;
+        if waited >= Self::STUCK {
+            EncoderState::Stuck
+        } else if waited >= Self::SILENT && came_out == 0 {
+            EncoderState::Silent
+        } else {
+            EncoderState::Busy
+        }
+    }
+}
+
 impl RecordingEnd {
     /// How a recording ends that was stopped or broke off before its first frame: its file is of no use.
     pub fn without_a_frame(self) -> Self {
@@ -62,6 +117,46 @@ mod tests {
         assert!(!counted.is_over(12 * SECOND, true, false));
         assert!(counted.is_over(12 * SECOND, false, true));
         assert!(counted.is_over(13 * SECOND, true, false));
+    }
+
+    #[test]
+    fn an_encoder_that_gives_nothing_back_is_noticed() {
+        use EncoderState::*;
+        let at = |tenths: i64| 7 * SECOND + tenths * SECOND / 10;
+        // From the start: soon, because everything can still be encoded in another way.
+        let mut watch = EncoderWatch::default();
+        assert_eq!(watch.look(at(0), false, 0), Ready);
+        assert_eq!(watch.look(at(1), true, 0), Busy);
+        assert_eq!(watch.look(at(5), true, 0), Busy);
+        assert_eq!(watch.look(at(6), true, 0), Silent);
+        assert_eq!(watch.look(at(51), true, 0), Stuck);
+        // Later: only after a while.
+        let mut watch = EncoderWatch::default();
+        assert_eq!(watch.look(at(0), true, 80), Busy);
+        assert_eq!(watch.look(at(49), true, 80), Busy);
+        assert_eq!(watch.look(at(50), true, 80), Stuck);
+    }
+
+    /// Looks every tenth of a second. The encoder is full but for the moment after each picture that it gives back.
+    fn is_stuck_with_a_picture_every(tenths: i64) -> bool {
+        let mut watch = EncoderWatch::default();
+        (0..300).any(|i| watch.look(i * SECOND / 10, i % tenths != 0, 80 + (i / tenths) as usize) == EncoderState::Stuck)
+    }
+
+    #[test]
+    fn an_encoder_with_a_picture_a_second_is_as_good_as_stuck_and_a_slow_one_is_not() {
+        assert!(is_stuck_with_a_picture_every(10));
+        assert!(!is_stuck_with_a_picture_every(4));
+        assert!(!is_stuck_with_a_picture_every(2));
+    }
+
+    #[test]
+    fn an_encoder_that_works_again_or_waited_in_a_pause_is_not_stuck() {
+        let mut watch = EncoderWatch::default();
+        assert_eq!(watch.look(0, true, 80), EncoderState::Busy);
+        // A pause of a minute, in which the encoder has finished what it had.
+        assert_eq!(watch.look(60 * SECOND, false, 84), EncoderState::Ready);
+        assert_eq!(watch.look(60 * SECOND + 1, true, 84), EncoderState::Busy);
     }
 
     #[test]

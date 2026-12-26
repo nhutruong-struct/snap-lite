@@ -6,8 +6,9 @@ use std::path::Path;
 use std::ptr::{NonNull, null_mut};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_media::{
@@ -24,18 +25,22 @@ use objc2_video_toolbox::{
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
     kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix, kVTProfileLevel_H264_High_AutoLevel,
+    kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder,
 };
 use snaplite_core::recording::clock::SECOND;
 use snaplite_core::recording::mixer::{self, CHANNELS};
 use snaplite_core::recording::mp4::{self, Format, Mp4Writer};
 use snaplite_core::recording::plan::{VideoPlan, bitrate};
+use snaplite_core::recording::session::{EncoderState, EncoderWatch};
 
 use super::converter::{AAC_FRAMES, Converter};
-use crate::trace;
+use crate::{error_log, trace};
 
 /// Pictures in the encoder at once. With fewer, a moment in which it is slow would already cost a frame; more of them would take away
 /// those that ScreenCaptureKit needs for the next ones.
 const MOST: usize = 4;
+/// The same for the encoder that runs on the processor: it looks some 15 pictures ahead before it gives the first one back.
+const MOST_ON_PROCESSOR: usize = 24;
 /// The same quality whatever moves, so text is sharp at once and a still screen needs little room.
 const QUALITY: f32 = 0.72;
 /// The usual kind of AAC with 48 kHz and two channels, as decoders want to be told.
@@ -54,16 +59,13 @@ struct Piece {
     format: Option<Format>,
 }
 
-/// Where the encoder puts what it has done, on a thread of its own.
-struct Output {
+/// The way into the file, for pictures and sound.
+struct Port {
     file: Mutex<Option<Sender<Piece>>>,
-    /// The size of the picture, until that is told.
-    size: Mutex<Option<(u16, u16)>>,
-    busy: AtomicUsize,
     failure: OnceLock<String>,
 }
 
-impl Output {
+impl Port {
     fn send(&self, piece: Piece) {
         if let Some(file) = &*self.file.lock().unwrap_or_else(PoisonError::into_inner) {
             let _ = file.send(piece);
@@ -73,9 +75,33 @@ impl Output {
     fn fail(&self, why: String) {
         let _ = self.failure.set(why);
     }
+}
 
-    fn take(&self, sample: &CMSampleBuffer) -> Option<()> {
-        let mut size = self.size.lock().unwrap_or_else(PoisonError::into_inner);
+/// Where one encoder puts what it has done, on a thread of its own.
+struct Output {
+    port: Arc<Port>,
+    state: Mutex<OutputState>,
+    busy: AtomicUsize,
+    came_out: AtomicUsize,
+}
+
+struct OutputState {
+    /// The size of the picture, until that is told.
+    size: Option<(u16, u16)>,
+    /// Nobody wants anything from this encoder any more.
+    is_over: bool,
+}
+
+impl Output {
+    fn state(&self) -> MutexGuard<'_, OutputState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn came_out(&self) -> usize {
+        self.came_out.load(Ordering::Acquire)
+    }
+
+    fn take(&self, sample: &CMSampleBuffer, size: &mut Option<(u16, u16)>) -> Option<()> {
         let format = match *size {
             Some((width, height)) => Some(Format::H264 { width, height, setup: setup_of(sample)? }),
             None => None,
@@ -90,7 +116,7 @@ impl Output {
             (data, sample.presentation_time_stamp().value, sample.duration().value)
         };
         *size = None;
-        self.send(Piece { track: mp4::VIDEO, time, duration, stands_alone: stands_alone(sample), data, format });
+        self.port.send(Piece { track: mp4::VIDEO, time, duration, stands_alone: stands_alone(sample), data, format });
         Some(())
     }
 }
@@ -120,14 +146,18 @@ fn stands_alone(sample: &CMSampleBuffer) -> bool {
 }
 
 unsafe extern "C-unwind" fn encoded(output: *mut c_void, _: *mut c_void, status: i32, _: VTEncodeInfoFlags, sample: *mut CMSampleBuffer) {
-    // SAFETY: the writer keeps this until the encoder is closed.
+    // SAFETY: the encoder keeps this until it is closed.
     let output = unsafe { &*output.cast::<Output>() };
-    // SAFETY: it is null or lives as long as this call.
-    match unsafe { sample.as_ref() } {
-        _ if status != 0 => output.fail(format!("a picture was not encoded ({status})")),
-        // Without a sample, macOS has left the picture out: the one before stays for longer.
-        Some(sample) if output.take(sample).is_none() => output.fail("an encoded picture cannot be read".into()),
-        _ => {}
+    let mut state = output.state();
+    if !state.is_over {
+        // SAFETY: it is null or lives as long as this call.
+        match unsafe { sample.as_ref() } {
+            _ if status != 0 => output.port.fail(format!("a picture was not encoded ({status})")),
+            // Without a sample, macOS has left the picture out: the one before stays for longer.
+            Some(sample) if output.take(sample, &mut state.size).is_none() => output.port.fail("an encoded picture cannot be read".into()),
+            _ => {}
+        }
+        output.came_out.fetch_add(1, Ordering::AcqRel);
     }
     output.busy.fetch_sub(1, Ordering::AcqRel);
 }
@@ -135,7 +165,7 @@ unsafe extern "C-unwind" fn encoded(output: *mut c_void, _: *mut c_void, status:
 /// Sound on its way into the file.
 struct Sound {
     encoder: Converter,
-    output: Arc<Output>,
+    port: Arc<Port>,
     /// Pieces that have come out, also those that are left out, and frames that went in.
     pieces: i64,
     frames: i64,
@@ -144,12 +174,12 @@ struct Sound {
 impl Sound {
     fn write(&mut self, samples: &[i16], is_last: bool) -> Result<(), String> {
         self.frames += (samples.len() / CHANNELS) as i64;
-        let (output, pieces, frames) = (&self.output, &mut self.pieces, self.frames);
+        let (port, pieces, frames) = (&self.port, &mut self.pieces, self.frames);
         self.encoder.convert(samples, is_last, |data| {
             let start = (*pieces - SILENT_PIECES) * AAC_FRAMES as i64;
             // At the end there is silence too.
             if start >= 0 && start < frames {
-                output.send(Piece {
+                port.send(Piece {
                     track: mp4::SOUND,
                     time: mixer::time_of(start),
                     duration: mixer::time_of(AAC_FRAMES as i64),
@@ -163,9 +193,76 @@ impl Sound {
     }
 }
 
-pub struct VideoWriter {
-    session: CFRetained<VTCompressionSession>,
+/// The encoder of the Mac, or the one that runs on its processor.
+struct Encoder {
+    session: Session,
     output: Arc<Output>,
+    is_on_processor: bool,
+}
+
+struct Session(CFRetained<VTCompressionSession>);
+
+// SAFETY: a session can be used on every thread.
+unsafe impl Send for Session {}
+
+impl Encoder {
+    fn open(plan: VideoPlan, fps: i32, port: &Arc<Port>, is_on_processor: bool) -> Result<Self, String> {
+        let state = OutputState { size: Some((plan.width as u16, plan.height as u16)), is_over: false };
+        let output = Output { port: port.clone(), state: Mutex::new(state), busy: AtomicUsize::new(0), came_out: AtomicUsize::new(0) };
+        let output = Arc::new(output);
+        let session = Session(open_session(plan, fps, &output, is_on_processor)?);
+        Ok(Self { session, output, is_on_processor })
+    }
+
+    fn is_full(&self) -> bool {
+        self.output.busy.load(Ordering::Acquire) >= if self.is_on_processor { MOST_ON_PROCESSOR } else { MOST }
+    }
+
+    fn encode(&self, picture: &CVPixelBuffer, time: i64, duration: i64) -> Result<(), String> {
+        let units = |value| CMTime { value, timescale: SECOND as i32, flags: CMTimeFlags::Valid, epoch: 0 };
+        self.output.busy.fetch_add(1, Ordering::AcqRel);
+        // SAFETY: the encoder keeps the picture for as long as it needs it.
+        let status = unsafe { self.session.0.encode_frame(picture, units(time), units(duration), None, null_mut(), null_mut()) };
+        if status != 0 {
+            self.output.busy.fetch_sub(1, Ordering::AcqRel);
+            return Err(format!("the encoder takes nothing more ({status})"));
+        }
+        Ok(())
+    }
+
+    /// Closes it on a thread of its own, because an encoder that is stuck lets nobody go. What it has not given back within that time
+    /// is lost, and then this returns `None`.
+    fn close(self, gives_back: bool, patience: Duration) -> Option<i32> {
+        const ALL: CMTime = CMTime { value: 0, timescale: 0, flags: CMTimeFlags::empty(), epoch: 0 };
+        let (tell, answer) = mpsc::channel();
+        let (session, output) = (self.session, self.output.clone());
+        let close = move || {
+            let session = session;
+            // SAFETY: afterwards nothing comes out of the encoder any more, so the output may go.
+            let status = unsafe {
+                let status = if gives_back { session.0.complete_frames(ALL) } else { 0 };
+                session.0.invalidate();
+                status
+            };
+            drop(output);
+            let _ = tell.send(status);
+        };
+        let closing = thread::Builder::new().name("Encoder closes".into()).stack_size(256 * 1024).spawn(close);
+        let status = closing.ok().and_then(|_| answer.recv_timeout(patience).ok());
+        self.output.state().is_over = true;
+        status
+    }
+}
+
+pub struct VideoWriter {
+    plan: VideoPlan,
+    fps: i32,
+    /// `None` only in between.
+    encoder: Option<Encoder>,
+    watch: EncoderWatch,
+    /// What went into the encoder of the Mac before the first picture came out of it, for the other one.
+    held: Vec<(CFRetained<CVPixelBuffer>, i64, i64)>,
+    port: Arc<Port>,
     sound: Option<Arc<Mutex<Sound>>>,
     file: JoinHandle<Result<(), String>>,
 }
@@ -173,51 +270,83 @@ pub struct VideoWriter {
 impl VideoWriter {
     pub fn new(path: &Path, plan: VideoPlan, fps: i32, has_sound: bool) -> Result<Self, String> {
         let (sender, pieces) = mpsc::channel();
-        let output = Arc::new(Output {
-            file: Mutex::new(Some(sender)),
-            size: Mutex::new(Some((plan.width as u16, plan.height as u16))),
-            busy: AtomicUsize::new(0),
-            failure: OnceLock::new(),
-        });
-        let session = open_encoder(plan, fps, &output)?;
-        let sound = Converter::to_aac().map(|encoder| Sound { encoder, output: output.clone(), pieces: 0, frames: 0 });
+        let port = Arc::new(Port { file: Mutex::new(Some(sender)), failure: OnceLock::new() });
+        let encoder = Encoder::open(plan, fps, &port, false)?;
+        let sound = Converter::to_aac().map(|encoder| Sound { encoder, port: port.clone(), pieces: 0, frames: 0 });
         let sound = has_sound.then_some(sound).transpose().unwrap_or_else(|why| {
-            crate::error_log::log(&format!("recording: {why}"));
+            error_log::log(&format!("recording: {why}"));
             None
         });
         let file = File::create(path).map_err(|e| e.to_string())?;
         let file = Mp4Writer::new(file, sound.is_some());
-        let its_output = output.clone();
-        let write = move || store(file, &pieces, &its_output);
+        let its_port = port.clone();
+        let write = move || store(file, &pieces, &its_port);
         let file = thread::Builder::new().name("Video file".into()).stack_size(256 * 1024).spawn(write).map_err(|e| e.to_string())?;
-        Ok(Self { session, output, sound: sound.map(|s| Arc::new(Mutex::new(s))), file })
+        let sound = sound.map(|s| Arc::new(Mutex::new(s)));
+        Ok(Self { plan, fps, encoder: Some(encoder), watch: EncoderWatch::default(), held: Vec::new(), port, sound, file })
     }
 
     pub fn has_sound(&self) -> bool {
         self.sound.is_some()
     }
 
-    /// Whether it has to finish something before it takes another picture.
-    pub fn is_busy(&self) -> bool {
-        self.output.busy.load(Ordering::Acquire) >= MOST
+    fn encoder(&self) -> Result<&Encoder, String> {
+        self.encoder.as_ref().ok_or_else(|| "there is no encoder".into())
+    }
+
+    /// Whether it keeps so many pictures that those of ScreenCaptureKit would run out.
+    pub fn wants_copies(&self) -> bool {
+        self.encoder.as_ref().is_some_and(|e| e.is_on_processor)
+    }
+
+    /// Whether it takes another picture now. Changes to the other encoder if that of the Mac does nothing.
+    pub fn look(&mut self, now: i64) -> Result<EncoderState, String> {
+        let encoder = self.encoder()?;
+        let state = self.watch.look(now, encoder.is_full(), encoder.output.came_out());
+        if state != EncoderState::Ready {
+            self.error()?;
+        }
+        if state == EncoderState::Silent && self.change_encoder()? { Ok(EncoderState::Ready) } else { Ok(state) }
+    }
+
+    /// While another program records, macOS may give its encoder to that one alone. Then the processor has to do it. That is possible
+    /// as long as nothing has come out: a file cannot have the pictures of two encoders. Returns whether it has changed.
+    fn change_encoder(&mut self) -> Result<bool, String> {
+        {
+            let old = self.encoder()?;
+            let mut state = old.output.state();
+            if old.is_on_processor || old.output.came_out() > 0 {
+                return Ok(false);
+            }
+            state.is_over = true;
+        }
+        trace::mark("the encoder of the Mac does nothing, so the processor encodes the video");
+        let encoder = Encoder::open(self.plan, self.fps, &self.port, true)?;
+        if let Some(old) = self.encoder.replace(encoder) {
+            old.close(false, Duration::ZERO);
+        }
+        self.watch = EncoderWatch::default();
+        let encoder = self.encoder()?;
+        self.held.iter().try_for_each(|(picture, time, duration)| encoder.encode(picture, *time, *duration))?;
+        self.held.clear();
+        Ok(true)
     }
 
     /// What went wrong, if anything did.
-    pub fn error(&self) -> Option<String> {
-        self.output.failure.get().cloned()
+    fn error(&self) -> Result<(), String> {
+        self.port.failure.get().cloned().map_or(Ok(()), Err)
     }
 
     /// The times are in 100 ns units. Nobody may paint on the picture any more.
-    pub fn write(&self, picture: &CVPixelBuffer, time: i64, duration: i64) -> Result<(), String> {
-        let units = |value| CMTime { value, timescale: SECOND as i32, flags: CMTimeFlags::Valid, epoch: 0 };
-        self.output.busy.fetch_add(1, Ordering::AcqRel);
-        // SAFETY: the encoder keeps the picture for as long as it needs it.
-        let status = unsafe { self.session.encode_frame(picture, units(time), units(duration), None, null_mut(), null_mut()) };
-        if status != 0 {
-            self.output.busy.fetch_sub(1, Ordering::AcqRel);
-            return Err(format!("the encoder takes nothing more ({status})"));
+    pub fn write(&mut self, picture: &CFRetained<CVPixelBuffer>, time: i64, duration: i64) -> Result<(), String> {
+        let encoder = self.encoder()?;
+        encoder.encode(picture, time, duration)?;
+        if encoder.is_on_processor || encoder.output.came_out() > 0 {
+            self.held = Vec::new();
+        } else {
+            self.held.push((picture.clone(), time, duration));
         }
-        self.error().map_or(Ok(()), Err)
+        self.error()
     }
 
     /// Takes the sound, from any thread: interleaved samples without a gap, the first of them heard with the first picture.
@@ -229,32 +358,43 @@ impl VideoWriter {
         }
     }
 
-    /// Writes what is left and closes the file.
-    pub fn finish(self) -> Result<(), String> {
-        const ALL: CMTime = CMTime { value: 0, timescale: 0, flags: CMTimeFlags::empty(), epoch: 0 };
-        // SAFETY: afterwards nothing comes out of the encoder any more.
-        let status = unsafe {
-            let status = self.session.complete_frames(ALL);
-            self.session.invalidate();
-            status
-        };
+    /// Writes what is left and closes the file. Returns whether everything has come out of the encoder.
+    pub fn finish(mut self) -> Result<bool, String> {
+        // Longer than it takes for the few pictures in there, even when others use the encoder too.
+        const MAC: Duration = Duration::from_secs(2);
+        const PROCESSOR: Duration = Duration::from_secs(10);
+        // It was stopped so early that nobody has noticed yet.
+        if !self.held.is_empty() {
+            let until = Instant::now() + Duration::from_secs(1);
+            while self.encoder()?.output.came_out() == 0 && Instant::now() < until {
+                thread::sleep(Duration::from_millis(5));
+            }
+            self.change_encoder()?;
+        }
+        let status = self.encoder.take().and_then(|e| {
+            let patience = if e.is_on_processor { PROCESSOR } else { MAC };
+            e.close(true, patience)
+        });
         let sound = self.sound.map_or(Ok(()), |sound| sound.lock().unwrap_or_else(PoisonError::into_inner).write(&[], true));
-        self.output.file.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.port.file.lock().unwrap_or_else(PoisonError::into_inner).take();
         let stored = self.file.join().unwrap_or_else(|_| Err("the file was not written".into()));
-        let failure = self.output.failure.get().cloned().map_or(Ok(()), Err);
-        let encoded = if status == 0 { Ok(()) } else { Err(format!("the last pictures were not encoded ({status})")) };
-        stored.and(failure).and(encoded).and(sound)
+        let failure = self.port.failure.get().cloned().map_or(Ok(()), Err);
+        let encoded = match status {
+            None | Some(0) => Ok(()),
+            Some(status) => Err(format!("the last pictures were not encoded ({status})")),
+        };
+        stored.and(failure).and(encoded).and(sound).map(|()| status.is_some())
     }
 }
 
 /// On its own thread, so that a slow disk holds up neither the encoder nor the sound.
-fn store(mut file: Mp4Writer<File>, pieces: &Receiver<Piece>, output: &Output) -> Result<(), String> {
+fn store(mut file: Mp4Writer<File>, pieces: &Receiver<Piece>, port: &Port) -> Result<(), String> {
     for piece in pieces {
         if let Some(format) = piece.format {
             file.describe(piece.track, format);
         }
         if let Err(e) = file.add(piece.track, piece.time, piece.duration, piece.stands_alone, &piece.data) {
-            output.fail(e.to_string());
+            port.fail(e.to_string());
             break;
         }
     }
@@ -263,8 +403,13 @@ fn store(mut file: Mp4Writer<File>, pieces: &Receiver<Piece>, output: &Output) -
     finished.and(cut).map_err(|e| e.to_string())
 }
 
-fn open_encoder(plan: VideoPlan, fps: i32, output: &Arc<Output>) -> Result<CFRetained<VTCompressionSession>, String> {
+fn open_session(plan: VideoPlan, fps: i32, output: &Arc<Output>, on_processor: bool) -> Result<CFRetained<VTCompressionSession>, String> {
     let mut session: *mut VTCompressionSession = null_mut();
+    // SAFETY: the name is one of the system, with the kind of value that it wants.
+    let no_hardware = CFDictionary::<CFString, CFType>::from_slices(
+        &[unsafe { kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder }],
+        &[CFBoolean::new(false).as_ref()],
+    );
     // SAFETY: the output is kept until the encoder is closed, and there is room for the answer.
     let status = unsafe {
         VTCompressionSession::create(
@@ -272,7 +417,7 @@ fn open_encoder(plan: VideoPlan, fps: i32, output: &Arc<Output>) -> Result<CFRet
             plan.width,
             plan.height,
             kCMVideoCodecType_H264,
-            None,
+            on_processor.then_some(no_hardware.as_opaque()),
             None,
             None,
             Some(encoded),

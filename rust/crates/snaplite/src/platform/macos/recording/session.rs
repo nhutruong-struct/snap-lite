@@ -13,7 +13,7 @@ use snaplite_core::recording::clock::{RecordingClock, SECOND};
 use snaplite_core::recording::flow::RecordingRequest;
 use snaplite_core::recording::gif::GifWriter;
 use snaplite_core::recording::plan::{FrameClock, RecordingEnd, RecordingIssues, VideoPlan};
-use snaplite_core::recording::session::FirstFrame;
+use snaplite_core::recording::session::{EncoderState, FirstFrame};
 use snaplite_core::recording::setup::RecordingSetup;
 use snaplite_core::strings;
 use snaplite_core::watermark::Watermark;
@@ -311,7 +311,11 @@ impl Recording {
         sound.finish(video_end);
         self.note(sound.issues());
         let finished = match target {
-            Target::Video(writer) => writer.finish(),
+            Target::Video(writer) => writer.finish().map(|has_all| {
+                if !has_all && self.end == RecordingEnd::Saved {
+                    self.end = RecordingEnd::EncoderBusy;
+                }
+            }),
             Target::Gif(gif) => gif.finish(video_end).and_then(|mut f| f.flush()).map_err(|e| e.to_string()),
         };
         trace::mark(&format!("finished: {finished:?}"));
@@ -394,23 +398,30 @@ impl Recording {
             if self.shared.is_stopped() {
                 break Ok(());
             }
-            if let Target::Video(writer) = target
-                && writer.is_busy()
-            {
-                // The slot stays due, to be made up for.
-                busy.get_or_insert(moment);
-                if let Some(e) = writer.error() {
-                    break Err(e);
+            let (state, copy) = match target {
+                Target::Video(writer) => (writer.look(moment), writer.wants_copies()),
+                Target::Gif(_) => (Ok(EncoderState::Ready), false),
+            };
+            match state {
+                Ok(EncoderState::Ready) => {}
+                Ok(EncoderState::Busy | EncoderState::Silent) => {
+                    // The slot stays due, to be made up for.
+                    busy.get_or_insert(moment);
+                    self.shared.wait(SECOND / 500);
+                    continue;
                 }
-                self.shared.wait(SECOND / 500);
-                continue;
+                Ok(EncoderState::Stuck) => {
+                    self.end = RecordingEnd::EncoderBusy;
+                    break Ok(());
+                }
+                Err(e) => break Err(e),
             }
             if let Some(since) = busy.take() {
                 trace::mark(&format!("encoder was busy for {} ms", (moment - since) / 10_000));
             }
             let (slot, stays) = slots.take(time);
             latest = latest.max(time - slots.time_of(slot));
-            let Some(picture) = source.picture(moment) else { break Err("a picture cannot be painted on".into()) };
+            let Some(picture) = source.picture(moment, copy) else { break Err("a picture cannot be painted on".into()) };
             if let Err(e) = target.write(&picture, slots.time_of(slot), slots.duration_of(slot, stays)) {
                 break Err(e);
             }

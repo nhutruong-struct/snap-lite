@@ -231,6 +231,7 @@ pub fn missing(feature: Feature) -> Option<&'static str> {
             let reached = curl.args(["-q", "--silent", "--head", "--max-time", "10", "--output", "NUL", "https://api.github.com"]).status();
             (!reached.is_ok_and(|s| s.success())).then_some("GitHub cannot be reached from here")
         }
+        Feature::OtherRecorder => Some("no program that every Windows has records the screen by a command"),
         Feature::WarningWindow if shows_notifications() => Some("Windows shows notifications now, and SnapLite warns in one"),
         _ => None,
     }
@@ -1043,6 +1044,11 @@ pub fn play(file: &Path) -> Result<Child, String> {
     let file = file.strip_prefix(r"\\?\").unwrap_or(&file).replace('\'', "''");
     let script = format!("(New-Object Media.SoundPlayer '{file}').PlaySync()");
     Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]).spawn().map_err(|e| e.to_string())
+}
+
+/// Nothing that every Windows has can do it, so [`missing`] leaves [`Feature::OtherRecorder`] out.
+pub fn record_beside(_file: &Path) -> Result<Child, String> {
+    Err("there is no other program that records".into())
 }
 
 // ---- the scene

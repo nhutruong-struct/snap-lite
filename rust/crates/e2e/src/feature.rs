@@ -17,6 +17,8 @@ pub enum Feature {
     Clicks,
     /// An input that records sound.
     Microphone,
+    /// Another program that records the whole screen meanwhile, and may take the encoder of the computer away.
+    OtherRecorder,
     /// An icon in the taskbar or the menu bar.
     TrayIcon,
     /// A shortcut to SnapLite on the desktop, which some desktops do not show.
