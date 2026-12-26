@@ -202,6 +202,9 @@ impl Overlay {
 
     /// The pointer that fits where the mouse is.
     pub fn cursor(&self) -> Cursor {
+        if self.crosshair.is_shown() {
+            return Cursor::None;
+        }
         if self.drawing.is_some() {
             return Cursor::Cross;
         }
@@ -1060,7 +1063,7 @@ impl Overlay {
         });
         if crosshair != self.crosshair {
             let was = std::mem::replace(&mut self.crosshair, crosshair);
-            was.lines().into_iter().chain(crosshair.lines()).for_each(|line| self.invalidate(line));
+            was.parts().chain(crosshair.parts()).for_each(|part| self.invalidate(part));
         }
     }
 
@@ -1229,13 +1232,14 @@ impl Overlay {
             painter::target(s, self.target, self.scale);
             painter::label(s, &self.label.text, self.label.rect, self.scale);
         }
-        self.crosshair.paint(s); // below the selection, which has a frame of its own
+        self.crosshair.paint_lines(s); // below the selection, which has a frame of its own
         if let Some(bar) = &self.start {
             painter::start(s, bar, self.hover);
         }
         if self.selection.exists() {
             self.paint_selection(s);
         }
+        self.crosshair.paint_plus(s);
         let lens = &self.lens;
         if !lens.rect.is_empty() {
             let hint = if lens.copied { strings::color_copied() } else { strings::copy_color_hint() };

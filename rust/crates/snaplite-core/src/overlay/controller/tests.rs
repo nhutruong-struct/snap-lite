@@ -711,6 +711,38 @@ fn two_lines_cross_the_monitor_at_the_mouse_while_aiming() {
 }
 
 #[test]
+fn a_plus_takes_the_place_of_the_pointer_while_aiming() {
+    let mut s = Session::new();
+    let row = |s: &mut Session, x: i32, y: i32| (x - 12..x + 13).map(|x| s.render().at(at(x, y)) & 0xFF_FFFF).collect::<Vec<_>>();
+    let (white, black) = (0xFF_FFFF, 0);
+    s.o.mouse_move(at(640, 20), false);
+    assert_ne!(s.o.cursor(), Cursor::None); // over the start bar it is a pointer as usual
+    s.o.mouse_move(at(200, 300), false);
+    assert_eq!(s.o.cursor(), Cursor::None);
+    let middle = row(&mut s, 200, 300);
+    assert_eq!((middle[1], middle[23]), (white, white));
+    assert!(middle[2..23].iter().all(|&p| p == black));
+    let beside = row(&mut s, 200, 301);
+    assert_eq!((beside[11], beside[12], beside[13]), (white, black, white));
+
+    // While an area is dragged it lies over its frame, and nothing of it stays behind.
+    s.o.mouse_down(at(200, 300));
+    s.o.mouse_move(at(600, 500), false);
+    assert_eq!(s.o.cursor(), Cursor::None);
+    assert!(row(&mut s, 600, 500)[2..23].iter().all(|&p| p == black));
+    s.o.mouse_move(at(640, 540), false);
+    assert_ne!(row(&mut s, 600, 500)[12], black);
+    s.o.mouse_up(at(640, 540), false);
+    assert_ne!(s.o.cursor(), Cursor::None);
+    assert_ne!(row(&mut s, 640, 540)[2], black);
+
+    // In the corner of the monitor there is only a part of it.
+    let mut s = Session::new();
+    s.o.mouse_move(at(1279, 799), false);
+    assert_eq!((s.render().at(at(1279, 799)) & 0xFF_FFFF, s.render().at(at(1278, 798)) & 0xFF_FFFF), (black, white));
+}
+
+#[test]
 fn steps_are_numbered_one_after_the_other_also_after_undo() {
     let mut s = Session::new();
     s.drag(100, 100, 1000, 600);

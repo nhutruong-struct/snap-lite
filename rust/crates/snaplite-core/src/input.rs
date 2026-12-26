@@ -42,6 +42,8 @@ impl Held {
 pub enum Cursor {
     #[default]
     Arrow,
+    /// None at all, where SnapLite paints one itself.
+    None,
     Cross,
     Hand,
     Move,

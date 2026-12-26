@@ -502,7 +502,7 @@ pub fn magnifier(s: &mut Stage) -> Done {
     Ok(())
 }
 
-/// The dashed lines through the mouse that go all over the display.
+/// The dashed lines through the mouse that go all over the display, and the plus where they meet.
 pub fn crosshair(s: &mut Stage) -> Done {
     begin(s)?;
     s.open_overlay()?;
@@ -520,6 +520,18 @@ pub fn crosshair(s: &mut Stage) -> Done {
                 (changed > length / 2) == is_line,
                 format!("{name}: {changed} pixels beside {length} are others, a line there: {is_line}"),
             )?;
+        }
+    }
+    // Black arms, with white on both sides of each. How thick they are depends on the display.
+    let photo = s.photograph(s.on_screen(Rect::from_size(at.x - 10, at.y - 10, 21, 21)), "plus.png")?;
+    let brightness = |x: i32, y: i32| (photo.at(Point::new(x, y)) >> 8) & 0xFF;
+    for (along, sides) in
+        [((3, 10), [(0, -1), (0, 1)]), ((17, 10), [(0, -1), (0, 1)]), ((10, 3), [(-1, 0), (1, 0)]), ((10, 17), [(-1, 0), (1, 0)])]
+    {
+        for (dx, dy) in sides {
+            let away: Vec<u32> = (0..8).map(|d| brightness(along.0 + d * dx, along.1 + d * dy)).collect();
+            let beside = away.iter().find(|&&b| b > 60);
+            expect(away[0] < 60 && beside.is_some_and(|&b| b > 200), format!("a plus at the mouse, from {along:?} away: {away:?}"))?;
         }
     }
     s.leave_overlay()

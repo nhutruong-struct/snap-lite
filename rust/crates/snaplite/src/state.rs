@@ -24,6 +24,7 @@ fn beside() -> Option<PathBuf> {
 }
 
 /// Whether the settings are next to the program, as for a copy to try.
+#[cfg(windows)]
 pub fn is_portable() -> bool {
     beside().is_some()
 }

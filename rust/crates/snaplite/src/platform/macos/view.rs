@@ -8,7 +8,7 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSColorSpace, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSEvent,
-    NSEventModifierFlags, NSPanel, NSResponder, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSView,
+    NSEventModifierFlags, NSImage, NSPanel, NSResponder, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSView,
     NSViewLayerContentsRedrawPolicy, NSWindow, NSWindowAnimationBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -23,7 +23,7 @@ use snaplite_core::vietnamese::Composed;
 
 use super::frames::Frames;
 use super::keys::{self, Press};
-use super::main_thread;
+use super::{main_thread, picture};
 
 /// Points of a smooth scroll that are as much as one step of a wheel.
 const STEP: f64 = 16.0;
@@ -530,9 +530,21 @@ impl Panel {
     }
 }
 
+/// `NSCursor::hide` counts how often it is called and works only for the app in front, so this is one that has nothing in it.
+fn empty_cursor() -> Retained<NSCursor> {
+    thread_local!(static EMPTY: Option<Retained<NSCursor>> = {
+        picture::image_of(Bitmap::new(1, 1), true).map(|image| {
+            let image = NSImage::initWithCGImage_size(NSImage::alloc(), &image, CGSize::new(1.0, 1.0));
+            NSCursor::initWithImage_hotSpot(NSCursor::alloc(), &image, NSPoint::ZERO)
+        })
+    });
+    EMPTY.with(Clone::clone).unwrap_or_else(NSCursor::crosshairCursor)
+}
+
 pub fn set_cursor(cursor: Cursor) {
     let resize = |position| NSCursor::frameResizeCursorFromPosition_inDirections(position, NSCursorFrameResizeDirections::All);
     let cursor = match cursor {
+        Cursor::None => empty_cursor(),
         Cursor::Arrow => NSCursor::arrowCursor(),
         Cursor::Cross => NSCursor::crosshairCursor(),
         Cursor::Hand => NSCursor::pointingHandCursor(),

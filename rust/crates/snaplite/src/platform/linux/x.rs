@@ -13,7 +13,7 @@ use x11rb::protocol::shm::ConnectionExt as _;
 use x11rb::protocol::xfixes::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ColormapAlloc, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
-    CreateWindowAux, EventMask, GrabMode, GrabStatus, ImageOrder, PropMode, StackMode, VisualClass, Window, WindowClass,
+    CreateWindowAux, EventMask, GrabMode, GrabStatus, ImageOrder, PropMode, Rectangle, StackMode, VisualClass, Window, WindowClass,
 };
 use x11rb::resource_manager::{self, Database};
 use x11rb::rust_connection::RustConnection;
@@ -85,6 +85,9 @@ pub struct X {
     /// When the user did something last, on the clock of the screen.
     pub time: Cell<u32>,
 }
+
+/// The name of a pointer that shows nothing.
+const NO_CURSOR: &str = "";
 
 thread_local!(static CONNECTION: OnceCell<&'static X> = const { OnceCell::new() });
 
@@ -189,10 +192,28 @@ impl X {
         if let Some(&id) = self.loaded.borrow().get(name) {
             return id;
         }
+        if name == NO_CURSOR {
+            let id = self.empty_cursor().unwrap_or(x11rb::NONE);
+            self.loaded.borrow_mut().insert(name, id);
+            return id;
+        }
         let handle = self.cursors.get_or_init(|| cursor::Handle::new(&self.conn, self.screen, &self.resources).ok()?.reply().ok());
         let id = handle.as_ref().and_then(|h| h.load_cursor(&self.conn, name).ok()).unwrap_or(x11rb::NONE);
         self.loaded.borrow_mut().insert(name, id);
         id
+    }
+
+    /// One pixel that the mask leaves out.
+    fn empty_cursor(&self) -> Option<u32> {
+        let (pixel, gc, id) = (self.conn.generate_id().ok()?, self.conn.generate_id().ok()?, self.conn.generate_id().ok()?);
+        self.conn.create_pixmap(1, pixel, self.root, 1, 1).ok()?;
+        // A new pixmap may have anything in it.
+        self.conn.create_gc(gc, pixel, &CreateGCAux::new().foreground(0)).ok()?;
+        self.conn.poly_fill_rectangle(pixel, gc, &[Rectangle { x: 0, y: 0, width: 1, height: 1 }]).ok()?;
+        self.conn.create_cursor(id, pixel, pixel, 0, 0, 0, 0, 0, 0, 0, 0).ok()?;
+        self.conn.free_gc(gc).ok()?;
+        self.conn.free_pixmap(pixel).ok()?;
+        Some(id)
     }
 
     // ---- what windows say about themselves
@@ -389,6 +410,7 @@ pub fn let_go() {
 
 pub fn set_cursor(window: Window, cursor: Cursor) {
     let name = match cursor {
+        Cursor::None => NO_CURSOR,
         Cursor::Arrow => "left_ptr",
         Cursor::Cross => "crosshair",
         Cursor::Hand => "hand2",

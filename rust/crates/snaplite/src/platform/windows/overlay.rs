@@ -167,7 +167,7 @@ fn show(hwnd: HWND, area: Rect) {
     front::close_open_panel();
     let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
     come_to_front(hwnd);
-    set_cursor(Cursor::Cross);
+    set_cursor(with(|w| w.overlay.cursor()).unwrap_or_default());
     // SAFETY: the window is this thread's own.
     unsafe {
         let _ = UpdateWindow(hwnd);
@@ -231,6 +231,7 @@ fn close_window() -> Option<Purpose> {
     SHOWN.store(0, Ordering::Relaxed);
     trace::mark("closing");
     settings(|s| s.style = window.overlay.style());
+    set_cursor(Cursor::Arrow); // what is below the overlay may not set one before the mouse moves
     // SAFETY: the window is this thread's own, and its state is out of reach of the messages that this sends.
     unsafe {
         let _ = KillTimer(Some(window.hwnd), CARET_TIMER);
@@ -379,6 +380,10 @@ fn find_regions(window: AppWindow, p: Point) {
 
 fn set_cursor(cursor: Cursor) {
     let id = match cursor {
+        Cursor::None => {
+            unsafe { SetCursor(None) };
+            return;
+        }
         Cursor::Arrow => IDC_ARROW,
         Cursor::Cross => IDC_CROSS,
         Cursor::Hand => IDC_HAND,
