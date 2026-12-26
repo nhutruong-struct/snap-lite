@@ -26,6 +26,9 @@ or GIF, with sound and pauses."""
 ICONS = [16, 24, 32, 48, 64, 256]  # the sizes that desktops look for
 
 version = re.search(r'^version = "(.+)"', (root / "rust" / "Cargo.toml").read_text(encoding="utf-8"), re.M)[1]
+# Named as the files for Windows and macOS are, and as the updater in platform/linux/replace.rs looks for them; the folder in the
+# archive too. Inside the packages, `snaplite` keeps the lower case that their systems ask for.
+NAME = f"SnapLite-{version}-linux-x64"
 target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", root / "rust" / "target"))
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else root / "dist")
 # The same sources make the same files.
@@ -94,7 +97,7 @@ Description: {SUMMARY}
     package = b"!<arch>\n"
     for name, content in parts:
         package += f"{name:<16}{when:<12}{0:<6}{0:<6}{100644:<8}{len(content):<10}`\n".encode() + content + b"\n" * (len(content) % 2)
-    write(f"snaplite_{version}_amd64.deb", package)
+    write(f"{NAME}.deb", package)
 
 
 def rpm(files):
@@ -136,7 +139,7 @@ tar -xf {top}/files.tar -C %{{buildroot}} --no-same-owner
         subprocess.run(["rpmbuild", "-bb", "--quiet", "--target", "x86_64", "--define", f"_topdir {top}", str(top / "snaplite.spec")],
                        env=os.environ | {"SOURCE_DATE_EPOCH": str(when)}, check=True)
         made, = (top / "RPMS" / "x86_64").iterdir()
-        write(f"snaplite-{version}-1.x86_64.rpm", made.read_bytes())
+        write(f"{NAME}.rpm", made.read_bytes())
 
 
 def write(name, content):
@@ -154,6 +157,5 @@ system = [("usr/bin/snaplite", program), (f"usr/share/applications/{ID}.desktop"
           *((f"usr/share/{path}", picture) for path, picture in icons())]
 deb(system)
 rpm(system)
-folder = f"snaplite-{version}-linux-x64"
-write(f"{folder}.tar.gz", tar([(f"{folder}/{path}", content) for path, content in (
+write(f"{NAME}.tar.gz", tar([(f"{NAME}/{path}", content) for path, content in (
     ("snaplite", program), ("install.sh", script), (f"{ID}.desktop", entry), *licences, *icons())], "w:gz"))

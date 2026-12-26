@@ -2,7 +2,7 @@
 
     python3 tools/try-update.py FILE VERSION
 
-FILE is what a release has for this system, under the name that it has there, such as SnapLite-2.0.1-macos-arm64.dmg, and the program
+FILE is what a release has for this system, under the name that it has there, such as SnapLite-2.0.1-windows-x64.exe, and the program
 in it has to say that it is VERSION. It is only offered to this computer. A SnapLite that was built for debugging asks here when it is
 started with SNAPLITE_UPDATES=http://127.0.0.1:8765; one that people install never does.
 """

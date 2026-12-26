@@ -10,8 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const docs = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../docs');
 const REPO = 'https://github.com/nhutruong-struct/snap-lite', SITE = 'https://nhutruong-struct.github.io/snap-lite/';
-const EXE = `${REPO}/releases/latest/download/SnapLite.exe`;
-// The names of the files for macOS and Linux have the version in them, so there is no address that stays the same.
+// The names of the files have the version in them, so there is no address of a file that stays the same.
 const LATEST = `${REPO}/releases/latest`;
 const CHAPTERS = JSON.parse(readFileSync(join(docs, 'media/chapters.json'), 'utf8'));
 // In the page itself, so that it also shows in previews that load nothing from the folder above.
@@ -360,7 +359,7 @@ function page(lang) {
     <div class="toolbar" role="group" aria-label="${t('Download, and tools to try on this page', 'Tải về, và công cụ để thử ngay trên trang')}">
       ${[tools[0], tools[2], tools[3], tools[5], tools[7]].map(([id, label]) => `<button type="button" data-tool="${id}" aria-pressed="false" aria-label="${label}" title="${label}">${ICON[id]}</button>`).join('')}
       <button type="button" data-undo disabled aria-label="${t('Undo', 'Hoàn tác')}" title="${t('Undo', 'Hoàn tác')}">${ICON.undo}</button><hr>
-      <a class="main" href="${EXE}">${ICON.download}${t('Download for Windows', 'Tải cho Windows')}</a><a href="#macos">macOS</a><a href="#linux">Linux</a><a href="${REPO}">${t('View the source', 'Xem mã nguồn')}</a>
+      <a class="main" href="${LATEST}">${ICON.download}${t('Download for Windows', 'Tải cho Windows')}</a><a href="#macos">macOS</a><a href="#linux">Linux</a><a href="${REPO}">${t('View the source', 'Xem mã nguồn')}</a>
     </div>
     <p class="under"><span class="plain">${t('For 64-bit Windows, where nothing has to be installed, for Macs with Apple silicon, and for 64-bit Linux.', 'Cho Windows 64-bit, không cần cài đặt, cho máy Mac dùng chip Apple, và cho Linux 64-bit.')}</span><span class="draw">${t('Try it right here: drag anywhere on this picture, then pick a tool and draw.', 'Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.')}</span> <a href="#start">${t('How to open it the first time', 'Cách mở lần đầu')}</a></p>
   </div>
@@ -491,9 +490,9 @@ python3 tools/linux-packages.py</code></pre>
   <div class="wrap">
     <h2>${t('Try it on your next screenshot', 'Thử ngay trong lần chụp màn hình tới')}</h2>
     <p>${t('On Windows, download the exe, open it and press Print Screen: nothing gets installed. On a Mac, drag the app onto Applications, open it and press <kbd>⇧⌘2</kbd>. On Linux, install the package and open SnapLite from the menu.', 'Trên Windows, tải tệp exe, mở lên và nhấn Print Screen, không có gì được cài vào máy. Trên Mac, kéo ứng dụng vào Applications, mở lên và nhấn <kbd>⇧⌘2</kbd>. Trên Linux, cài gói rồi mở SnapLite từ menu ứng dụng.')}</p>
-    <div class="toolbar"><a class="main" href="${EXE}">${ICON.download}${t('Download SnapLite.exe', 'Tải SnapLite.exe')}</a><a href="${LATEST}">${t('For macOS and Linux', 'Cho macOS và Linux')}</a></div>
+    <div class="toolbar"><a class="main" href="${LATEST}">${ICON.download}${t('Download SnapLite', 'Tải SnapLite')}</a><a href="#macos">macOS</a><a href="#linux">Linux</a></div>
     <ol class="steps" id="start">
-      <li>${t('On Windows, put <b>SnapLite.exe</b> in a folder where it can stay, then open it.', 'Trên Windows, đặt <b>SnapLite.exe</b> vào một thư mục cố định rồi mở lên.')}</li>
+      <li>${t('On Windows, download <b>SnapLite-&lt;version&gt;-windows-x64.exe</b>, put it in a folder where it can stay, then open it.', 'Trên Windows, tải <b>SnapLite-&lt;phiên bản&gt;-windows-x64.exe</b>, đặt vào một thư mục cố định rồi mở lên.')}</li>
       <li>${t('If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>: the file is not code-signed.', 'Nếu Windows hiện "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.')}</li>
       <li>${t('A window tells you that SnapLite is running. Pick your language there and press <b>Print Screen</b>.', 'Một cửa sổ hiện ra báo SnapLite đang chạy. Nhấn <b>Print Screen</b> để chụp.')}</li>
     </ol>

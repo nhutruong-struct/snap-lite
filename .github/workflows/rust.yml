@@ -80,7 +80,7 @@ jobs:
         run: python3 ../tools/linux-packages.py ../dist
       - name: Install and start
         run: |
-          apt-get install -y --no-install-recommends ../dist/snaplite_*_amd64.deb
+          apt-get install -y --no-install-recommends ../dist/SnapLite-*-linux-x64.deb
           snaplite --version
       - uses: actions/upload-artifact@v4
         with:

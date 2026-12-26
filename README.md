@@ -59,7 +59,7 @@ SnapLite captures any part of the screen, lets you draw on it, then copies or sa
 
 On Windows; for the others see [macOS](#macos) and [Linux](#linux).
 
-1. Download `SnapLite.exe` from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest).
+1. Download `SnapLite-<version>-windows-x64.exe` from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest).
 2. Put it in a folder where it can stay, then open it. There is nothing to install: the file is the whole app.
 3. A window tells you that SnapLite is running. Pick your language there: it starts in Vietnamese and also speaks English and 日本語.
 4. Press `PrtSc` to start a capture.
@@ -109,8 +109,8 @@ macOS asks for these permissions, each of them once:
 New in 2.0.0, for x64. Download the package for your system from the [latest release](https://github.com/nhutruong-struct/snap-lite/releases/latest), then install it from the folder where it is:
 
 ```sh
-sudo apt install ./snaplite_*_amd64.deb     # Ubuntu, Debian
-sudo dnf install ./snaplite-*.x86_64.rpm    # Fedora
+sudo apt install ./SnapLite-*-linux-x64.deb    # Ubuntu, Debian
+sudo dnf install ./SnapLite-*-linux-x64.rpm    # Fedora
 ```
 
 For other systems there is an archive. Its `install.sh` installs SnapLite for you alone, without root, and `install.sh --remove` takes it away again. Then start SnapLite from the menu of your desktop.

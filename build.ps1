@@ -1,4 +1,4 @@
-# Builds SnapLite.exe into dist\. Pass -Test to run the tests first.
+# Builds dist\SnapLite-<version>-windows-x64.exe, the name that a release gives it. Pass -Test to run the tests first.
 param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 # Cargo finds the settings in .cargo from the folder that it is started in.
@@ -13,7 +13,9 @@ try {
     $env:CARGO_ENCODED_RUSTFLAGS = '-Ctarget-feature=+crt-static', "--remap-path-prefix=$cargo\registry\src=crates" -join [char]0x1f
     try { cargo build --release -p snaplite @where } finally { $env:CARGO_ENCODED_RUSTFLAGS = $before }
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    $version = [regex]::Match((Get-Content -Raw rust\Cargo.toml), '(?m)^version = "(.+)"').Groups[1].Value
+    $file = "dist\SnapLite-$version-windows-x64.exe"
     New-Item -ItemType Directory -Force dist | Out-Null
-    Copy-Item rust\target\release\snaplite.exe dist\SnapLite.exe
-    Get-Item dist\SnapLite.exe | Select-Object FullName, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 2) } }
+    Copy-Item rust\target\release\snaplite.exe $file
+    Get-Item $file | Select-Object FullName, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 2) } }
 } finally { Pop-Location }

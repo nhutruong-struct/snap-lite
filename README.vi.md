@@ -59,7 +59,7 @@ SnapLite chụp bất kỳ phần nào của màn hình, cho bạn vẽ lên ả
 
 Dành cho Windows; với hệ khác, xem [macOS](#macos) và [Linux](#linux).
 
-1. Tải `SnapLite.exe` từ [bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest).
+1. Tải `SnapLite-<phiên bản>-windows-x64.exe` từ [bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest).
 2. Đặt tệp vào một thư mục cố định rồi mở lên. Không phải cài gì vào máy: tệp này là toàn bộ ứng dụng.
 3. Một cửa sổ hiện ra báo SnapLite đang chạy. Bạn đổi được sang English hoặc 日本語 ngay ở đó.
 4. Nhấn `PrtSc` để bắt đầu chụp.
@@ -108,8 +108,8 @@ macOS hỏi các quyền sau, mỗi quyền một lần:
 Có từ bản 2.0.0, cho máy x64. Tải gói cho hệ điều hành của bạn từ [bản phát hành mới nhất](https://github.com/nhutruong-struct/snap-lite/releases/latest), rồi cài ngay tại thư mục chứa gói:
 
 ```sh
-sudo apt install ./snaplite_*_amd64.deb     # Ubuntu, Debian
-sudo dnf install ./snaplite-*.x86_64.rpm    # Fedora
+sudo apt install ./SnapLite-*-linux-x64.deb    # Ubuntu, Debian
+sudo dnf install ./SnapLite-*-linux-x64.rpm    # Fedora
 ```
 
 Các hệ khác dùng tệp nén. `install.sh` trong đó cài SnapLite riêng cho tài khoản của bạn, không cần quyền root; `install.sh --remove` gỡ ra. Sau đó mở SnapLite từ menu ứng dụng của desktop.

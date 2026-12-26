@@ -59,11 +59,18 @@ fn workplace() -> PathBuf {
 }
 
 pub fn file_name(version: &str) -> Option<String> {
+    let name = release_name(version);
     kind().map(|kind| match kind {
-        Kind::Archive => format!("{NAME}-{version}-linux-x64.tar.gz"),
-        Kind::Deb => format!("{NAME}_{version}_amd64.deb"),
-        Kind::Rpm => format!("{NAME}-{version}-1.x86_64.rpm"),
+        Kind::Archive => format!("{name}.tar.gz"),
+        Kind::Deb => format!("{name}.deb"),
+        Kind::Rpm => format!("{name}.rpm"),
     })
+}
+
+/// Named as the files for Windows and macOS are, as `tools/linux-packages.py` writes them; the folder in the archive too. Inside the
+/// packages, `snaplite` keeps the lower case that their systems ask for.
+fn release_name(version: &str) -> String {
+    format!("SnapLite-{version}-linux-x64")
 }
 
 pub fn place_for(name: &str) -> io::Result<PathBuf> {
@@ -88,7 +95,7 @@ pub fn make_ready(file: &Path, version: &str) -> io::Result<Ready> {
         return Ok(Ready { kind, file: file.to_owned() });
     }
     let folder = file.parent().ok_or(io::ErrorKind::NotFound)?;
-    let inside = format!("{NAME}-{version}-linux-x64/{NAME}");
+    let inside = format!("{}/{NAME}", release_name(version));
     run(Command::new("tar")
         .args(["--extract", "--gzip", "--no-same-owner", "--strip-components=1", "--file"])
         .arg(file)

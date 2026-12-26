@@ -89,7 +89,7 @@ fn version(text: &str) -> Vec<u8> {
         string("FileVersion", text),
         string("InternalName", "SnapLite"),
         string("LegalCopyright", "MIT License"),
-        string("OriginalFilename", "SnapLite.exe"),
+        string("OriginalFilename", &format!("SnapLite-{text}-windows-x64.exe")),
         string("ProductName", "SnapLite"),
         string("ProductVersion", text),
     ];

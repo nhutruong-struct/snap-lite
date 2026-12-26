@@ -39,12 +39,13 @@ fn old_file() -> io::Result<PathBuf> {
     beside(".old")
 }
 
-/// Where only an administrator may write, such as in `Program Files`, there is no file for this copy.
-pub fn file_name(_version: &str) -> Option<String> {
+/// Where only an administrator may write, such as in `Program Files`, there is no file for this copy. The name is that of the
+/// release, as `build.ps1` writes it; the new exe takes the name of the one that runs, whatever that is.
+pub fn file_name(version: &str) -> Option<String> {
     let file = new_file().ok()?;
     fs::write(&file, []).ok()?;
     let _ = fs::remove_file(file);
-    Some("SnapLite.exe".to_owned())
+    Some(format!("SnapLite-{version}-windows-x64.exe"))
 }
 
 pub fn place_for(_name: &str) -> io::Result<PathBuf> {

@@ -241,15 +241,15 @@ mod tests {
     fn the_answer_of_github_is_understood() {
         let answer = format!(
             r#"{{"id": 1, "tag_name": "v1.10.2", "draft": false, "body": "\"quoted\" \u1ea2nh \\ [x] {{y}}\r\n", "author": {{"id": -1.5e3}},
-            "assets": [{{"name": "SnapLite.exe", "size": 2387456, "digest": "sha256:{}", "uploader": {{"login": "a"}}}},
+            "assets": [{{"name": "SnapLite-1.10.2-windows-x64.exe", "size": 2387456, "digest": "sha256:{}", "uploader": {{"login": "a"}}}},
             {{"name": "old.zip", "digest": null}}, {{"name": "odd.zip", "digest": "sha256:12"}}], "empty": [], "none": {{}}}}"#,
             SUM.to_uppercase()
         );
         let release = Release::read(&answer).unwrap();
         assert_eq!(release.version, [1, 10, 2]);
         assert_eq!(release.files.len(), 1, "a file that cannot be checked is not offered");
-        assert_eq!(release.file("SnapLite.exe").unwrap().sha256, SUM);
-        assert!(release.file("snaplite.exe").is_none());
+        assert_eq!(release.file("SnapLite-1.10.2-windows-x64.exe").unwrap().sha256, SUM);
+        assert!(release.file("snaplite-1.10.2-windows-x64.exe").is_none());
     }
 
     #[test]
