@@ -12,6 +12,8 @@ const docs = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../docs')
 const REPO = 'https://github.com/nhutruong-struct/snap-lite', SITE = 'https://nhutruong-struct.github.io/snap-lite/';
 // The names of the files have the version in them, so there is no address of a file that stays the same.
 const LATEST = `${REPO}/releases/latest`;
+// How often the files of all releases were downloaded, from the service that also draws the label in the READMEs.
+const DOWNLOADS = `https://img.shields.io/github/downloads/${REPO.split('/').slice(-2).join('/')}/total.json`;
 const CHAPTERS = JSON.parse(readFileSync(join(docs, 'media/chapters.json'), 'utf8'));
 // In the page itself, so that it also shows in previews that load nothing from the folder above.
 const LOGO = 'data:image/svg+xml,' + encodeURIComponent(readFileSync(join(docs, 'icon.svg'), 'utf8').replace(/\s*\n\s*/g, ''));
@@ -349,6 +351,7 @@ function page(lang) {
   @media (max-width: 859px) { .hero .land circle { display: none; } }
   @media (max-width: 999px) { .last .land circle { display: none; } }
   .last .toolbar { margin-top: 28px; gap: 6px; }
+  .last .count { margin-top: 18px; color: #fff; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
   footer a { color: #fff; padding: 6px 0; } footer span { margin-right: auto; padding: 6px 0; }
@@ -535,6 +538,7 @@ python3 tools/linux-packages.py</code></pre>
     <h2>${t('Try it on your next screenshot', 'Thử ngay trong lần chụp màn hình tới')}</h2>
     <p>${t('On Windows, download the exe, open it and press Print Screen: nothing gets installed. On a Mac, drag the app onto Applications, open it and press <kbd>⇧⌘2</kbd>. On Linux, install the package and open SnapLite from the menu.', 'Trên Windows, tải tệp exe, mở lên và nhấn Print Screen, không có gì được cài vào máy. Trên Mac, kéo ứng dụng vào Applications, mở lên và nhấn <kbd>⇧⌘2</kbd>. Trên Linux, cài gói rồi mở SnapLite từ menu ứng dụng.')}</p>
     <div class="toolbar every">${['Windows', 'macOS', 'Linux'].map(system => `<a class="main" href="${LATEST}">${ICON.download}${t('Download for', 'Tải bản')} ${system}</a>`).join('')}</div>
+    <p class="count" hidden>${t('<b></b> downloads so far', 'Đã có <b></b> lượt tải')}</p>
   </div>
 </div>
 </main>
@@ -561,6 +565,20 @@ python3 tools/linux-packages.py</code></pre>
 {
   const words = document.querySelector('.words'), size = words.querySelector('.size');
   new ResizeObserver(() => { size.textContent = words.offsetWidth + ' × ' + words.offsetHeight; }).observe(words);
+}
+// The number of downloads is asked for when the end of the page comes near. Without an answer there is no line about it.
+{
+  const count = document.querySelector('.count');
+  new IntersectionObserver(async ([last], seen) => {
+    if (!last.isIntersecting) return;
+    seen.disconnect();
+    try {
+      const { message } = await (await fetch('${DOWNLOADS}')).json();
+      if (!/^[1-9][\\d.]*[kMG]?$/.test(message)) return;
+      count.querySelector('b').textContent = message${vi ? ".replace('.', ',')" : ''};
+      count.hidden = false;
+    } catch { }
+  }, { rootMargin: '400px' }).observe(count.parentNode);
 }
 // Chapters go to their place in the video on this page.
 {

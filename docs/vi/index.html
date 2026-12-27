@@ -174,6 +174,7 @@
   @media (max-width: 859px) { .hero .land circle { display: none; } }
   @media (max-width: 999px) { .last .land circle { display: none; } }
   .last .toolbar { margin-top: 28px; gap: 6px; }
+  .last .count { margin-top: 18px; color: #fff; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
   footer a { color: #fff; padding: 6px 0; } footer span { margin-right: auto; padding: 6px 0; }
@@ -418,6 +419,7 @@ python3 tools/linux-packages.py</code></pre>
     <h2>Thử ngay trong lần chụp màn hình tới</h2>
     <p>Trên Windows, tải tệp exe, mở lên và nhấn Print Screen, không có gì được cài vào máy. Trên Mac, kéo ứng dụng vào Applications, mở lên và nhấn <kbd>⇧⌘2</kbd>. Trên Linux, cài gói rồi mở SnapLite từ menu ứng dụng.</p>
     <div class="toolbar every"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải bản Windows</a><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải bản macOS</a><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải bản Linux</a></div>
+    <p class="count" hidden>Đã có <b></b> lượt tải</p>
   </div>
 </div>
 </main>
@@ -444,6 +446,20 @@ python3 tools/linux-packages.py</code></pre>
 {
   const words = document.querySelector('.words'), size = words.querySelector('.size');
   new ResizeObserver(() => { size.textContent = words.offsetWidth + ' × ' + words.offsetHeight; }).observe(words);
+}
+// The number of downloads is asked for when the end of the page comes near. Without an answer there is no line about it.
+{
+  const count = document.querySelector('.count');
+  new IntersectionObserver(async ([last], seen) => {
+    if (!last.isIntersecting) return;
+    seen.disconnect();
+    try {
+      const { message } = await (await fetch('https://img.shields.io/github/downloads/nhutruong-struct/snap-lite/total.json')).json();
+      if (!/^[1-9][\d.]*[kMG]?$/.test(message)) return;
+      count.querySelector('b').textContent = message.replace('.', ',');
+      count.hidden = false;
+    } catch { }
+  }, { rootMargin: '400px' }).observe(count.parentNode);
 }
 // Chapters go to their place in the video on this page.
 {

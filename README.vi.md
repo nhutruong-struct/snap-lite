@@ -9,6 +9,7 @@
 [English](README.md) · Tiếng Việt
 
 [![Bản mới nhất](https://img.shields.io/github/v/release/nhutruong-struct/snap-lite?label=release&color=0f62a8)](https://github.com/nhutruong-struct/snap-lite/releases/latest)
+[![Lượt tải](https://img.shields.io/github/downloads/nhutruong-struct/snap-lite/total?label=downloads&color=0f62a8)](https://github.com/nhutruong-struct/snap-lite/releases)
 [![Giấy phép: MIT](https://img.shields.io/badge/license-MIT-14b8a6)](LICENSE)
 ![Nền tảng: Windows, macOS và Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-33414b)
 ![Rust](https://img.shields.io/badge/Rust-native-33414b)
