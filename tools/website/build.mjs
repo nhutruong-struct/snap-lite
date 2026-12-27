@@ -30,8 +30,14 @@ const ICON = {
   pixelate: line('<path fill="currentColor" stroke="none" d="M4 4h3v3H4zM10 4h3v3h-3zM7 7h3v3H7zM13 7h3v3h-3zM4 10h3v3H4zM10 10h3v3h-3zM7 13h3v3H7zM13 13h3v3h-3z"/>', '<path fill="currentColor" stroke="none" d="M7 4h3v3H7zM13 4h3v3h-3zM4 7h3v3H4zM10 7h3v3h-3zM7 10h3v3H7zM13 10h3v3h-3zM4 13h3v3H4zM10 13h3v3h-3z" opacity=".45"/>'),
   tick: line('<path d="M4 10.6L8.2 14.8L16 5.6" stroke="#34c759" stroke-width="2.2"/>'),
   cross: line('<path d="M5 5L15 15M15 5L5 15" stroke="#ff5a50" stroke-width="2.2"/>'),
-  undo: line('M4 7.5H12A4 4 0 0 1 12 15.5H7.5M7.3 4.2L4 7.5L7.3 10.8'),
   download: line('M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5'),
+  undo: line('M4 7.5H12A4 4 0 0 1 12 15.5H7.5M7.3 4.2L4 7.5L7.3 10.8'),
+  redo: line('M16 7.5H8A4 4 0 0 0 8 15.5H12.5M12.7 4.2L16 7.5L12.7 10.8'),
+  scroll: line('M4 16.8V3.2H12.2V16.8M6.6 6.6H9.6M6.6 9.8H9.6M6.6 13H9.6M16.2 5V15.6M14.4 13.6L16.2 15.8L18 13.6'),
+  pin: line('M6.6 3.2H13.4M8 3.2V8.2L5.4 11.6H14.6L12 8.2V3.2M10 11.6V17'),
+  copy: line('<rect x="7" y="7" width="10" height="10" rx="2"/>', '<path d="M4.6 13H4L3 12V4L4 3H12L13 4V4.6"/>'),
+  close: line('M5 5L15 15M15 5L5 15'),
+  color: line('<circle cx="10" cy="10" r="6.4" fill="#0a84ff"/>'),
   pause: line('<path d="M7 5.5V14.5M13 5.5V14.5" stroke-width="2.4"/>'),
   play: line('<path d="M7 5L15 10L7 15z" fill="currentColor"/>'),
 };
@@ -141,6 +147,11 @@ function page(lang) {
         'Windows 64-bit, đã thử trên Windows 11 với một màn hình. Quay video cần Windows 10 bản 1903 trở lên. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử. <a href="#macos">macOS</a> 15 trở lên trên máy dùng chip Apple, đã thử trên macOS 27. <a href="#linux">Linux</a> 64-bit, quay video cần GStreamer, thường có sẵn trong desktop.')],
   ];
 
+  const windows = [
+    [t('Open the file', 'Mở tệp là chạy'), t('Download <b>SnapLite-&lt;version&gt;-windows-x64.exe</b>, put it in a folder where it can stay, then open it.', 'Tải <b>SnapLite-&lt;phiên bản&gt;-windows-x64.exe</b>, đặt vào một thư mục cố định rồi mở lên.')],
+    [t('If Windows warns you', 'Nếu Windows cảnh báo'), t('At "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>: the file is not code-signed.', 'Gặp dòng "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.')],
+    [t('Press Print Screen', 'Nhấn Print Screen'), t('A window tells you that SnapLite is running. Pick your language there, then take your first screenshot.', 'Một cửa sổ hiện ra báo SnapLite đang chạy. Bạn chọn ngôn ngữ ở đó, rồi chụp ảnh đầu tiên.')],
+  ];
   const mac = [
     [t('It needs your permission', 'Cần bạn cho phép'), t('macOS asks before an app may see the screen. The first window of SnapLite has a button that takes you there. About once a month macOS asks again; no app can switch that off.',
       'macOS hỏi trước khi cho ứng dụng nhìn thấy màn hình. Cửa sổ đầu tiên của SnapLite có nút đưa bạn tới đúng chỗ. Khoảng mỗi tháng macOS hỏi lại một lần, không ứng dụng nào tắt được.')],
@@ -214,12 +225,12 @@ function page(lang) {
   i { font-style: italic; }
   section { padding: clamp(64px, 9vw, 120px) 0; }
 
-  /* ---- the first screen is a capture in progress */
+  /* ---- the first screen looks like a capture in progress */
   .hero { position: relative; isolation: isolate; overflow: hidden; color: #fff; padding-bottom: clamp(120px, 15vw, 210px); background: #0d2d3a; }
   .land { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
   .top { position: absolute; left: 0; right: 0; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px clamp(14px, 2.2vw, 30px); padding-top: 18px; padding-bottom: 18px; }
   .top a { color: #fff; text-decoration: none; padding: 8px 0; white-space: nowrap; }
-  .top a:hover { text-decoration: underline; }
+  .top nav a:hover, .top .tongues a:not([aria-current]):hover { color: #5fe3d3; }
   .top nav { display: contents; }
   .brand img { flex: none; }
   .top .brand { display: flex; align-items: center; gap: 11px; font: 600 1.25rem/1 var(--head); margin-right: auto; }
@@ -234,32 +245,29 @@ function page(lang) {
   .frame i { position: absolute; width: 11px; height: 11px; margin: -6.5px; background: #fff; border: 2px solid var(--lit); border-radius: 50%; }
   .size { position: absolute; left: -2px; bottom: calc(100% + 11px); background: var(--bar); border: 1px solid var(--bar-line); color: var(--bar-ink); border-radius: 6px; font-size: .84rem; line-height: 1.4; padding: 3px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .size:empty { display: none; }
-  .art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+  /* The app's own toolbar as a picture: nothing in it can be clicked. All of it is in em, so that it also fits on a phone. */
+  .drawing { position: relative; z-index: 1; display: flex; align-items: center; width: max-content; margin-top: 12px; margin-left: calc(min(100%, 790px) / 2); transform: translateX(-50%); padding: .35em; font-size: min(16px, calc((100vw - 40px) / 40.5)); background: var(--bar); color: var(--bar-ink); border: 1px solid var(--bar-line); border-radius: .8em; box-shadow: 0 4px 18px rgb(0 0 0 / .4); pointer-events: none; user-select: none; }
+  .drawing span { display: flex; align-items: center; gap: .35em; height: 2.35em; padding: 0 .45em; border-radius: .56em; font-weight: 600; line-height: 1; }
+  .drawing svg { flex: none; width: 1.375em; height: 1.375em; }
+  .drawing .more::after { content: ""; width: .36em; height: .36em; margin: -.2em .15em 0; border: solid; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .drawing .redo { opacity: .4; }
+  .drawing .copy { margin: 0 .3em; padding: 0 .75em; background: #0b7f73; color: #fff; }
+  .drawing i { width: 1px; height: 1.5em; margin: 0 .35em; background: var(--bar-line); }
   .toolbar { position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; width: max-content; max-width: 100%; margin-top: 16px; padding: 6px; background: var(--bar); border: 1px solid var(--bar-line); border-radius: 13px; box-shadow: 0 4px 18px rgb(0 0 0 / .4); }
-  .toolbar button { display: none; width: 44px; height: 44px; border: 0; border-radius: 9px; background: none; color: var(--bar-ink); padding: 11px; cursor: pointer; }
-  .toolbar button:hover, .toolbar a:hover { background: var(--bar-hover); }
-  .toolbar button[aria-pressed=true] { background: var(--lit); color: #04211d; }
-  .toolbar button:disabled { color: #6b7480; background: none; cursor: default; }
-  .toolbar hr { display: none; width: 1px; height: 24px; margin: 0 7px; border: 0; background: var(--bar-line); }
+  .toolbar a:hover { background: var(--bar-hover); }
   .toolbar a { display: flex; align-items: center; gap: 9px; color: var(--bar-ink); text-decoration: none; font-weight: 600; padding: 9px 16px; border-radius: 9px; white-space: nowrap; }
   .toolbar .main { background: #0b7f73; color: #fff; }
   .toolbar .main:hover { background: #0a7469; }
   .toolbar svg { display: block; width: 22px; height: 22px; }
-  .under { position: relative; z-index: 2; margin-top: 16px; color: #dbe7ea; font-size: 1rem; }
-  .under .draw { display: none; }
-  .under a { color: inherit; white-space: nowrap; }
-  @media (hover: hover) and (pointer: fine) {
-    .live .stage, .live.hero { cursor: crosshair; user-select: none; }
-    .live .toolbar button { display: block; } .live .toolbar hr { display: block; }
-    .live .under .draw { display: inline; } .live .under .plain { display: none; }
-  }
+  /* In the header of a phone there is no room for the download. */
+  @media (min-width: 481px) { .hero .toolbar { display: none; } }
 
   /* ---- the whole video */
   .film { position: relative; z-index: 2; margin-top: calc(-1 * clamp(84px, 11vw, 160px)); }
   .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0f1519; border-radius: clamp(8px, 1.4vw, 18px); box-shadow: 0 30px 60px -24px rgb(6 26 34 / .55); }
   .chapters { display: flex; flex-wrap: wrap; gap: 4px clamp(14px, 2vw, 28px); margin: 20px 0 0; padding: 0; list-style: none; }
   .chapters a { display: block; padding: 8px 0; color: var(--ink); text-decoration: none; }
-  .chapters a:hover span { text-decoration: underline; }
+  .chapters a:hover { color: var(--link); }
   .chapters b { font-weight: 600; color: var(--link); margin-right: 7px; font-variant-numeric: tabular-nums; }
 
   /* ---- a clip beside its text */
@@ -315,6 +323,18 @@ function page(lang) {
   summary::-webkit-details-marker { display: none; }
   summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: 6px 6px 0; border: solid var(--link); border-width: 0 2px 2px 0; transform: rotate(45deg); }
   details[open] summary::after { transform: translateY(5px) rotate(225deg); }
+  .get, .get:last-child { position: relative; border: 0; }
+  .get summary { align-items: center; gap: 10px; padding: 8px 14px; border-radius: 9px; background: #0b7f73; color: #fff; font: 600 1rem/1.4 var(--head); white-space: nowrap; }
+  .get summary:hover { background: #0a7469; }
+  .get summary::after { width: 7px; height: 7px; margin: -4px 1px 0; border-color: #fff; }
+  .get summary svg { width: 22px; height: 22px; }
+  .get[open] summary::after { transform: translateY(3px) rotate(225deg); }
+  .get div { position: absolute; right: 0; top: calc(100% + 8px); min-width: max(100%, 170px); padding: 6px; background: var(--bar); border: 1px solid var(--bar-line); border-radius: 12px; box-shadow: 0 8px 26px rgb(0 0 0 / .5); }
+  .get div a { display: block; padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+  /* On a phone the list opens inside the toolbar, for the video lies over the page right below it. */
+  .toolbar .get div { position: static; display: flex; gap: 6px; margin-top: 6px; padding: 0; border: 0; box-shadow: none; }
+  .toolbar .get div a { text-align: center; }
+  .get div a:hover { background: var(--bar-hover); color: #fff; }
   details p { padding: 0 40px 22px 0; color: var(--soft); max-width: 72ch; }
 
   .source { border-top: 1px solid var(--line); }
@@ -323,10 +343,12 @@ function page(lang) {
   .last { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: #0d2d3a; padding: clamp(80px, 11vw, 150px) 0 clamp(120px, 15vw, 210px); }
   .last h2 { max-width: 15em; font-size: clamp(2.1rem, 4.7vw, 3.4rem); }
   .last h2 + p { color: #fff; }
-  @media (max-width: 760px) { .last circle { display: none; } } /* the sun would lie behind the text */
-  .last .toolbar { margin-top: 28px; }
-  .steps { max-width: 40em; margin: 30px 0 0; padding: 0 0 0 1.4em; }
-  .steps li { margin-top: 8px; padding-left: 4px; }
+  /* The sun would lie behind the text. */
+  /* Lower on a wide page, which shows less of the sky: clear of the header. */
+  .hero .land circle { transform: translate(40px, max(110px, 32vw - 330px)); }
+  @media (max-width: 859px) { .hero .land circle { display: none; } }
+  @media (max-width: 999px) { .last .land circle { display: none; } }
+  .last .toolbar { margin-top: 28px; gap: 6px; }
   footer { background: #0d2d3a; padding: 18px 0 30px; color: #c9d8dc; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 26px; align-items: center; }
   footer a { color: #fff; padding: 6px 0; } footer span { margin-right: auto; padding: 6px 0; }
@@ -334,8 +356,16 @@ function page(lang) {
   @media (min-width: 940px) {
     .duo { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } .duo.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .duo.flip > :first-child { order: 1; }
   }
-  @media (max-width: 939px) { .top nav { display: none; } }
-  @media (max-width: 480px) { .toolbar { width: 100%; } .toolbar a { flex: 1 1 auto; justify-content: center; } .top .tongues a { padding: 6px 9px; } details p { padding-right: 0; } }
+  @media (max-width: 939px) { .top .nav { display: none; } }
+  /* On a phone, what to download has a row for itself, and the others share the next one. */
+  @media (max-width: 540px) {
+    .toolbar { width: 100%; gap: 6px; }
+    .toolbar a { flex: 1 1 auto; justify-content: center; min-height: 46px; padding: 8px 10px; background: var(--bar-hover); }
+    .toolbar .main { flex-basis: 100%; }
+    .toolbar .get { flex: 1 1 auto; } .toolbar .get summary { justify-content: center; min-height: 46px; }
+  }
+  @media (max-width: 480px) { .top nav { display: none; } .top .tongues a { padding: 6px 9px; } details p { padding-right: 0; } }
+  @media (max-width: 350px) { .top .brand { font-size: 1.08rem; gap: 8px; } .top .tongues a { padding: 6px 7px; font-size: .88rem; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .frame { animation: none; } }
 </style>
 <noscript><style>.clip button { display: none; }</style></noscript>
@@ -344,7 +374,8 @@ function page(lang) {
 <header class="wrap top">
     <a class="brand" href="#top"><img src="${LOGO}" width="34" height="34" alt="">SnapLite</a>
     <nav aria-label="${t('Main', 'Chính')}">
-      <a class="nav" href="#capture">${t('Capture', 'Chụp ảnh')}</a><a class="nav" href="#record">${t('Record', 'Quay video')}</a><a class="nav" href="#macos">macOS</a><a class="nav" href="#linux">Linux</a><a class="nav" href="#shortcuts">${t('Shortcuts', 'Phím tắt')}</a><a class="nav" href="#questions">${t('Questions', 'Hỏi đáp')}</a><a class="nav" href="${REPO}">GitHub</a>
+      <a class="nav" href="#capture">${t('Capture', 'Chụp ảnh')}</a><a class="nav" href="#record">${t('Record', 'Quay video')}</a><a class="nav" href="#shortcuts">${t('Shortcuts', 'Phím tắt')}</a><a class="nav" href="#questions">${t('Questions', 'Hỏi đáp')}</a><a class="nav" href="${REPO}">GitHub</a>
+      <details class="get"><summary>${t('Download', 'Tải về')}</summary><div><a href="#windows">Windows</a><a href="#macos">macOS</a><a href="#linux">Linux</a></div></details>
     </nav>
     <div class="tongues"><a href="${vi ? '../' : './'}" lang="en" hreflang="en"${vi ? '' : ' aria-current="true"'}>English</a><a href="${vi ? './' : 'vi/'}" lang="vi" hreflang="vi"${vi ? ' aria-current="true"' : ''}>Tiếng Việt</a></div>
 </header>
@@ -352,19 +383,19 @@ function page(lang) {
 <main>
 <div class="hero" id="top">
   ${LAND}
-  <svg class="art" aria-hidden="true"></svg>
   <div class="wrap stage">
     <div class="words">
       <h1>${t('Capture, mark up and record your screen with one app of 1 to 2 MB', 'Chụp, vẽ chú thích và quay màn hình chỉ với một tệp 1 đến 2 MB')}</h1>
       <p>${t('SnapLite waits next to the clock and opens when you press Print Screen, or <kbd>⇧⌘2</kbd> on a Mac. It is free and open source, and your pictures and videos stay on your computer.', 'SnapLite nằm chờ cạnh đồng hồ và mở ra khi bạn nhấn Print Screen, trên Mac là <kbd>⇧⌘2</kbd>. Miễn phí, mã nguồn mở, ảnh và video chỉ nằm trên máy của bạn.')}</p>
       <div class="frame" aria-hidden="true"><span class="size"></span>${[0, 50, 100].flatMap(x => [0, 50, 100].map(y => x === 50 && y === 50 ? '' : `<i style="left:${x}%;top:${y}%"></i>`)).join('')}</div>
     </div>
-    <div class="toolbar" role="group" aria-label="${t('Download, and tools to try on this page', 'Tải về, và công cụ để thử ngay trên trang')}">
-      ${[tools[0], tools[2], tools[3], tools[5], tools[7]].map(([id, label]) => `<button type="button" data-tool="${id}" aria-pressed="false" aria-label="${label}" title="${label}">${ICON[id]}</button>`).join('')}
-      <button type="button" data-undo disabled aria-label="${t('Undo', 'Hoàn tác')}" title="${t('Undo', 'Hoàn tác')}">${ICON.undo}</button><hr>
-      <a class="main" href="${LATEST}">${ICON.download}${t('Download for Windows', 'Tải cho Windows')}</a><a href="#macos">macOS</a><a href="#linux">Linux</a><a href="${REPO}">${t('View the source', 'Xem mã nguồn')}</a>
+    <div class="drawing" aria-hidden="true">${['marker more', 'line more', 'step more', 'text', 'pixelate', '', 'color', 'undo', 'redo', '', 'scroll', 'pin', 'download', 'copy', 'close'].map(name => {
+      const [icon, more] = name.split(' ');
+      return icon ? `<span class="${icon}${more ? ' more' : ''}">${ICON[icon]}${icon === 'copy' ? 'Copy' : ''}</span>` : '<i></i>';
+    }).join('')}</div>
+    <div class="toolbar">
+      <details class="get"><summary>${ICON.download}${t('Download', 'Tải về')}</summary><div><a href="#windows">Windows</a><a href="#macos">macOS</a><a href="#linux">Linux</a></div></details>
     </div>
-    <p class="under"><span class="plain">${t('For 64-bit Windows, where nothing has to be installed, for Macs with Apple silicon, and for 64-bit Linux.', 'Cho Windows 64-bit, không cần cài đặt, cho máy Mac dùng chip Apple, và cho Linux 64-bit.')}</span><span class="draw">${t('Try it right here: drag anywhere on this picture, then pick a tool and draw.', 'Thử ngay: kéo chuột bất cứ đâu trên hình này, rồi chọn công cụ và vẽ.')}</span> <a href="#start">${t('How to open it the first time', 'Cách mở lần đầu')}</a></p>
   </div>
 </div>
 
@@ -374,7 +405,7 @@ function page(lang) {
     <a href="${base}media/demo-${lang}.mp4">${t('Download the demo video', 'Tải video giới thiệu')}</a>
   </video>
   <ul class="chapters" aria-label="${t('Chapters of the video', 'Các phần của video')}">
-    ${[['open', t('Open it', 'Mở lên')], ['choose', t('Choose an area', 'Chọn vùng')], ['draw', t('Draw on it', 'Vẽ lên ảnh')], ['share', t('Paste and save', 'Dán và lưu')], ['pin', t('Pin it', 'Ghim ảnh')], ['later', t('Capture a menu', 'Chụp menu')], ['record', t('Record', 'Quay video')], ['settings', t('Settings', 'Cài đặt')]].map(([id, label]) => `<li><a href="${base}media/demo-${lang}.mp4#t=${CHAPTERS[id]}" data-at="${CHAPTERS[id]}"><b>${clock(CHAPTERS[id])}</b><span>${label}</span></a></li>`).join('\n    ')}
+    ${[['open', t('Open it', 'Mở lên')], ['choose', t('Choose an area', 'Chọn vùng')], ['draw', t('Draw on it', 'Vẽ lên ảnh')], ['share', t('Paste and save', 'Dán và lưu')], ['long', t('A long picture', 'Chụp ảnh dài')], ['pin', t('Pin it', 'Ghim ảnh')], ['later', t('Capture a menu', 'Chụp menu')], ['record', t('Record', 'Quay video')], ['settings', t('Settings', 'Cài đặt')]].map(([id, label]) => `<li><a href="${base}media/demo-${lang}.mp4#t=${CHAPTERS[id]}" data-at="${CHAPTERS[id]}"><b>${clock(CHAPTERS[id])}</b><span>${label}</span></a></li>`).join('\n    ')}
   </ul>
 </div>
 
@@ -432,8 +463,18 @@ function page(lang) {
   <p>${t(`It is written in Rust, compiled to native code, and built on what Windows, macOS and Linux desktops already have, with only a few small libraries inside. How the numbers were measured is in <a href="${REPO}/blob/master/PLAN-RUST.md#7-numbers-that-must-hold">the plan of the project</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows, macOS và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN-RUST.md#7-numbers-that-must-hold">bản kế hoạch của dự án</a> (tiếng Anh).`)}</p>
 </div></section>
 
+<section id="windows" style="padding-top:0"><div class="wrap">
+  <h2>${t('On Windows', 'Trên Windows')}</h2>
+  <p>${t('For 64-bit Windows 10 and 11. It is one exe file: nothing gets installed.', 'Cho Windows 10 và 11 bản 64-bit. Chỉ có một tệp exe, không cần cài đặt.')}</p>
+  <dl class="three">
+    ${windows.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join('\n    ')}
+  </dl>
+  <p class="note">${t('Tested on Windows 11 with one monitor. Windows 10, and several monitors with different scaling, have not been tested yet.', 'Đã thử trên Windows 11 với một màn hình. Windows 10 và nhiều màn hình có mức thu phóng (Scale) khác nhau thì chưa được thử.')}</p>
+  <div class="toolbar"><a class="main" href="${LATEST}">${ICON.download}${t('Download for Windows', 'Tải bản Windows')}</a><a href="${t(`${REPO}#install`, `${REPO}/blob/master/README.vi.md#cài-đặt`)}">${t('How to install it', 'Cách cài')}</a></div>
+</div></section>
+
 <section id="macos" style="padding-top:0"><div class="wrap">
-  <h2>${t('On the Mac', 'Trên máy Mac')}</h2>
+  <h2>${t('On macOS', 'Trên macOS')}</h2>
   <p>${t('For macOS 15 or later on Apple silicon. It does everything that it does on Windows, with shortcuts that a Mac keyboard has.', 'Cho macOS 15 trở lên trên máy dùng chip Apple. Làm được mọi việc như trên Windows, với phím tắt hợp với bàn phím Mac.')}</p>
   <div class="keys">
     <table><caption>${t('Shortcuts on the Mac', 'Phím tắt trên Mac')}</caption><tbody>${macKeys.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${kbd(b)}</td></tr>`).join('')}</tbody></table>
@@ -446,7 +487,7 @@ function page(lang) {
 </div></section>
 
 <section id="linux" style="padding-top:0"><div class="wrap">
-  <h2>${t('Also on Linux', 'Có cả trên Linux')}</h2>
+  <h2>${t('On Linux', 'Trên Linux')}</h2>
   <p>${t('For 64-bit desktops: a .deb for Ubuntu and Debian, an .rpm for Fedora, and an archive for all others. How you select depends on what your desktop allows.', 'Cho máy 64-bit: tệp .deb cho Ubuntu và Debian, .rpm cho Fedora, và tệp nén cho các hệ khác. Cách chọn vùng tùy vào những gì desktop cho phép.')}</p>
   <dl class="three">
     ${desktops.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join('\n    ')}
@@ -493,12 +534,7 @@ python3 tools/linux-packages.py</code></pre>
   <div class="wrap">
     <h2>${t('Try it on your next screenshot', 'Thử ngay trong lần chụp màn hình tới')}</h2>
     <p>${t('On Windows, download the exe, open it and press Print Screen: nothing gets installed. On a Mac, drag the app onto Applications, open it and press <kbd>⇧⌘2</kbd>. On Linux, install the package and open SnapLite from the menu.', 'Trên Windows, tải tệp exe, mở lên và nhấn Print Screen, không có gì được cài vào máy. Trên Mac, kéo ứng dụng vào Applications, mở lên và nhấn <kbd>⇧⌘2</kbd>. Trên Linux, cài gói rồi mở SnapLite từ menu ứng dụng.')}</p>
-    <div class="toolbar"><a class="main" href="${LATEST}">${ICON.download}${t('Download SnapLite', 'Tải SnapLite')}</a><a href="#macos">macOS</a><a href="#linux">Linux</a></div>
-    <ol class="steps" id="start">
-      <li>${t('On Windows, download <b>SnapLite-&lt;version&gt;-windows-x64.exe</b>, put it in a folder where it can stay, then open it.', 'Trên Windows, tải <b>SnapLite-&lt;phiên bản&gt;-windows-x64.exe</b>, đặt vào một thư mục cố định rồi mở lên.')}</li>
-      <li>${t('If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>: the file is not code-signed.', 'Nếu Windows hiện "Windows protected your PC", bấm <b>More info</b> rồi <b>Run anyway</b>: tệp chưa có chữ ký số.')}</li>
-      <li>${t('A window tells you that SnapLite is running. Pick your language there and press <b>Print Screen</b>.', 'Một cửa sổ hiện ra báo SnapLite đang chạy. Nhấn <b>Print Screen</b> để chụp.')}</li>
-    </ol>
+    <div class="toolbar every">${['Windows', 'macOS', 'Linux'].map(system => `<a class="main" href="${LATEST}">${ICON.download}${t('Download for', 'Tải bản')} ${system}</a>`).join('')}</div>
   </div>
 </div>
 </main>
@@ -511,85 +547,20 @@ python3 tools/linux-packages.py</code></pre>
 </div></footer>
 
 <script>
-// The first screen works like the app: drag for a new area, pick a tool and draw in it.
+// The list of downloads closes as a menu does: with a choice, a click elsewhere, or Esc.
 {
-  const hero = document.querySelector('.hero'), words = hero.querySelector('.words'), frame = hero.querySelector('.frame'), size = hero.querySelector('.size');
-  const bar = hero.querySelector('.toolbar'), art = hero.querySelector('.art'), undo = bar.querySelector('[data-undo]');
-  const between = (v, a, b) => Math.max(a, Math.min(b, v)), inHero = el => { const h = hero.getBoundingClientRect(), r = el.getBoundingClientRect(); return [r.left - h.left, r.top - h.top, r.right - h.left, r.bottom - h.top]; };
-  const at = e => { const h = hero.getBoundingClientRect(); return [between(e.clientX - h.left, 0, h.width), between(e.clientY - h.top, 0, h.height)]; };
-  let tool = null, area = null, action = null;
-
-  const label = () => { const [l, t, r, b] = area; size.textContent = Math.round(r - l) + ' × ' + Math.round(b - t); };
-  function reset() {
-    frame.style.cssText = bar.style.transform = '';
-    area = inHero(words);
-    label();
+  const lists = [...document.querySelectorAll('.get')];
+  addEventListener('pointerdown', e => { for (const l of lists) if (!l.contains(e.target)) l.open = false; });
+  addEventListener('keydown', e => { for (const l of lists) if (e.key === 'Escape' && l.open) { l.open = false; l.firstElementChild.focus(); } });
+  for (const l of lists) {
+    l.lastElementChild.addEventListener('click', () => { l.open = false; });
+    l.addEventListener('focusout', e => { if (e.relatedTarget && !l.contains(e.relatedTarget)) l.open = false; });
   }
-  function select(x1, y1, x2, y2) {
-    area = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
-    const [l, t, r, b] = area, [wl, wt] = inHero(words);
-    frame.style.cssText = 'animation:none;right:auto;bottom:auto;left:' + (l - wl) + 'px;top:' + (t - wt) + 'px;width:' + (r - l) + 'px;height:' + (b - t) + 'px';
-    label();
-  }
-  /** Below the area, or above it where there is no room, as in the app. */
-  function dock() {
-    bar.style.transform = '';
-    const [l, t, r, b] = area, [bl, bt, br, bb] = inHero(bar), w = br - bl, h = bb - bt;
-    // Between the page header and the video, which lies over the end of the first screen.
-    const top = document.querySelector('.top').offsetHeight + 2, room = inHero(document.querySelector('.film'))[1] - 12;
-    const x = between((l + r - w) / 2, 12, hero.clientWidth - w - 12), y = b + 16 + h < room ? b + 16 : t - h - 48 >= top ? t - h - 48 : between(b - h - 16, top, room - h);
-    bar.style.transform = 'translate(' + (x - bl) + 'px,' + (y - bt) + 'px)';
-  }
-  const shape = (name, set) => { const s = document.createElementNS('http://www.w3.org/2000/svg', name); for (const k in set) s.setAttribute(k, set[k]); return s; };
-  const RED = { stroke: '#ff3b30', 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-  function draw([x1, y1], [x, y]) {
-    const s = action.shape;
-    if (tool === 'box') for (const [k, v] of Object.entries({ x: Math.min(x1, x), y: Math.min(y1, y), width: Math.abs(x - x1), height: Math.abs(y - y1) })) s.setAttribute(k, v);
-    else if (tool === 'arrow') {
-      const d = Math.hypot(x - x1, y - y1) || 1, u = (x - x1) / d, v = (y - y1) / d, h = Math.min(18, d);
-      s.setAttribute('d', 'M' + x1 + ' ' + y1 + 'L' + x + ' ' + y + 'M' + (x - u * h - v * h * .55) + ' ' + (y - v * h + u * h * .55) + 'L' + x + ' ' + y + 'L' + (x - u * h + v * h * .55) + ' ' + (y - v * h - u * h * .55));
-    } else s.setAttribute('d', s.getAttribute('d') + 'L' + x + ' ' + y);
-  }
-  hero.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' || e.button || e.target.closest('a, button')) return;
-    const p = at(e), inside = p[0] > area[0] && p[0] < area[2] && p[1] > area[1] && p[1] < area[3];
-    e.preventDefault();
-    hero.setPointerCapture(e.pointerId);
-    if (!tool || !inside) { action = { from: p }; return; }
-    if (tool === 'step') {
-      const n = art.querySelectorAll('g').length + 1, g = shape('g', {}), text = shape('text', { x: p[0], y: p[1] + 6, 'text-anchor': 'middle', fill: '#fff', 'font-size': 17, 'font-weight': 600 });
-      text.textContent = n;
-      g.append(shape('circle', { cx: p[0], cy: p[1], r: 16, fill: '#ff3b30', stroke: '#fff', 'stroke-width': 2 }), text);
-      art.append(g);
-      undo.disabled = false;
-      return;
-    }
-    action = { from: p, shape: tool === 'box' ? shape('rect', RED) : shape('path', { ...RED, d: 'M' + p[0] + ' ' + p[1], ...(tool === 'marker' ? { stroke: '#ffd60a', 'stroke-width': 22, opacity: .45 } : {}) }) };
-  });
-  hero.addEventListener('pointermove', e => {
-    if (!action) return;
-    const p = at(e);
-    if (action.shape) {
-      // A click alone draws nothing.
-      if (!action.shape.parentNode) { art.append(action.shape); undo.disabled = false; }
-      draw(action.from, p);
-    }
-    else if (action.moved || Math.hypot(p[0] - action.from[0], p[1] - action.from[1]) > 5) { action.moved = true; bar.style.visibility = 'hidden'; select(...action.from, ...p); }
-  });
-  const end = () => { if (action?.moved) { bar.style.visibility = ''; dock(); } action = null; };
-  hero.addEventListener('pointerup', end);
-  hero.addEventListener('pointercancel', end);
-  bar.addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b === undo) { art.lastChild?.remove(); undo.disabled = !art.childNodes.length; return; }
-    tool = tool === b.dataset.tool ? null : b.dataset.tool;
-    for (const o of bar.querySelectorAll('[data-tool]')) o.setAttribute('aria-pressed', o.dataset.tool === tool);
-  });
-  let width = 0;
-  const sized = new ResizeObserver(() => { if (hero.clientWidth !== width) { width = hero.clientWidth; art.replaceChildren(); undo.disabled = true; reset(); } });
-  sized.observe(hero);
-  hero.classList.add('live');
+}
+// The label at the frame of the first screen tells its size, as in the app.
+{
+  const words = document.querySelector('.words'), size = words.querySelector('.size');
+  new ResizeObserver(() => { size.textContent = words.offsetWidth + ' × ' + words.offsetHeight; }).observe(words);
 }
 // Chapters go to their place in the video on this page.
 {
