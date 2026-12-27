@@ -60,6 +60,18 @@ jobs:
           bytes=$(wc -c < "target/release/${{ matrix.exe }}" | tr -d ' ')
           echo "$bytes of ${{ matrix.most_bytes }} bytes" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$bytes" -le "${{ matrix.most_bytes }}"
+      # The file of a release, as a person builds it.
+      - name: The exe for a release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./build.ps1
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: windows-exe
+          path: dist/*
+          if-no-files-found: error
 
   # On an old system, because a program for Linux runs on the one that it was built on and on newer ones.
   packages:
