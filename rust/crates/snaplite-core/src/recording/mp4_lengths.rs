@@ -1,14 +1,44 @@
-//! Puts right how long the frames of a finished fragmented MP4 stay. Such a file has only the lengths of its frames, not
-//! their times. After slots that got no frame, those lengths are right in some places and wrong in others, depending on
-//! where a fragment ended; the picture then runs ahead of the sound for the rest of the video.
+//! Puts right what Windows writes into a fragmented MP4, once the file is finished.
 //!
-//! Some versions of Windows also write when each fragment starts, which comes before the lengths and has the same mistakes.
+//! The lengths of the frames: such a file has only these, not the times of the frames. After slots that got no frame, they are
+//! right in some places and wrong in others, depending on where a fragment ended; the picture then runs ahead of the sound for the
+//! rest of the video.
+//!
+//! The index at the end, which says when some frames are shown and in which fragment they are: `drop_index` says what is wrong.
 
-use std::collections::HashMap;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 
 const LENGTH_GIVEN: u32 = 0x100;
+
+/// Makes players overlook the index at the end of the file.
+///
+/// Media Foundation, by which players on Windows read videos, takes the time of a frame in the index for the time of the whole
+/// fragment in build 26100 of Windows (11 24H2, Server 2025). Where that frame is not the first one, the pictures came up to a
+/// quarter of a second after their sound until the next entry. A jump to near the end sometimes gave no picture at all, in later
+/// builds too. Without the index it goes through the fragments instead, and everything is in its place; the first jump to the end
+/// of 20 minutes then takes a quarter of a second.
+pub fn drop_index(file: &mut (impl Read + Write + Seek)) -> io::Result<()> {
+    let length = file.seek(SeekFrom::End(0))?;
+    let mut end = [0; 16];
+    if length < end.len() as u64 {
+        return Ok(());
+    }
+    file.seek(SeekFrom::End(-(end.len() as i64)))?;
+    file.read_exact(&mut end)?;
+    let size = number(&end, 12)? as u64;
+    if &end[4..8] != b"mfro" || size < 8 || size > length {
+        return Ok(());
+    }
+    file.seek(SeekFrom::Start(length - size))?;
+    let mut head = [0; 8];
+    file.read_exact(&mut head)?;
+    if number(&head, 0)? as u64 == size && &head[4..] == b"mfra" {
+        file.seek(SeekFrom::Start(length - size + 4))?;
+        file.write_all(b"free")?; // a box that has nothing to say
+    }
+    file.flush()
+}
 
 /// `track` is the number of the video in the file, `fps` the slots per second, `frames` how many frames were written, and `stays`
 /// those that stay for more than one slot, counted from zero and in order.
@@ -18,12 +48,10 @@ const LENGTH_GIVEN: u32 = 0x100;
 /// and the file is left as it is.
 pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, frames: i64, stays: &[(i64, i32)]) -> io::Result<()> {
     let mut in_file = 0;
-    each_box(file, |kind, whole, _| {
+    each_box(file, |kind, whole| {
         if kind == b"moof" {
-            for part in parts(whole, track)? {
-                for run in boxes(whole, part, b"trun") {
-                    in_file += number(&whole[run], 4)? as i64;
-                }
+            for run in runs(whole, track)? {
+                in_file += number(&whole[run], 4)? as i64;
             }
         }
         Ok(Then::GoOn)
@@ -34,20 +62,14 @@ pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, frames
         more if more == filled => &[],
         _ => return Ok(()),
     };
-    let mut times = Times { track, fps: fps.max(1) as i64, stays, scale: 0, frame: 0, slot: 0, next: 0, first_frames: HashMap::new() };
-    each_box(file, |kind, whole, at| {
-        let inside = 8..whole.len();
-        match kind {
-            b"moov" => {
-                times.scale = times.time_scale(whole, inside)?;
-                return Ok(if times.scale == 0 { Then::Stop } else { Then::GoOn });
-            }
-            b"moof" => times.fragment(whole, at)?,
-            _ => {
-                for index in boxes(whole, inside, b"tfra") {
-                    times.set_times(&mut whole[index])?;
-                }
-            }
+    let mut times = Times { track, fps: fps.max(1) as i64, stays, scale: 0, frame: 0, slot: 0, next: 0 };
+    each_box(file, |kind, whole| {
+        if kind == b"moov" {
+            times.scale = times.time_scale(whole, 8..whole.len())?;
+            return Ok(if times.scale == 0 { Then::Stop } else { Then::GoOn });
+        }
+        for run in runs(whole, track)? {
+            times.set_lengths(&mut whole[run])?;
         }
         Ok(Then::Write)
     })?;
@@ -62,8 +84,8 @@ enum Then {
     Stop,
 }
 
-/// Hands over the outermost boxes that tell about frames, each with its place in the file. Ends at the first that is damaged.
-fn each_box<F: Read + Write + Seek>(file: &mut F, mut look: impl FnMut(&[u8; 4], &mut [u8], u64) -> io::Result<Then>) -> io::Result<()> {
+/// Hands over the outermost boxes that tell about frames. Ends at the first that is damaged.
+fn each_box<F: Read + Write + Seek>(file: &mut F, mut look: impl FnMut(&[u8; 4], &mut [u8]) -> io::Result<Then>) -> io::Result<()> {
     let length = file.seek(SeekFrom::End(0))?;
     let mut at = 0;
     while at + 8 <= length {
@@ -80,11 +102,11 @@ fn each_box<F: Read + Write + Seek>(file: &mut F, mut look: impl FnMut(&[u8; 4],
         }
         let kind = [head[4], head[5], head[6], head[7]];
         // None of them holds pictures, so they are small.
-        if matches!(&kind, b"moov" | b"moof" | b"mfra") {
+        if matches!(&kind, b"moov" | b"moof") {
             let mut whole = vec![0; usize::try_from(size).map_err(|_| broken())?];
             file.seek(SeekFrom::Start(at))?;
             file.read_exact(&mut whole)?;
-            match look(&kind, &mut whole, at)? {
+            match look(&kind, &mut whole)? {
                 Then::GoOn => {}
                 Then::Write => {
                     file.seek(SeekFrom::Start(at))?;
@@ -142,12 +164,12 @@ fn first(data: &[u8], inside: Range<usize>, kind: &[u8; 4]) -> Option<Range<usiz
 }
 
 /// Where a fragment tells about the frames of a track.
-fn parts(data: &[u8], track: u32) -> io::Result<Vec<Range<usize>>> {
+fn runs(data: &[u8], track: u32) -> io::Result<Vec<Range<usize>>> {
     let mut found = Vec::new();
     for part in boxes(data, 8..data.len(), b"traf") {
         let Some(about) = first(data, part.clone(), b"tfhd") else { continue };
         if number(&data[about], 4)? == track {
-            found.push(part);
+            found.extend(boxes(data, part, b"trun"));
         }
     }
     Ok(found)
@@ -161,8 +183,6 @@ struct Times<'a> {
     frame: i64,
     slot: i64,
     next: usize,
-    /// Of the fragments, by their place in the file.
-    first_frames: HashMap<u64, i64>,
 }
 
 impl Times<'_> {
@@ -187,25 +207,6 @@ impl Times<'_> {
         Ok(0)
     }
 
-    fn fragment(&mut self, data: &mut [u8], at: u64) -> io::Result<()> {
-        self.first_frames.insert(at, self.frame);
-        for part in parts(data, self.track)? {
-            if let Some(start) = first(data, part.clone(), b"tfdt") {
-                self.set_start(&mut data[start])?;
-            }
-            for run in boxes(data, part, b"trun") {
-                self.set_lengths(&mut data[run])?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Where the fragment starts, for the versions of Windows that write it.
-    fn set_start(&self, start: &mut [u8]) -> io::Result<()> {
-        let time = self.time_of(self.slot);
-        if start.first() == Some(&1) { put(start, 4, time.to_be_bytes()) } else { put(start, 4, (time as u32).to_be_bytes()) }
-    }
-
     fn set_lengths(&mut self, run: &mut [u8]) -> io::Result<()> {
         let flags = number(run, 0)? & 0xFF_FFFF;
         let count = number(run, 4)? as i32;
@@ -226,41 +227,6 @@ impl Times<'_> {
             }
             self.slot = end;
             self.frame += 1;
-        }
-        Ok(())
-    }
-
-    /// Where players that seek find the time of some frames, in order.
-    fn set_times(&self, index: &mut [u8]) -> io::Result<()> {
-        if number(index, 4)? != self.track {
-            return Ok(());
-        }
-        let wide = index.first() == Some(&1);
-        let sizes = number(index, 8)?;
-        let count = number(index, 12)? as i32;
-        let numbers = 2 + (sizes >> 4 & 3) as usize + (sizes >> 2 & 3) as usize;
-        let last = 1 + (sizes & 3) as usize;
-        let pair = if wide { 16 } else { 8 };
-        let each = pair + numbers + last;
-        let (mut more, mut stay) = (0, 0);
-        for i in 0..count.max(0) as usize {
-            let entry = index.get_mut(16 + i * each..16 + (i + 1) * each).ok_or_else(broken)?;
-            let at = if wide { long(entry, 8)? } else { number(entry, 4)? as u64 };
-            let sample = entry[pair + numbers..].iter().fold(0i64, |n, &b| n << 8 | b as i64);
-            let Some(&shown) = self.first_frames.get(&at) else { continue };
-            let shown = shown + sample - 1; // counted from one
-            while let Some(&(frame, slots)) = self.stays.get(stay)
-                && frame < shown
-            {
-                more += slots as i64 - 1;
-                stay += 1;
-            }
-            let time = self.time_of(shown + more);
-            if wide {
-                put(entry, 0, time.to_be_bytes())?;
-            } else {
-                put(entry, 0, (time as u32).to_be_bytes())?;
-            }
         }
         Ok(())
     }
@@ -287,25 +253,19 @@ mod tests {
         let header = mp4("tkhd", &numbers(&[0, 0, 0, 1]));
         let media = mp4("mdia", &mp4("mdhd", &numbers(&[0, 0, 0, 60_000])));
         let mut all = mp4("moov", &mp4("trak", &[header, media].concat()));
-        let fragment = |frames: u32, start: &[u32]| {
+        let fragment = |frames: u32| {
             let mut run = numbers(&[0x0000_0301, frames, 0]);
             for _ in 0..frames {
                 run.extend(numbers(&[1000, 50])); // length and size
             }
-            mp4("moof", &mp4("traf", &[mp4("tfhd", &numbers(&[0, 1])), mp4("tfdt", &numbers(start)), mp4("trun", &run)].concat()))
+            mp4("moof", &mp4("traf", &[mp4("tfhd", &numbers(&[0, 1])), mp4("trun", &run)].concat()))
         };
-        let first = all.len() as u32;
-        all.extend(fragment(3, &[0, 0]));
+        all.extend(fragment(3));
         all.extend(mp4("mdat", &[7; 20]));
-        let second = all.len() as u32;
-        all.extend(fragment(3, &[1 << 24, 0, 3000])); // version 1, with a longer time
-        // Time, place of the fragment, then the number of the traf, the run and the frame in it, a byte each.
-        let mut index = numbers(&[0, 1, 0, 2]);
-        for (time, at, frame) in [(0, first, 1), (4000, second, 2)] {
-            index.extend(numbers(&[time, at]));
-            index.extend([1, 1, frame]);
-        }
-        all.extend(mp4("mfra", &mp4("tfra", &index)));
+        all.extend(fragment(3));
+        let index = mp4("tfra", &numbers(&[0, 1, 0, 0]));
+        let size = (8 + index.len() + 16) as u32;
+        all.extend(mp4("mfra", &[index, mp4("mfro", &numbers(&[0, size]))].concat()));
         all
     }
 
@@ -314,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn frames_that_stay_are_longer_and_move_what_the_index_says_after_them() {
+    fn frames_that_stay_are_longer() {
         let mut data = Cursor::new(file());
         apply(&mut data, 1, 60, 6, &[(1, 3), (3, 2)]).unwrap();
         let data = data.into_inner();
@@ -324,23 +284,27 @@ mod tests {
             .map(|at| number(&data, at).unwrap())
             .collect();
         assert_eq!(lengths, [1000, 3000, 1000, 2000, 1000, 1000]);
-        let starts = found(&data, b"tfdt");
-        assert_eq!((number(&data, starts[0] + 8).unwrap(), long(&data, starts[1] + 8).unwrap()), (0, 5000));
-        // The fifth frame: four before it, of which one stays two slots longer and another one.
-        let index = found(&data, b"tfra")[0] + 4;
-        assert_eq!(number(&data, index + 16).unwrap(), 0);
-        assert_eq!(number(&data, index + 16 + 11).unwrap(), 7000);
         assert_eq!(data.len(), file().len());
     }
 
     #[test]
+    fn the_index_is_overlooked_and_nothing_else_changes() {
+        let mut data = Cursor::new(file());
+        drop_index(&mut data).unwrap();
+        let mut wanted = file();
+        let index = found(&wanted, b"mfra")[0];
+        wanted[index..index + 4].copy_from_slice(b"free");
+        assert_eq!(data.get_ref(), &wanted);
+        drop_index(&mut data).unwrap(); // there is none any more
+        assert_eq!(data.into_inner(), wanted);
+    }
+
+    #[test]
     fn frames_that_the_encoder_repeated_are_all_one_slot_long() {
-        // Four frames were written for six slots, and the file has six, of which one is too long, so that the next fragment is late.
+        // Four frames were written for six slots, and the file has six, of which one is too long.
         let mut wrong = file();
         let length = found(&wrong, b"trun")[0] + 16 + 2 * 8;
         put(&mut wrong, length, 3000u32.to_be_bytes()).unwrap();
-        let start = found(&wrong, b"tfdt")[1] + 8;
-        put(&mut wrong, start, 5000u64.to_be_bytes()).unwrap();
         let mut data = Cursor::new(wrong);
         apply(&mut data, 1, 60, 4, &[(1, 3)]).unwrap();
         assert_eq!(data.into_inner(), file());
@@ -362,12 +326,16 @@ mod tests {
         assert_eq!(other.into_inner(), file());
         // Cut off anywhere: whatever is wrong is an error or left as it is.
         for length in 0..file().len() {
-            let _ = apply(&mut Cursor::new(file()[..length].to_vec()), 1, 60, 6, &[(1, 3)]);
+            let mut short = Cursor::new(file()[..length].to_vec());
+            let _ = apply(&mut short, 1, 60, 6, &[(1, 3)]);
+            drop_index(&mut short).unwrap();
         }
         for at in 0..file().len() {
             let mut damaged = file();
             damaged[at] ^= 0x7F;
-            let _ = apply(&mut Cursor::new(damaged), 1, 60, 6, &[(1, 3)]);
+            let mut damaged = Cursor::new(damaged);
+            let _ = apply(&mut damaged, 1, 60, 6, &[(1, 3)]);
+            drop_index(&mut damaged).unwrap();
         }
     }
 }

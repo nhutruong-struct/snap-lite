@@ -243,8 +243,7 @@ fn a_frame_that_stays_keeps_what_follows_in_its_place() {
         assert_eq!((info.video.starts.len(), info.video.starts[0]), (if repeats { 300 } else { starts.len() }, 0));
         assert!(
             (49_990_000..=50_010_000).contains(&info.video.end),
-            "on the GPU: {on_gpu}, hardware allowed: {hardware}, fragments with a start: {}, until {}, starts {:?}",
-            std::fs::read(&path).unwrap().windows(4).any(|w| w == b"tfdt"),
+            "on the GPU: {on_gpu}, hardware allowed: {hardware}, until {}, starts {:?}",
             info.video.end,
             info.video.starts
         );
@@ -253,9 +252,36 @@ fn a_frame_that_stays_keeps_what_follows_in_its_place() {
         let slots: Vec<i64> = info.video.starts.iter().map(|&t| (t as f64 * 60.0 / 1e7).round() as i64).collect();
         assert_eq!(slots, if repeats { (0..300).collect() } else { starts });
         if on_gpu {
-            // Seeking goes by the index: it lands on the last frame that stands for itself, not on one from somewhere else.
+            // Seeking lands on the last frame that stands for itself, not on one from somewhere else.
             let found = read_track(&open(&path, None), FIRST_VIDEO, 40_000_000).starts[0];
             assert!(info.video.starts.contains(&found) && found <= 40_000_000, "found {found}");
+        }
+    }
+}
+
+/// With the index that Windows writes, its own reader said other times than those of the frames.
+#[test]
+fn every_frame_is_shown_at_its_time_also_after_a_jump() {
+    start_media_foundation();
+    for hardware in [true, false] {
+        let folder = Folder::new();
+        let path = folder.file("jump.mp4");
+        let mut writer = Mp4Writer::new(&path, (320, 240), 60, true, Frames::InMemory, hardware).unwrap();
+        writer.sink().write_sound(&tone(48000 * 10), 0).unwrap();
+        for slot in 0..600 {
+            let frame = frame(&writer);
+            fill(&writer, &frame, 320, 240, |x, y| pattern(x, y, slot));
+            writer.write(frame, slot as i64, 1).unwrap();
+        }
+        writer.finish().unwrap();
+        drop(writer);
+        for from in [0, 150, 290, 430, 590] {
+            let read = read_track(&open(&path, None), FIRST_VIDEO, from * 10_000_000 / 60 + 10);
+            let slots: Vec<i64> = read.starts.iter().map(|&t| (t as f64 * 60.0 / 1e7).round() as i64).collect();
+            // Up to the last one, and one after the other: a wrong time would leave some out or have too many.
+            let first = 600 - slots.len() as i64;
+            assert!(first <= from, "from {from}: only {} frames", slots.len());
+            assert_eq!(slots, (first..600).collect::<Vec<_>>(), "from {from}, hardware allowed: {hardware}");
         }
     }
 }

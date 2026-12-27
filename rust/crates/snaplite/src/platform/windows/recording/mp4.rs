@@ -310,8 +310,12 @@ impl Mp4Writer {
         finished
     }
 
-    fn put_lengths_right(&self, frames: i64, stays: &[(i64, i32)]) -> io::Result<()> {
+    fn put_right(&self, frames: i64, stays: &[(i64, i32)]) -> io::Result<()> {
         let mut file = OpenOptions::new().read(true).write(true).open(&self.path)?;
+        mp4_lengths::drop_index(&mut file)?;
+        if stays.is_empty() {
+            return Ok(());
+        }
         mp4_lengths::apply(&mut file, self.video + 1, self.clock.fps(), frames, stays)
     }
 }
@@ -325,10 +329,9 @@ impl Drop for Mp4Writer {
         let (frames, stays) = (inner.frames, std::mem::take(&mut inner.stays));
         drop(inner);
         if self.is_complete
-            && !stays.is_empty()
-            && let Err(e) = self.put_lengths_right(frames, &stays)
+            && let Err(e) = self.put_right(frames, &stays)
         {
-            crash::log(&format!("the lengths in {}: {e}", self.path.display())); // it plays without
+            crash::log(&format!("putting {} right: {e}", self.path.display())); // it plays without
         }
     }
 }
