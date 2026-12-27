@@ -404,7 +404,7 @@ pub fn usage(process: u32) -> Option<Usage> {
         GetProcessTimes(p.0, &mut created, &mut ended, &mut kernel, &mut user).ok()?;
     }
     let seconds = |t: windows::Win32::Foundation::FILETIME| ((t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64) as f64 / 1e7;
-    // Private bytes, as PLAN-RUST.md counts: SnapLite gives its pages back to Windows while it waits, so what is in memory now would
+    // Private bytes, as PLAN.md counts: SnapLite gives its pages back to Windows while it waits, so what is in memory now would
     // be next to nothing.
     Some(Usage { cpu_seconds: seconds(kernel) + seconds(user), memory: memory.PrivateUsage as u64 })
 }

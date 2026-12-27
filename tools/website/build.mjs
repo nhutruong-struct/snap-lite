@@ -463,7 +463,7 @@ function page(lang) {
   <dl class="figures">
     ${figures.map(([n, h, p]) => `<div><dt>${h}</dt><dd>${n}</dd><dd>${p}</dd></div>`).join('\n    ')}
   </dl>
-  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows, macOS and Linux desktops already have, with only a few small libraries inside. How the numbers were measured is in <a href="${REPO}/blob/master/PLAN-RUST.md#7-numbers-that-must-hold">the plan of the project</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows, macOS và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN-RUST.md#7-numbers-that-must-hold">bản kế hoạch của dự án</a> (tiếng Anh).`)}</p>
+  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows, macOS and Linux desktops already have, with only a few small libraries inside. How the numbers were measured is in <a href="${REPO}/blob/master/PLAN.md#numbers">the design notes</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows, macOS và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN.md#numbers">ghi chú thiết kế</a> (tiếng Anh).`)}</p>
 </div></section>
 
 <section id="windows" style="padding-top:0"><div class="wrap">
