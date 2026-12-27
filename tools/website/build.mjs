@@ -50,8 +50,8 @@ function page(lang) {
   const url = SITE + (vi ? 'vi/' : ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const title = t('SnapLite: capture, mark up and record your screen on Windows, macOS and Linux', 'SnapLite: chụp, vẽ chú thích và quay màn hình trên Windows, macOS và Linux');
   const description = t(
-    'Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. A 1.1 MB exe for Windows, an app for macOS, packages for Linux. Your pictures never leave your computer. Free and open source.',
-    'Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Tệp exe 1,1 MB cho Windows, ứng dụng cho macOS, gói cài cho Linux. Ảnh không rời khỏi máy bạn. Miễn phí, mã nguồn mở.');
+    'Capture any part of the screen, draw on it, copy, save or pin it, or record it to MP4 or GIF. A 1.3 MB exe for Windows, an app for macOS, packages for Linux. Your pictures never leave your computer. Free and open source.',
+    'Chụp bất kỳ phần nào của màn hình, vẽ lên ảnh, copy, lưu hoặc ghim, hay quay thành MP4 hoặc GIF. Tệp exe 1,3 MB cho Windows, ứng dụng cho macOS, gói cài cho Linux. Ảnh không rời khỏi máy bạn. Miễn phí, mã nguồn mở.');
 
   /** A short silent clip that plays while it can be seen. */
   const clip = (name, label) => `<figure class="clip"><video muted loop playsinline preload="none" width="1280" height="720" poster="${base}media/${name}-${lang}.webp" aria-label="${label}"><source src="${base}media/${name}-${lang}.mp4" type="video/mp4"></video><button type="button" aria-label="${t('Pause the clip', 'Dừng đoạn phim')}">${ICON.pause}${ICON.play}</button></figure>`;
@@ -83,7 +83,7 @@ function page(lang) {
     [t('Ready when you stop', 'Dừng là có ngay'), t('It is encoded while you record. The folder opens with the new file selected.', 'Video được mã hóa ngay trong lúc quay. Thư mục mở ra với tệp mới được chọn sẵn.')],
   ];
   const figures = [
-    [t('1.1 MB', '1,1 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('On Windows, with nothing else to install. The program is 1.5 MB on macOS and 2 MB on Linux.', 'Trên Windows, không cần cài thêm gì. Chương trình nặng 1,5 MB trên macOS và 2 MB trên Linux.')],
+    [t('1.3 MB', '1,3 MB'), t('Size of the exe', 'Dung lượng tệp exe'), t('On Windows, with nothing else to install. It is about 1.5 MB on macOS and 2.2 MB on Linux.', 'Trên Windows, không cần cài thêm gì. Trên macOS là khoảng 1,5 MB, trên Linux là 2,2 MB.')],
     [t('1.8 MB', '1,8 MB'), t('Memory while it waits', 'Bộ nhớ khi chờ'), t('Private memory when it started with Windows; 4.9 MB after running for more than 8 hours. On macOS, 13 MB without a window.', 'Bộ nhớ riêng khi mở cùng Windows; 4,9 MB sau khi chạy hơn 8 giờ. Trên macOS là 13 MB khi không mở cửa sổ nào.')],
     ['0%', t('CPU while it waits', 'CPU khi chờ'), t('0 ms over 20 seconds.', '0 ms trong 20 giây.')],
     [t('0.2 s', '0,2 giây'), t('From the key to the overlay', 'Từ lúc nhấn phím tới lúc chọn được'), t('143 to 196 ms on a 5120×2626 screen, version 1.0.0.', '143 đến 196 ms trên màn hình 5120×2626, bản 1.0.0.')],
@@ -116,8 +116,11 @@ function page(lang) {
       t('A window tells you that it is running. Close that window and SnapLite waits as an icon next to the clock, on Windows 11 usually behind the <kbd>^</kbd> arrow. Drag the icon out of there to keep it in sight, or open the file again: the window always comes back. On a Mac the icon is in the menu bar, not in the Dock.',
         'Một cửa sổ hiện ra báo SnapLite đang chạy. Khi bạn đóng cửa sổ đó, SnapLite chờ sẵn dưới dạng biểu tượng cạnh đồng hồ, trên Windows 11 thường nằm sau dấu <kbd>^</kbd>. Kéo biểu tượng ra ngoài nếu muốn luôn nhìn thấy, hoặc mở lại tệp: cửa sổ luôn hiện ra. Trên Mac, biểu tượng nằm ở thanh menu, không nằm ở Dock.')],
     [t('How do I update it?', 'Cập nhật bản mới thế nào?'),
-      t('From version 2.0.0 on, open the settings, go to <i>About</i> and click <i>Check for updates</i>. If there is a newer version, one more click loads it, puts it in the place of the old one and opens it. Your settings are kept. On Linux, a .deb or .rpm opens in the installer of your system. SnapLite never looks for updates by itself. If you still have an older version, download the new file and open it: it offers to close the old one.',
-        'Từ bản 2.0.0, mở Cài đặt, vào trang <i>Giới thiệu</i> rồi bấm <i>Kiểm tra bản mới</i>. Nếu có bản mới hơn, bấm thêm lần nữa: SnapLite tải về, thay bản cũ rồi tự mở lại. Các cài đặt của bạn được giữ nguyên. Trên Linux, tệp .deb hoặc .rpm được mở bằng trình cài đặt của hệ thống. SnapLite không tự kiểm tra ngầm. Nếu đang dùng bản cũ hơn 2.0.0, hãy tải tệp mới rồi mở lên: ứng dụng sẽ hỏi bạn có muốn tắt bản cũ không.')],
+      t('From version 2.0.0 on, open the settings, go to <i>About</i> and click <i>Check for updates</i>. If there is a newer version, one more click loads it, puts it in the place of the old one and opens it. Your settings are kept. On Linux, a new .deb or .rpm goes to your downloads, for you to install. SnapLite never looks for updates by itself. If you still have an older version, download the new file and open it: it offers to close the old one.',
+        'Từ bản 2.0.0, mở Cài đặt, vào trang <i>Giới thiệu</i> rồi bấm <i>Kiểm tra bản mới</i>. Nếu có bản mới hơn, bấm thêm lần nữa: SnapLite tải về, thay bản cũ rồi tự mở lại. Các cài đặt của bạn được giữ nguyên. Trên Linux, tệp .deb hoặc .rpm mới được tải vào thư mục tải về để bạn cài. SnapLite không tự kiểm tra ngầm. Nếu đang dùng bản cũ hơn 2.0.0, hãy tải tệp mới rồi mở lên: ứng dụng sẽ hỏi bạn có muốn tắt bản cũ không.')],
+    [t('How do I remove it?', 'Gỡ SnapLite thế nào?'),
+      t(`On Windows, switch off <i>Start with Windows</i> and the desktop shortcut in the settings, choose <i>Exit</i> in the menu of the icon, and delete the file. On a Mac, switch off <i>Start when I log in</i>, exit, and move the app to the Trash. On Linux, remove the package <i>snaplite</i>, or run <i>install.sh --remove</i> if you installed the archive. Your pictures and videos stay.`,
+        `Trên Windows, vào Cài đặt tắt <i>Mở cùng Windows</i> và lối tắt trên desktop, chọn <i>Thoát</i> trong menu của biểu tượng, rồi xóa tệp. Trên Mac, tắt <i>Mở khi đăng nhập</i>, thoát ứng dụng rồi chuyển nó vào Trash. Trên Linux, gỡ gói <i>snaplite</i>, hoặc chạy <i>install.sh --remove</i> nếu bạn cài từ tệp nén. Ảnh và video của bạn vẫn còn nguyên.`)],
     [t('How do I switch it to English?', 'Đổi ngôn ngữ ở đâu?'),
       t('It starts in Vietnamese. Pick English or 日本語 in the window that opens with it, next to <i lang="vi">Ngôn ngữ</i>.',
         'Ứng dụng mở lên bằng tiếng Việt. Muốn dùng English hoặc 日本語, chọn ở mục <i>Ngôn ngữ</i> ngay trong cửa sổ hiện ra khi mở SnapLite.')],
@@ -155,8 +158,8 @@ function page(lang) {
       'Cửa sổ và từng phần của ứng dụng sáng lên dưới con trỏ, phím tắt dùng được ngay, và video đánh dấu được các cú bấm chuột.')],
     [t('KDE on Wayland', 'KDE trên Wayland'), t(`Windows and parts of apps light up here too. Apps made with Qt need <a href="${REPO}#linux">one setting</a> for it. KDE asks once which screen you want to record.`,
       `Cửa sổ và từng phần của ứng dụng cũng sáng lên. Riêng ứng dụng làm bằng Qt cần bật <a href="${REPO}/blob/master/README.vi.md#linux">một cài đặt</a>. KDE hỏi một lần xem bạn muốn quay màn hình nào.`)],
-    [t('GNOME on Wayland', 'GNOME trên Wayland'), t('You drag over what you want, because GNOME tells no app where windows are. It asks once before the first picture and the first video, and the shortcuts need a click on <i>Add keys</i>. Long screenshots do not work there.',
-      'Bạn kéo chuột để chọn vùng, vì GNOME không cho ứng dụng nào biết cửa sổ nằm ở đâu. GNOME hỏi một lần trước ảnh đầu tiên và video đầu tiên, còn phím tắt thì cần bấm <i>Thêm phím</i>. Ở đây không chụp được ảnh dài.')],
+    [t('GNOME on Wayland', 'GNOME trên Wayland'), t('You drag over what you want, because GNOME tells no app where windows are. It asks once before the first picture and the first video, and the shortcuts need a click on <i>Add keys</i>. Long screenshots do not work there, and pictures never show the mouse pointer.',
+      'Bạn kéo chuột để chọn vùng, vì GNOME không cho ứng dụng nào biết cửa sổ nằm ở đâu. GNOME hỏi một lần trước ảnh đầu tiên và video đầu tiên, còn phím tắt thì cần bấm <i>Thêm phím</i>. Ở đây không chụp được ảnh dài, và ảnh không bao giờ có con trỏ chuột.')],
   ];
 
   return `<!DOCTYPE html>
@@ -389,7 +392,7 @@ function page(lang) {
 <section class="field" id="draw"><div class="wrap duo flip">
   <div>
     <h2>${t('Eleven tools, one key each', 'Mười một công cụ, mỗi công cụ một phím')}</h2>
-    <p>${t('They sit in the bar at the selection. Turn the wheel for the line width, hold <kbd>Shift</kbd> for 45° lines, squares and circles.', 'Tất cả nằm trên thanh ngay cạnh vùng chọn. Lăn chuột để đổi độ dày nét, giữ <kbd>Shift</kbd> để đường thẳng và mũi tên nằm ngang, dọc hoặc chéo 45°, và để có hình vuông, hình tròn.')}</p>
+    <p>${t('They sit in the bar at the selection, with twelve colors. Turn the wheel for the line width, hold <kbd>Shift</kbd> for 45° lines, squares and circles.', 'Tất cả nằm trên thanh ngay cạnh vùng chọn, cùng mười hai màu. Lăn chuột để đổi độ dày nét, giữ <kbd>Shift</kbd> để đường thẳng và mũi tên nằm ngang, dọc hoặc chéo 45°, và để có hình vuông, hình tròn.')}</p>
     <ul class="tools">
       ${tools.map(([id, label, key]) => `<li>${ICON[id]}${label}<kbd>${key}</kbd></li>`).join('\n      ')}
     </ul>
@@ -426,7 +429,7 @@ function page(lang) {
   <dl class="figures">
     ${figures.map(([n, h, p]) => `<div><dt>${h}</dt><dd>${n}</dd><dd>${p}</dd></div>`).join('\n    ')}
   </dl>
-  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows, macOS and Linux desktops already have, with only a few small libraries inside. How the numbers were measured is in the <a href="${REPO}/blob/master/PLAN.md">design notes</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows, macOS và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN.md">ghi chú thiết kế</a> (tiếng Anh).`)}</p>
+  <p>${t(`It is written in Rust, compiled to native code, and built on what Windows, macOS and Linux desktops already have, with only a few small libraries inside. How the numbers were measured is in <a href="${REPO}/blob/master/PLAN-RUST.md#7-numbers-that-must-hold">the plan of the project</a>.`, `Viết bằng Rust, biên dịch thẳng ra mã máy, dựa trên những gì Windows, macOS và các desktop Linux có sẵn, chỉ thêm vài thư viện nhỏ nằm ngay trong chương trình. Cách đo các con số nằm trong <a href="${REPO}/blob/master/PLAN-RUST.md#7-numbers-that-must-hold">bản kế hoạch của dự án</a> (tiếng Anh).`)}</p>
 </div></section>
 
 <section id="macos" style="padding-top:0"><div class="wrap">

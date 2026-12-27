@@ -206,8 +206,8 @@ The whole Windows app **[measured]** on 2026-12-24 on the same screen. Recording
 
 | | 1.6.1 | Rust |
 |---|---|---|
-| Exe | 2,387,456 bytes | 1,186,304 bytes (2.0.0) |
-| Private memory while waiting, after start at login | 3.56–3.58 MB | 1.80–1.82 MB |
+| Exe | 2,387,456 bytes | 1,186,304 bytes; 1,317,376 with what section 12 added |
+| Private memory while waiting, after start at login | 3.56–3.58 MB | 1.80–1.82 MB, the same with section 12 |
 | … after the start window was shown | – | 2.35 MB |
 | … after running for 8.6 hours, on 2026-12-25 | – | 4.89 MB |
 | CPU while waiting | 0 ms over 3 s (1.5.0) | 0 ms over 20 s |
@@ -296,7 +296,7 @@ Measured on 2026-12-25 in a container, without a graphics card:
 
 | | Linux | Target |
 |---|---|---|
-| The program | 2,127,040 bytes; `.deb` 0.8 MB | ≤ 6 MB |
+| The program | 2,127,040 bytes, `.deb` 0.8 MB; 2,268,184 and 0.9 MB with section 12 | ≤ 6 MB |
 | Private memory while waiting, after start at login (KDE) | 1.2 MB, and 1.9 MB of it unchanged from the file | ≤ 15 MB |
 | CPU while waiting | 0 ms over 20 s; never woken | 0 |
 | Full HD at 60 fps by x264 | 421 frames, none skipped | ≤ 1% |
