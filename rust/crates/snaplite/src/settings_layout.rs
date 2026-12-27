@@ -47,9 +47,28 @@ mod tests {
                 check(&Layout::settings(&defaults(), true, "2.0.0", &Desktop { update, ..usual("") }));
             }
             for desktop in [usual(""), usual("Shift+PrtSc, Ctrl+PrtSc"), other(Keys::Listed(false)), refused()] {
-                check(&Layout::start(&defaults(), false, &desktop, r"C:\Users\someone\Downloads\SnapLite.exe"));
+                for program in
+                    [r"C:\Users\someone\Downloads\SnapLite.exe", "/Applications/SnapLite.app", "/Users/someone/Downloads/SnapLite.app"]
+                {
+                    check(&Layout::start(&defaults(), false, &desktop, program));
+                }
             }
         }
+        strings::set_language(Language::Vietnamese);
+    }
+
+    #[test]
+    fn the_move_note_is_hidden_when_the_app_is_already_in_applications_on_mac() {
+        let _alone = LANGUAGE.lock().unwrap_or_else(PoisonError::into_inner);
+        install_for_tests();
+        strings::set_language(Language::Vietnamese);
+        let desktop = Desktop::usual(String::new());
+        let shows_note = |program| Layout::start(&defaults(), false, &desktop, program).controls.iter().any(|c| c.id == id::SHOW_FILE);
+        let hidden = cfg!(target_os = "macos");
+        assert_eq!(shows_note("/Applications/SnapLite.app"), !hidden);
+        assert_eq!(shows_note("/Users/someone/Applications/SnapLite.app"), !hidden);
+        assert!(shows_note("/Users/someone/Downloads/SnapLite.app"));
+        assert!(shows_note(r"C:\Users\someone\Downloads\SnapLite.exe"));
         strings::set_language(Language::Vietnamese);
     }
 

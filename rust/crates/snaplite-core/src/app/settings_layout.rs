@@ -225,6 +225,15 @@ pub const ABOUT_ICON: (i32, i32) = (28, 64);
 const START_BUTTON_WIDTH: i32 = 112;
 const BESIDE_ICON: i32 = 34;
 
+/// Whether the app is in an Applications folder, where macOS asks for apps to be kept; `exe` is the app bundle.
+fn kept_in_applications(exe: &str) -> bool {
+    std::path::Path::new(exe)
+        .parent()
+        .and_then(std::path::Path::file_name)
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case("Applications"))
+}
+
 /// A choice: its number, its text and whether it is on.
 type Choice = (i32, String, bool);
 
@@ -297,15 +306,19 @@ impl Layout {
                 l.start_button(row, id, text);
             }
         }
-        l.card(None, 2, TALL_ROW);
+        // Already in Applications, where macOS asks for apps to be: no note says to move it there.
+        let belongs = strings::MAC && kept_in_applications(exe);
+        l.card(None, if belongs { 1 } else { 2 }, TALL_ROW);
         let (text, hint) = match desktop.shows_icons {
             true => (strings::where_icon(), strings::where_icon_hint()),
             false => (strings::no_icon(), strings::no_icon_hint()),
         };
         l.two_lines(0, Glyph::Pin, text, hint, l.inner_right(), Shortened::Never);
-        let hint = strings::this_file(exe);
-        l.two_lines(1, Glyph::Folder, strings::nothing_installed(), &hint, beside_button, Shortened::InPath);
-        l.start_button(1, id::SHOW_FILE, strings::show_file());
+        if !belongs {
+            let hint = strings::this_file(exe);
+            l.two_lines(1, Glyph::Folder, strings::nothing_installed(), &hint, beside_button, Shortened::InPath);
+            l.start_button(1, id::SHOW_FILE, strings::show_file());
+        }
         l.card(None, 3, ROW);
         l.languages(0, s.language, 92);
         l.switch(1, id::AUTOSTART, strings::start_with_windows(), autostart);
