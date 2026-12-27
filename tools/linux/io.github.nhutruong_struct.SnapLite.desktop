@@ -1,0 +1,45 @@
+[Desktop Entry]
+Type=Application
+Name=SnapLite
+GenericName=Screenshots and screen recording
+GenericName[vi]=Chụp và quay màn hình
+GenericName[ja]=画面のキャプチャと録画
+Comment=Capture, mark and record the screen
+Comment[vi]=Chụp, đánh dấu và quay màn hình
+Comment[ja]=画面のキャプチャ、書き込み、録画
+Exec=/usr/bin/snaplite
+Icon=io.github.nhutruong_struct.SnapLite
+Terminal=false
+StartupNotify=false
+StartupWMClass=SnapLite
+Categories=Utility;
+Keywords=screenshot;capture;record;video;gif;
+Keywords[vi]=chụp;ảnh;màn hình;quay;video;gif;
+Keywords[ja]=スクリーンショット;キャプチャ;録画;動画;gif;
+Actions=capture;screen;record;settings;
+# Without this line KDE would ask before every picture, and show its own effects in it.
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+
+[Desktop Action capture]
+Name=Capture region or window
+Name[vi]=Chụp vùng hoặc ứng dụng
+Name[ja]=範囲やウィンドウをキャプチャ
+Exec=/usr/bin/snaplite --capture
+
+[Desktop Action screen]
+Name=Capture full screen
+Name[vi]=Chụp toàn màn hình
+Name[ja]=全画面をキャプチャ
+Exec=/usr/bin/snaplite --screen
+
+[Desktop Action record]
+Name=Record the screen
+Name[vi]=Quay video màn hình
+Name[ja]=画面を録画
+Exec=/usr/bin/snaplite --record
+
+[Desktop Action settings]
+Name=Settings
+Name[vi]=Cài đặt
+Name[ja]=設定
+Exec=/usr/bin/snaplite --settings

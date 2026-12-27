@@ -1,6 +1,6 @@
 # Draws the SnapLite icon (a viewfinder) and writes it to app.ico in several sizes.
 Add-Type -AssemblyName System.Drawing
-$out = Join-Path $PSScriptRoot '..\src\SnapLite\Assets\app.ico'
+$out = Join-Path $PSScriptRoot '..\rust\crates\snaplite\assets\app.ico'
 $sizes = 16, 20, 24, 32, 40, 48, 64, 256
 $pngs = foreach ($s in $sizes) {
     $bmp = [Drawing.Bitmap]::new($s, $s, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
