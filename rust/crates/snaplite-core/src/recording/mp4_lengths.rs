@@ -8,11 +8,55 @@ use std::ops::Range;
 
 const LENGTH_GIVEN: u32 = 0x100;
 
-/// `track` is the number of the video in the file, `fps` the slots per second, and `stays` the frames that stay for more
-/// than one slot, counted from zero and in order.
-pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, stays: &[(i64, i32)]) -> io::Result<()> {
-    let length = file.seek(SeekFrom::End(0))?;
+/// `track` is the number of the video in the file, `fps` the slots per second, `frames` how many frames were written, and `stays`
+/// those that stay for more than one slot, counted from zero and in order.
+///
+/// Some encoders of Windows fill such slots themselves and repeat the frame. The file then has more frames than were written, all
+/// of them with the right length, and is left as it is.
+pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, frames: i64, stays: &[(i64, i32)]) -> io::Result<()> {
+    let mut in_file = 0;
+    each_box(file, |kind, whole, _| {
+        if kind == b"moof" {
+            for run in runs(whole, track)? {
+                in_file += number(&whole[run], 4)? as i64;
+            }
+        }
+        Ok(Then::GoOn)
+    })?;
+    if in_file > frames {
+        return Ok(());
+    }
     let mut times = Times { track, fps: fps.max(1) as i64, stays, scale: 0, frame: 0, slot: 0, next: 0, first_frames: HashMap::new() };
+    each_box(file, |kind, whole, at| {
+        let inside = 8..whole.len();
+        match kind {
+            b"moov" => {
+                times.scale = times.time_scale(whole, inside)?;
+                return Ok(if times.scale == 0 { Then::Stop } else { Then::GoOn });
+            }
+            b"moof" => times.fragment(whole, at)?,
+            _ => {
+                for index in boxes(whole, inside, b"tfra") {
+                    times.set_times(&mut whole[index])?;
+                }
+            }
+        }
+        Ok(Then::Write)
+    })?;
+    file.flush()
+}
+
+/// What to do after a box was looked at.
+enum Then {
+    GoOn,
+    /// Put it back into the file as it is now.
+    Write,
+    Stop,
+}
+
+/// Hands over the outermost boxes that tell about frames, each with its place in the file. Ends at the first that is damaged.
+fn each_box<F: Read + Write + Seek>(file: &mut F, mut look: impl FnMut(&[u8; 4], &mut [u8], u64) -> io::Result<Then>) -> io::Result<()> {
+    let length = file.seek(SeekFrom::End(0))?;
     let mut at = 0;
     while at + 8 <= length {
         file.seek(SeekFrom::Start(at))?;
@@ -32,31 +76,18 @@ pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, stays:
             let mut whole = vec![0; usize::try_from(size).map_err(|_| broken())?];
             file.seek(SeekFrom::Start(at))?;
             file.read_exact(&mut whole)?;
-            let inside = 8..whole.len();
-            match &kind {
-                b"moov" => {
-                    times.scale = times.time_scale(&whole, inside)?;
-                    if times.scale == 0 {
-                        return Ok(());
-                    }
-                }
-                b"moof" => {
-                    times.fragment(&mut whole, at)?;
+            match look(&kind, &mut whole, at)? {
+                Then::GoOn => {}
+                Then::Write => {
                     file.seek(SeekFrom::Start(at))?;
                     file.write_all(&whole)?;
                 }
-                _ => {
-                    for index in boxes(&whole, inside, b"tfra") {
-                        times.set_times(&mut whole[index])?;
-                    }
-                    file.seek(SeekFrom::Start(at))?;
-                    file.write_all(&whole)?;
-                }
+                Then::Stop => return Ok(()),
             }
         }
         at += size;
     }
-    file.flush()
+    Ok(())
 }
 
 fn broken() -> io::Error {
@@ -102,6 +133,18 @@ fn first(data: &[u8], inside: Range<usize>, kind: &[u8; 4]) -> Option<Range<usiz
     boxes(data, inside, kind).into_iter().next()
 }
 
+/// Where a fragment tells about the frames of a track.
+fn runs(data: &[u8], track: u32) -> io::Result<Vec<Range<usize>>> {
+    let mut found = Vec::new();
+    for part in boxes(data, 8..data.len(), b"traf") {
+        let Some(about) = first(data, part.clone(), b"tfhd") else { continue };
+        if number(&data[about], 4)? == track {
+            found.extend(boxes(data, part, b"trun"));
+        }
+    }
+    Ok(found)
+}
+
 struct Times<'a> {
     track: u32,
     fps: i64,
@@ -138,14 +181,8 @@ impl Times<'_> {
 
     fn fragment(&mut self, data: &mut [u8], at: u64) -> io::Result<()> {
         self.first_frames.insert(at, self.frame);
-        for part in boxes(data, 8..data.len(), b"traf") {
-            let Some(about) = first(data, part.clone(), b"tfhd") else { continue };
-            if number(&data[about], 4)? != self.track {
-                continue;
-            }
-            for run in boxes(data, part, b"trun") {
-                self.set_lengths(&mut data[run])?;
-            }
+        for run in runs(data, self.track)? {
+            self.set_lengths(&mut data[run])?;
         }
         Ok(())
     }
@@ -260,7 +297,7 @@ mod tests {
     #[test]
     fn frames_that_stay_are_longer_and_move_what_the_index_says_after_them() {
         let mut data = Cursor::new(file());
-        apply(&mut data, 1, 60, &[(1, 3), (3, 2)]).unwrap();
+        apply(&mut data, 1, 60, 6, &[(1, 3), (3, 2)]).unwrap();
         let data = data.into_inner();
         let lengths: Vec<u32> = found(&data, b"trun")
             .iter()
@@ -276,18 +313,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_whose_encoder_repeated_the_frames_is_left_alone() {
+        // Four frames were written for six slots, and the file has six.
+        let mut data = Cursor::new(file());
+        apply(&mut data, 1, 60, 4, &[(1, 3)]).unwrap();
+        assert_eq!(data.into_inner(), file());
+    }
+
+    #[test]
     fn a_damaged_or_foreign_file_does_no_harm() {
         let mut other = Cursor::new(file());
-        apply(&mut other, 9, 60, &[(1, 3)]).unwrap(); // no such track
+        apply(&mut other, 9, 60, 6, &[(1, 3)]).unwrap(); // no such track
         assert_eq!(other.into_inner(), file());
         // Cut off anywhere: whatever is wrong is an error or left as it is.
         for length in 0..file().len() {
-            let _ = apply(&mut Cursor::new(file()[..length].to_vec()), 1, 60, &[(1, 3)]);
+            let _ = apply(&mut Cursor::new(file()[..length].to_vec()), 1, 60, 6, &[(1, 3)]);
         }
         for at in 0..file().len() {
             let mut damaged = file();
             damaged[at] ^= 0x7F;
-            let _ = apply(&mut Cursor::new(damaged), 1, 60, &[(1, 3)]);
+            let _ = apply(&mut Cursor::new(damaged), 1, 60, 6, &[(1, 3)]);
         }
     }
 }

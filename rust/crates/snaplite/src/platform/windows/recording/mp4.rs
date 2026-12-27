@@ -41,7 +41,7 @@ struct Inner {
     writer: Option<IMFSinkWriter>,
     is_finished: bool,
     frames: i64,
-    /// Frames that stay for more than one slot, where Media Foundation does not see to it.
+    /// Frames that stay for more than one slot, where Media Foundation may not see to it.
     stays: Vec<(i64, i32)>,
 }
 
@@ -279,7 +279,7 @@ impl Mp4Writer {
     }
 
     /// Writes a frame into a slot, where it stays for `slots` of them. With frames in memory, Media Foundation repeats it as often;
-    /// with textures, the lengths in the file are put right at the end.
+    /// with textures only some encoders do, and for the others the lengths in the file are put right at the end.
     pub fn write(&self, frame: Frame, slot: i64, slots: i32) -> Result<()> {
         // SAFETY: the frame came from the pool of this writer.
         unsafe {
@@ -310,9 +310,9 @@ impl Mp4Writer {
         finished
     }
 
-    fn put_lengths_right(&self, stays: &[(i64, i32)]) -> io::Result<()> {
+    fn put_lengths_right(&self, frames: i64, stays: &[(i64, i32)]) -> io::Result<()> {
         let mut file = OpenOptions::new().read(true).write(true).open(&self.path)?;
-        mp4_lengths::apply(&mut file, self.video + 1, self.clock.fps(), stays)
+        mp4_lengths::apply(&mut file, self.video + 1, self.clock.fps(), frames, stays)
     }
 }
 
@@ -322,11 +322,11 @@ impl Drop for Mp4Writer {
         let mut inner = self.sink.inner();
         inner.is_finished = true;
         inner.writer = None; // closes the file
-        let stays = std::mem::take(&mut inner.stays);
+        let (frames, stays) = (inner.frames, std::mem::take(&mut inner.stays));
         drop(inner);
         if self.is_complete
             && !stays.is_empty()
-            && let Err(e) = self.put_lengths_right(&stays)
+            && let Err(e) = self.put_lengths_right(frames, &stays)
         {
             crash::log(&format!("the lengths in {}: {e}", self.path.display())); // it plays without
         }
