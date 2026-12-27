@@ -400,7 +400,7 @@ function page(lang) {
 </div>
 
 <div class="wrap film">
-  <video id="film" controls playsinline muted preload="none" poster="${base}media/poster-${lang}.jpg" width="1920" height="1080" aria-label="${t('SnapLite demo, without sound', 'Video giới thiệu SnapLite, không có tiếng')}">
+  <video id="film" controls playsinline preload="none" poster="${base}media/poster-${lang}.jpg" width="1920" height="1080" aria-label="${t('SnapLite demo, with music and no speech', 'Video giới thiệu SnapLite, có nhạc nền, không có lời')}">
     <source src="${base}media/demo-${lang}.mp4" type="video/mp4">
     <a href="${base}media/demo-${lang}.mp4">${t('Download the demo video', 'Tải video giới thiệu')}</a>
   </video>
