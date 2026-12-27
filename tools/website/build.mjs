@@ -13,6 +13,7 @@ const REPO = 'https://github.com/nhutruong-struct/snap-lite', SITE = 'https://nh
 // The names of the files have the version in them, so there is no address of a file that stays the same.
 const LATEST = `${REPO}/releases/latest`;
 // How often the files of all releases were downloaded, from the service that also draws the label in the READMEs.
+const TAP = 'https://nhutruong-struct.github.io/homebrew-tap/';
 const DOWNLOADS = `https://img.shields.io/github/downloads/${REPO.split('/').slice(-2).join('/')}/total.json`;
 const CHAPTERS = JSON.parse(readFileSync(join(docs, 'media/chapters.json'), 'utf8'));
 // In the page itself, so that it also shows in previews that load nothing from the folder above.
@@ -339,6 +340,11 @@ function page(lang) {
   .get div a:hover { background: var(--bar-hover); color: #fff; }
   details p { padding: 0 40px 22px 0; color: var(--soft); max-width: 72ch; }
 
+  /* One click selects the whole command. */
+  .brew { max-width: none; margin-top: 18px; }
+  .brew code { display: inline-block; max-width: 100%; margin: 4px 0 0 6px; padding: 7px 14px; background: var(--bar); color: var(--bar-ink); border-radius: 8px; font: .92rem/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  @media (max-width: 640px) { .brew code { margin-left: 0; } }
+
   .source { border-top: 1px solid var(--line); }
   pre { margin: 0; background: var(--bar); color: var(--bar-ink); border-radius: 12px; padding: 22px 24px; overflow-x: auto; font: .95rem/1.75 "Cascadia Mono", Consolas, monospace; }
 
@@ -487,6 +493,7 @@ function page(lang) {
   </div>
   <p class="note">${t('Everywhere else on this page, <kbd>⌘</kbd> takes the place of <kbd>Ctrl</kbd>. A video shows one display. Tested on one Mac with macOS 27 and two displays; older versions have not been tested yet.', 'Ở những chỗ khác trên trang này, <kbd>⌘</kbd> thay cho <kbd>Ctrl</kbd>. Mỗi video chỉ quay một màn hình. Đã thử trên một máy Mac chạy macOS 27 với hai màn hình, chưa thử trên các bản cũ hơn.')}</p>
   <div class="toolbar"><a class="main" href="${LATEST}">${ICON.download}${t('Download for macOS', 'Tải bản macOS')}</a><a href="${t(`${REPO}#macos`, `${REPO}/blob/master/README.vi.md#macos`)}">${t('How to install it', 'Cách cài')}</a></div>
+  <p class="brew">${t(`Or with <a href="${TAP}">Homebrew</a>:`, `Hoặc cài bằng <a href="${TAP}">Homebrew</a>:`)} <code>brew install --cask nhutruong-struct/tap/snaplite</code></p>
 </div></section>
 
 <section id="linux" style="padding-top:0"><div class="wrap">

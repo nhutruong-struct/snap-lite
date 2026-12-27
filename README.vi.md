@@ -52,7 +52,13 @@ Tệp exe chưa có chữ ký số nên lần đầu SmartScreen có thể chặ
 
 Cho macOS 15 trở lên trên máy Apple silicon.
 
-1. Mở tệp `.dmg`, kéo SnapLite vào **Applications** rồi mở từ đó. Ứng dụng chờ trên menu bar.
+1. Cài bằng [Homebrew](https://nhutruong-struct.github.io/homebrew-tap/):
+
+   ```sh
+   brew install --cask nhutruong-struct/tap/snaplite
+   ```
+
+   Hoặc mở tệp `.dmg` rồi kéo SnapLite vào **Applications**. Sau đó mở ứng dụng từ đó, nó chờ trên menu bar.
 2. Cấp quyền trong **Privacy & Security > Screen & System Audio Recording**, rồi để macOS mở lại ứng dụng.
 
 Muốn chọn từng phần của ứng dụng, cấp thêm quyền **Accessibility**. Khoảng mỗi tháng một lần, macOS hỏi lại có cho SnapLite ghi màn hình tiếp không; không tắt được câu hỏi này.
