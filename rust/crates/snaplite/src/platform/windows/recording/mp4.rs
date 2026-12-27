@@ -41,7 +41,7 @@ struct Inner {
     writer: Option<IMFSinkWriter>,
     is_finished: bool,
     frames: i64,
-    /// Frames that stay for more than one slot, where Media Foundation may not see to it.
+    /// Frames that stay for more than one slot.
     stays: Vec<(i64, i32)>,
 }
 
@@ -278,8 +278,8 @@ impl Mp4Writer {
         }
     }
 
-    /// Writes a frame into a slot, where it stays for `slots` of them. With frames in memory, Media Foundation repeats it as often;
-    /// with textures only some encoders do, and for the others the lengths in the file are put right at the end.
+    /// Writes a frame into a slot, where it stays for `slots` of them. Media Foundation repeats it as often with frames in
+    /// memory, and with textures if the encoder is not a hardware one. The lengths in the file are put right at the end.
     pub fn write(&self, frame: Frame, slot: i64, slots: i32) -> Result<()> {
         // SAFETY: the frame came from the pool of this writer.
         unsafe {
@@ -290,7 +290,7 @@ impl Mp4Writer {
             writer.WriteSample(self.video, &frame.0)?;
         }
         let mut inner = self.sink.inner();
-        if slots > 1 && self.is_on_gpu() {
+        if slots > 1 {
             let number = inner.frames;
             inner.stays.push((number, slots));
         }

@@ -239,12 +239,17 @@ fn a_frame_that_stays_keeps_what_follows_in_its_place() {
         // without one in the hardware, gets them repeated too.
         let repeats = !on_gpu || info.video.starts.len() == 300;
         assert_eq!((info.video.starts.len(), info.video.starts[0]), (if repeats { 300 } else { starts.len() }, 0));
-        assert!((49_990_000..=50_010_000).contains(&info.video.end), "{}", info.video.end);
+        assert!(
+            (49_990_000..=50_010_000).contains(&info.video.end),
+            "on the GPU: {on_gpu}, hardware allowed: {hardware}, until {}, starts {:?}",
+            info.video.end,
+            info.video.starts
+        );
         let sound = info.sound.unwrap();
         assert!((49_800_000..=50_500_000).contains(&sound.end), "sound until {}", sound.end);
+        let slots: Vec<i64> = info.video.starts.iter().map(|&t| (t as f64 * 60.0 / 1e7).round() as i64).collect();
+        assert_eq!(slots, if repeats { (0..300).collect() } else { starts });
         if on_gpu {
-            let slots: Vec<i64> = info.video.starts.iter().map(|&t| (t as f64 * 60.0 / 1e7).round() as i64).collect();
-            assert_eq!(slots, if repeats { (0..300).collect() } else { starts });
             // Seeking goes by the index: it lands on the last frame that stands for itself, not on one from somewhere else.
             let found = read_track(&open(&path, None), FIRST_VIDEO, 40_000_000).starts[0];
             assert!(info.video.starts.contains(&found) && found <= 40_000_000, "found {found}");

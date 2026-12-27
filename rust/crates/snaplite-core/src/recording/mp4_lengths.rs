@@ -11,8 +11,9 @@ const LENGTH_GIVEN: u32 = 0x100;
 /// `track` is the number of the video in the file, `fps` the slots per second, `frames` how many frames were written, and `stays`
 /// those that stay for more than one slot, counted from zero and in order.
 ///
-/// Some encoders of Windows fill such slots themselves and repeat the frame. The file then has more frames than were written, all
-/// of them with the right length, and is left as it is.
+/// Windows may fill such slots itself and repeat the frame, which depends on the encoder. The file then has a frame for every slot,
+/// so each has to be one slot long; some are longer in the file. With any other number of frames it is not known which is which,
+/// and the file is left as it is.
 pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, frames: i64, stays: &[(i64, i32)]) -> io::Result<()> {
     let mut in_file = 0;
     each_box(file, |kind, whole, _| {
@@ -23,9 +24,12 @@ pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, frames
         }
         Ok(Then::GoOn)
     })?;
-    if in_file > frames {
-        return Ok(());
-    }
+    let filled: i64 = stays.iter().map(|&(_, slots)| slots as i64 - 1).sum();
+    let stays = match in_file - frames {
+        0 => stays,
+        more if more == filled => &[],
+        _ => return Ok(()),
+    };
     let mut times = Times { track, fps: fps.max(1) as i64, stays, scale: 0, frame: 0, slot: 0, next: 0, first_frames: HashMap::new() };
     each_box(file, |kind, whole, at| {
         let inside = 8..whole.len();
@@ -282,7 +286,7 @@ mod tests {
         all.extend(fragment(3));
         // Time, place of the fragment, then the number of the traf, the run and the frame in it, a byte each.
         let mut index = numbers(&[0, 1, 0, 2]);
-        for (time, at, frame) in [(0, first, 1), (3000, second, 2)] {
+        for (time, at, frame) in [(0, first, 1), (4000, second, 2)] {
             index.extend(numbers(&[time, at]));
             index.extend([1, 1, frame]);
         }
@@ -313,11 +317,23 @@ mod tests {
     }
 
     #[test]
-    fn a_file_whose_encoder_repeated_the_frames_is_left_alone() {
-        // Four frames were written for six slots, and the file has six.
-        let mut data = Cursor::new(file());
+    fn frames_that_the_encoder_repeated_are_all_one_slot_long() {
+        // Four frames were written for six slots, and the file has six, of which one is too long.
+        let mut wrong = file();
+        let length = found(&wrong, b"trun")[0] + 16 + 2 * 8;
+        put(&mut wrong, length, 3000u32.to_be_bytes()).unwrap();
+        let mut data = Cursor::new(wrong);
         apply(&mut data, 1, 60, 4, &[(1, 3)]).unwrap();
         assert_eq!(data.into_inner(), file());
+    }
+
+    #[test]
+    fn a_file_with_another_number_of_frames_is_left_alone() {
+        for frames in [3, 5, 7] {
+            let mut data = Cursor::new(file());
+            apply(&mut data, 1, 60, frames, &[(1, 3)]).unwrap();
+            assert_eq!(data.into_inner(), file());
+        }
     }
 
     #[test]
