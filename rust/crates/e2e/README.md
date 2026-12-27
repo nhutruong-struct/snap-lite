@@ -118,7 +118,7 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
 
 - **One system**: Ubuntu LTS with GNOME. It has run so far only in a container, with GNOME Shell on a virtual screen (Xvfb for X11,
   `--headless --virtual-monitor` for Wayland): no real computer, no graphics card. Say in the report which release, which session
-  (`XDG_SESSION_TYPE`) and how many monitors were tried. Read section 11 of PLAN-RUST.md first: it says how SnapLite works there.
+  (`XDG_SESSION_TYPE`) and how many monitors were tried. Read [Linux in the design notes](../../../PLAN.md#linux) first: it says how SnapLite works there.
 - **The app**: set `HOME`, `XDG_CONFIG_HOME` and the other `XDG_…_HOME` to the folder of the scenario. `HOME` alone is not enough where
   the others are set. Leave `XDG_RUNTIME_DIR` as it is: the bus of the desktop is there.
 - **X11 first**: XTest for the mouse and the keys, `GetImage` for the photograph. Letters that the keyboard does not have need a key that

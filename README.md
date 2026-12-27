@@ -70,7 +70,7 @@ On Windows; for the others see [macOS](#macos) and [Linux](#linux).
 
 **Where is it?** SnapLite waits as an icon next to the clock. Windows 11 puts new icons behind the `^` arrow; drag it out of there to keep it in sight. A right-click on it opens the menu with everything SnapLite does, the folders of your pictures and videos, and the settings. Opening the file again always shows the window. When SnapLite starts with Windows, it shows no window.
 
-**Updating:** click **Check for updates** on the last page of the [settings](#updates). From a version before 2.0.0, open the new file: it offers to close the version that is running and takes its place. Your settings are kept. To put the new file in the place of the old one, which you need to do if you keep a `settings.ini` next to the exe, first right-click the icon and choose **Exit** (**Thoát**): Windows does not replace a file that is running.
+**Updating:** click **Check for updates** on the last page of the [settings](#updates). From a version before 2.0.0, open the new file: it offers to close the version that is running and takes its place. Your settings are kept. To put the new file in the place of the old one, which you need to do if you keep a `settings.ini` next to the exe, first right-click the icon and choose **Exit**: Windows does not replace a file that is running.
 
 **Removing:** in the settings, on the page **General**, switch off that SnapLite starts with Windows and its shortcut on the desktop. Then choose **Exit** in the menu of the icon and delete the exe. The settings are in the folder `%APPDATA%\SnapLite`, which you can delete too. Your pictures and videos stay where they are.
 
@@ -233,7 +233,7 @@ Press `Ctrl+P`, or click the pin in the toolbar. The picture stays on top of all
 
 ## Screen recording
 
-1. Press `Ctrl+PrtSc`, or choose **Quay video màn hình** (Record the screen) in the tray menu.
+1. Press `Ctrl+PrtSc`, or choose **Record the screen** in the tray menu.
 2. Choose what to record [as for a picture](#choose-what-to-capture). A bar of icons appears at the area with what goes into the video. Point at an icon to read what it does and what is chosen; click it, or press its key, to change it:
 
    | Choice | Key | At first |
@@ -270,21 +270,21 @@ The video is encoded while you record, so it is ready as soon as you stop.
 
 ## Settings
 
-Right-click the tray icon and choose **Cài đặt…** (Settings).
+Right-click the tray icon and choose **Settings…**. SnapLite starts in Vietnamese; if you did not pick English in its first window, the language is on the fourth page of the settings.
 
 | Page | What you can change |
 |---|---|
-| **Chụp ảnh** (Images) | Folder, PNG or JPG and its quality, whether to ask where to save, the notification after saving, the mouse pointer in pictures, the taskbar in full-screen ones, the magnifier, the date and time in pictures and where they go |
-| **Quay video** (Screen recording) | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse, the date and time in videos and where they go |
-| **Phím tắt** (Shortcuts) | The four shortcuts that work everywhere |
-| **Chung** (General) | Language, light or dark appearance, whether it starts with the computer, a shortcut on the desktop, the watermark and its text of up to 60 characters |
-| **Giới thiệu** (About) | Version, [updates](#updates) and website |
+| **Images** | Folder, PNG or JPG and its quality, whether to ask where to save, the notification after saving, the mouse pointer in pictures, the taskbar in full-screen ones, the magnifier, the date and time in pictures and where they go |
+| **Screen recording** | Folder, whether it opens after a recording, and what recordings start with: format, frame rate, countdown, sound and mouse, the date and time in videos and where they go |
+| **Shortcuts** | The four shortcuts that work everywhere |
+| **General** | Language, light or dark appearance, whether it starts with the computer, a shortcut on the desktop, the watermark and its text of up to 60 characters |
+| **About** | Version, [updates](#updates) and website |
 
 Settings are stored in `%APPDATA%\SnapLite\settings.ini`, on macOS in `~/Library/Application Support/SnapLite/settings.ini` and on Linux in `~/.config/SnapLite/settings.ini`. On Windows, if there is a `settings.ini` next to the exe, that file is used instead, which makes the app portable.
 
 ### Updates
 
-Open **Giới thiệu** (About) in the settings and click **Kiểm tra bản mới** (Check for updates). SnapLite asks GitHub for the latest release. If it is newer, click once more: SnapLite loads it, verifies it, takes its place and opens again. Your settings stay. It never looks for updates by itself.
+Open **About** in the settings and click **Check for updates**. SnapLite asks GitHub for the latest release. If it is newer, click once more: SnapLite loads it, verifies it, takes its place and opens again. Your settings stay. It never looks for updates by itself.
 
 | | What happens |
 |---|---|
@@ -311,7 +311,7 @@ Where SnapLite may not write, such as in `C:\Program Files`, it opens the downlo
 | Private memory when idle on Linux | 1.2 MB | 2.0.0, started with KDE, in a container |
 | Key press to visible overlay | 143–196 ms | 1.0.0, 5120×2626 over Remote Desktop |
 
-More measurements, and the decisions behind them, are in the [design notes](PLAN.md) and in [the plan for the version in Rust](PLAN-RUST.md).
+More measurements, and the decisions behind them, are in the [design notes](PLAN.md).
 
 ## Good to know
 

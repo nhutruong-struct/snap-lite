@@ -1,55 +1,122 @@
 # SnapLite: design notes
 
-**Written for the versions in C#, up to 1.6.1.** Since 2.0.0 SnapLite is written in Rust. It does the same things in the same way, so what follows still holds, except where [`PLAN-RUST.md`](PLAN-RUST.md#decisions) says otherwise: GDI+ is gone, the two processes talk over a pipe, and there are a few libraries. The numbers here are those of the versions named beside them; those of 2.0.0 are in [its section 7](PLAN-RUST.md#7-numbers-that-must-hold). Files such as `Bar.cs` are at the tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
+How SnapLite 2.0.0 is built, why it is so, what was measured, and what is still open. For what it does and how to use it, see the [README](README.md).
 
-A lightweight screenshot tool for Windows 10/11, with features similar to Lightshot but without sending anything over the network.
+These notes replace three files: the notes on the version in C#, the plan for Rust and the plan for macOS. What was planned, and the numbers of the trials before, are in [those files at the tag `v2.0.0`](https://github.com/nhutruong-struct/snap-lite/tree/v2.0.0). The code in C#, up to 1.6.1, is at the tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
 
-## Technical decisions
+- [Structure](#structure)
+- [What each system allows](#what-each-system-allows)
+- [Interface](#interface)
+- [Screen recording](#screen-recording)
+- [Long screenshots and updates](#long-screenshots-and-updates)
+- [Windows](#windows)
+- [macOS](#macos)
+- [Linux](#linux)
+- [Numbers](#numbers)
+- [Working on it](#working-on-it)
+- [Not included](#not-included)
+- [Still open](#still-open)
+- [Known limitations](#known-limitations)
+
+## Structure
+
+One code base in Rust for Windows, macOS and Linux. What the app does is written once; each system gets a thin layer that calls its own APIs. No webview and no UI framework.
+
+```
+rust/crates/
+  snaplite-core/           calls no system
+    canvas, raster, pixels, geometry, icons, stamp, watermark, strings
+    overlay/               controller, painter, selection, shapes, history, magnifier, bars, text editor
+    recording/             flow, clock, frame plan, mixer, pointer path, click rings, GIF, MP4
+    scroll/                joins the looks at a long page
+    app/                   settings, shortcuts, theme, updates
+  snaplite/                the app, and what is alike on several systems
+    platform/windows/      Win32, GDI, Windows.Graphics.Capture, Direct3D, Media Foundation, WASAPI, UI Automation
+    platform/macos/        AppKit, CoreText, ScreenCaptureKit, VideoToolbox, Accessibility
+    platform/linux/        X11, D-Bus, portals, PipeWire, GStreamer, AT-SPI
+  e2e/                     tries the real app with mouse and keyboard, the same scenarios on every system
+```
 
 | Decision | Reason |
 |---|---|
-| C# .NET 10 Native AOT, calling Win32 directly (up to 1.6.1) | A single exe with no .NET installation. The first prototype was 1.5 MB and used 4 MB of private memory when idle. |
-| Capture with GDI `BitBlt` instead of DXGI | Measured at 5120×2626 over Remote Desktop: DXGI 79–121 ms, GDI 101–149 ms. DXGI kept 127 MB of memory after being released, GDI kept 4 MB. |
-| Dim the background while painting, band by band | Avoids keeping a second, darkened copy of the screen (54 MB at 5120×2626). |
-| Draw shapes straight into the image and undo from saved pixels | Repainting does not slow down as shapes are added. |
-| Catch plain `PrtSc` with a keyboard hook, use `RegisterHotKey` for everything else | Windows 11 opens Snipping Tool even when an app has registered `PrtSc` successfully (tested on build 26300). The hook runs only while the shortcut is plain `PrtSc`. |
-| No parallel capture in strips | Only about 14% faster (154 → 132 ms), and the strips can be out of step when the screen is moving. |
-| Pick windows by their position and crop the captured screen | What lights up is exactly what is saved, and it adds about 1 ms to a capture. Asking each window to draw itself would leave out what covers it, but some apps then come out black. |
-| Find the parts of an app with UI Automation, on a background thread | Child windows alone are not enough: browsers and Electron apps draw everything in one window. The first answer takes 10–60 ms, later ones under 1 ms because the elements are kept. A hanging app cannot block the overlay. |
-| Follow every layer under the mouse, and ask again during the first 2.5 seconds | Chromium windows have an empty layer on top of the real content, and build their element list only after the first question. |
-| Suggest the smallest part of at least 160×100 | Suggesting the very smallest would pick single buttons and words. The wheel reaches those. |
-| Without the taskbar means the monitor's work area | Windows reports it exactly for every taskbar size and position. With several monitors, a taskbar that ends up inside the picture is blanked. |
-| Settings in `settings.ini` | No JSON library, so the exe is smaller. |
+| Rust everywhere, instead of C# on Windows and something else for the others | Every feature and fix is written once, and the APIs of all three systems can be called directly. |
+| Two crates for the app, not one per system | The compiler leaves out the other systems' folders, and `snaplite-core` cannot call a system by accident because it depends on none. |
+| Own layer for windows instead of `winit` or `tao` | `winit` [cannot place a window on Wayland](https://docs.rs/winit/latest/winit/window/struct.Window.html), which the bar and the pins need. `tao` brings GTK 3 on Linux. |
+| No UI toolkit | The few figures found for apps with egui or Slint start at 5 MB of exe and 30 MB of memory ([egui](https://github.com/emilk/egui/issues/9062), [Slint](https://dev.to/trystan_sarrade/how-i-took-my-rust-gui-from-135-mb-to-30-mb-by-ditching-the-gpu-2i7d)). |
+| Shapes filled by an own rasteriser of exact areas; only the outlines come from `tiny-skia-path` | A picture gets the same drawing on every system, which one set of tests can check. It writes straight into the pixels that the systems use, without a second picture for masks. |
+| The overlay calls nobody | Its owner tells it what the user did, then fetches what to repaint, which pointer to show and what was asked for (copy, save, pin, …). So tests need no stand-in for a system, and messages that arrive in the middle of a call cannot find it half-changed. |
+| Text by each system | Right Vietnamese and Japanese glyphs without shipping code for text. |
+| PNG and JPG by Rust crates | Same files everywhere. PNG is 2 to 7 times as fast as with GDI+ (level 5 with `zlib-rs`, all rows with the Paeth filter). |
+| Dim the background while painting, band by band | Avoids a second, darkened copy of the screen (54 MB at 5120×2626). |
+| Draw shapes straight into the picture and undo from saved pixels | Repainting does not slow down as shapes are added. |
+| Pick windows by their position and crop the captured screen | What lights up is exactly what is saved. Asking each window to draw itself would leave out what covers it, but some apps then come out black. |
+| Suggest the smallest part of an app of at least 160×100 | Suggesting the very smallest would pick single buttons and words. The wheel reaches those. |
+| Settings in `settings.ini`, the same names on every system | No library for it. Users of 1.6.1 keep their settings. |
 | All languages side by side in one source file | A missing translation is a compile error, and there are no resource files to ship. |
+| Few crates, versions pinned, licences and advisories checked by CI | Each one is a cost in size and trust. |
+
+Beside the port, 2.0.0 brought:
+
+| What | Where | How, and why so |
+|---|---|---|
+| Watermark | `watermark.rs` | One text for pictures and videos, slanted by 30° and repeated, so that cutting an edge off does not remove it. White with a thin dark edge, both faint: it shows on every background |
+| Shortcut on the desktop | `platform/*/desktop_shortcut.rs` | `.lnk`, a symbolic link, or a `.desktop` file. Nothing of the user with the same name is ever replaced. Desktops that show no icons do not offer it |
+| Last area | `app/settings.rs` | Kept in `settings.ini`, one for pictures and one for videos. Chosen with `R`, not by itself: most captures are of something else |
+| Dashed lines through the mouse, and a plus where they meet | `overlay/crosshair.rs` | Only while an area is chosen. SnapLite paints the plus and hides the pointer of the system meanwhile: it looks the same everywhere and never leaves the lines |
+| Tick and cross | `overlay/shapes.rs` | Always green and red, whatever colour is chosen |
+| Toolbar | `overlay/toolbar.rs`, `overlay/flyout.rs` | One row. Tools of a kind share a button that shows the one used last |
+| Long screenshots | `scroll/` in the core, `scrolling.rs`, `platform/*/scroll_capture.rs` | The user scrolls; SnapLite only looks at the area about ten times a second. That needs no permission to control other apps and works in all of them |
+| Updates | `app/update.rs` in the core, `update.rs`, `platform/*/replace.rs` | From a button on the page about the app, never by itself. See below |
+
+## What each system allows
+
+✔ all of it · ◐ with a difference · ✘ not possible
+
+| Feature | Windows | macOS | Linux, X11 | Linux, KDE on Wayland | Linux, GNOME on Wayland |
+|---|---|---|---|---|---|
+| Overlay, region, drawing tools, magnifier | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Select a window with a click | ✔ | ✔ | ✔ | ✔ by a script inside KWin | ✘ GNOME tells no app where windows are |
+| Select a part of an app | ✔ | ◐ after allowing Accessibility | ◐ not in browsers | ◐ not in browsers; Qt only while accessibility is on | ✘ |
+| Long screenshots | ✔ | ✔ | ✔ | ✔ | ✘ every look at the screen flashes or asks |
+| Shortcut | `PrtSc` | `⇧⌘2`; Macs have no `PrtSc` | `PrtSc` | `PrtSc` | ◐ from GNOME's own list or its portal, else bound by hand to `snaplite --capture` |
+| First use | nothing to allow | ◐ Screen Recording, asked again from time to time | nothing to allow | ◐ possibly one question | ◐ one question for pictures, a picker for each recording |
+| Pin to the screen | ✔ | ✔ | ✔ | ✔ through XWayland | ✔ through XWayland |
+| MP4 | ✔ | ✔ | ◐ WebM without an encoder for H.264 | ◐ same | ◐ same |
+| Recording bar left out of the video | ✔ | ✔ | ◐ kept beside the area; hidden for the full screen | ◐ same | ◐ same |
+| Rings and sounds for clicks | ✔ | ✔ | ✔ | ✘ no app hears of clicks elsewhere | ✘ same |
+
+Sources: GNOME has [no layer-shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1), gives [window positions to portals only](https://github.com/GNOME/gnome-shell/blob/main/js/misc/introspect.js) and [dropped X11](https://www.theregister.com/2026/03/19/gnome_50/); KDE [hides the windows of the program that records](https://github.com/KDE/kwin/commit/5c5de388a), but not through the portal; a fresh Fedora has only [an empty stand-in for H.264](https://discussion.fedoraproject.org/t/confusion-about-ciscos-openh264/199050); macOS [no longer honours a window's wish not to be captured](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none), so the bar is left out with the content filter of our own stream.
 
 ## Interface
 
-- **Everything is drawn by the app, on plain windows.** No UI framework: that would be larger than the whole exe. Bars, icons and controls are drawn with GDI+, which is already loaded for the drawing tools, so they are sharp at every scale.
-- **What floats over the screen is always dark, windows follow the theme.** A bar has to stand out from any picture and must not dazzle, so its colours are fixed (`Bar.cs`). The settings window and the menu are light or dark as Windows is, or as chosen in the settings (`Appearance.cs`).
-- **One set of line icons** (`Icons.cs`), as paths on a 20×20 grid with round ends, used in the toolbars, the menu and the settings.
-- **One toolbar, under the selection.** It used to be two, one beside and one below. Tools come first, then their colour and history, then what to do with the picture. Copying is what most captures end with, so its button is wide and says so in a word.
-- **The settings window is made of real Windows controls** that are painted over (owner draw), and the menu is a real menu. So the Tab key, arrow keys and screen readers work as in every other window. Five pages with a list at the left keep every page short enough to need no scrolling. A chosen appearance or language is shown at once; closing the window without saving takes it back.
+- **Everything is drawn by the app, on plain windows.** No UI framework: that would be larger than the whole exe. Bars, icons and controls are drawn by the same code as the shapes on a picture, so they are sharp at every scale and look the same on every system.
+- **What floats over the screen is always dark, windows follow the theme.** A bar has to stand out from any picture and must not dazzle, so its colours are fixed (`bar.rs`). The settings window and the menu are light or dark as the system is, or as chosen in the settings (`appearance.rs`).
+- **One set of line icons** (`icons.rs`), as paths on a 20×20 grid with round ends, used in the toolbars, the menu and the settings.
+- **One toolbar, under the selection.** Tools come first, those of a kind behind one button that shows the one used last; then their colour and history, then what to do with the picture. Copying is what most captures end with, so its button is wide and says so in a word.
+- **On Windows the settings window is made of real controls** that are painted over (owner draw), so the Tab key, arrow keys and screen readers work as in every other window. On macOS and Linux SnapLite draws it (`settings_view.rs`) from the same layout (`settings_layout.rs`). Five pages with a list at the left keep every page short enough to need no scrolling. A chosen appearance or language is shown at once; closing the window without saving takes it back.
 - **The date and time are part of the picture, not of the editing.** They are drawn last, over the drawings, on a dark plate that can be read on any background, at one of six places at the edge. The overlay shows them in the selection before it is copied. The time is that of the capture. They get smaller in a small picture and are left out where they could not be read. Off at first; the date is written as the language of the app does.
 - **The magnifier is painted from the captured picture**, so the colour it names is the one that will be saved. It is part of the dirty-rectangle painting: moving the mouse repaints only where it was and where it is.
 - **A pinned picture is a window with its own copy of the pixels.** To Windows all of it is a title bar, so dragging it, also to another monitor, comes for free. When the last one closes, the memory goes back.
-- **Opening the exe always shows something.** A tray app that starts silently looks as if it had not started: Windows 11 puts new tray icons behind the `^` arrow, an app cannot take its own out of there, and notifications are swallowed by Do Not Disturb. So a start by hand opens a small window that says that SnapLite runs, which keys to press, where its icon is and that nothing has to be installed. It is one more page of the settings window, shown alone, so it costs 30 KB of exe and no code of its own for drawing. What is chosen in it counts at once. It can be turned off; opening the exe while it runs shows it all the same.
-- **Starting with Windows stays silent.** The entry in the registry carries `--autostart`; entries of older versions get it the first time a newer exe runs.
-- **A newer exe takes over from an older copy, after a question.** The hidden main window has the version in its title; without a number it is older than 1.5.0. The new process asks the old one to close as its own menu would, waits for the process to end (a recording is finished first), and only then reads the settings. The exe is never copied or moved: without a signature, an app that installs itself looks like malware to SmartScreen.
+- **Opening the exe always shows something.** A tray app that starts silently looks as if it had not started: Windows 11 puts new tray icons behind the `^` arrow, an app cannot take its own out of there, and notifications are swallowed by Do Not Disturb. So a start by hand opens a small window that says that SnapLite runs, which keys to press, where its icon is and that nothing has to be installed. It is one more page of the settings window, shown alone. What is chosen in it counts at once. It can be turned off; opening the exe while it runs shows it all the same.
+- **Starting with the computer stays silent.** On Windows and Linux the entry for it carries `--autostart`; entries of older versions get it the first time a newer exe runs.
+- **On Windows a newer exe takes over from an older copy, after a question.** The hidden main window has the version in its title; without a number it is older than 1.5.0. The new process asks the old one to close as its own menu would, waits for the process to end (a recording is finished first), and only then reads the settings. Apart from an update that the user asks for, the exe is never copied or moved: without a signature, an app that installs itself looks like malware to SmartScreen.
 - **Capture in 5 seconds** waits with a timer in the tray app and shows a click-through countdown in the middle of the monitor with the mouse. It closes just before the capture, so it is not in the picture.
 
 ## Screen recording
 
 Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) or GIF while staying as light as the screenshot part: no extra CPU or memory while idle, low CPU while recording, and a file that opens even if the recording ends badly.
 
+The separate process, the clock, the pauses, the bar, the frame slots, the mixer and the GIF are the same on all three systems. What names Media Foundation, Direct3D or WASAPI is about Windows; [macOS](#macos) and [Linux](#linux) have their own way there.
+
 ### Design
 
-- **A separate recorder process.** Choosing *record* opens the usual overlay and, once it is on screen, starts `SnapLite.exe --record`. That process prepares the GPU, Media Foundation and the audio devices while the user is still choosing, then opens the encoder for the size that was chosen and records it. When it exits, all of its memory goes back to Windows, so the tray app stays at its idle size, and a crash while recording cannot take the tray app down. The two processes talk with window messages; the recorder also watches the tray app and stops properly if it disappears.
+- **A separate recorder process.** Choosing *record* opens the usual overlay and, once it is on screen, starts the program again with `--recorder`. That process prepares the GPU, Media Foundation and the audio devices while the user is still choosing, then opens the encoder for the size that was chosen and records it. When it exits, all of its memory goes back to Windows, so the tray app stays at its idle size, and a crash while recording cannot take the tray app down. The two talk over pipes, one line of text for each message (`protocol.rs`); a closed pipe tells the recorder at once that the tray app is gone, and it stops properly.
 - **Frames stay on the GPU.** Windows.Graphics.Capture delivers the monitor as a Direct3D texture. The chosen area is copied (and drawn at another size when that is needed, see below) into a texture that keeps the latest picture. For every frame it is drawn into a texture from a fixed pool, with the mouse pointer over it, and that goes straight to Media Foundation's sink writer. The sink writer converts it to NV12 on the GPU and feeds the hardware encoder (Intel Quick Sync, NVIDIA NVENC, AMD VCE). If the textures are refused, the frames are read back into memory for the same encoder, and without a hardware encoder the Microsoft software encoder is used.
 - **The GPU that shows the screen.** The Direct3D device is created on the adapter whose output is the monitor under the mouse (where the overlay opens), else on the one that uses the least power. On a laptop the integrated GPU drives the built-in screen, so recording it does not wake the discrete GPU and its fan, and pictures never cross between GPUs.
 - **Pool frames are ARGB32.** Media Foundation's `RGB32` is `B8G8R8X8` on the GPU, and Direct3D silently refuses to copy the captured `B8G8R8A8` pictures into it: every frame came out black. The pool and the sink writer's input use `ARGB32` (`B8G8R8A8`) on the GPU; frames in memory stay `RGB32`. A test copies a picture into a pool texture and decodes the file to check it.
 - **Constant quality, not a constant bit rate.** The sink writer's default keeps a bit rate, and spends too little on the picture right after the screen changed: text turned blurry whenever a page was switched and got sharp only over the next second or two. The encoder is asked for `eAVEncCommonRateControlMode_Quality` instead (see *Sharpness, measured*). An encoder that refuses it gets 0.2 bit per pixel and frame. The file names its colours (BT.709, 16–235), because players guess otherwise and do not all guess the same.
 - **At least Full HD.** An area smaller than 1920×1080 is enlarged by a whole number until one side reaches that: 640×360 becomes 1920×1080, 1280×720 becomes 2560×1440. Every pixel is repeated as it is. A player that fills the screen then has little left to blur, and coloured text keeps its edges, because H.264 stores one colour for every 2×2 pixels. It is done only where the pictures stay on the GPU and a hardware encoder takes them; elsewhere the video has the size of the area.
-- **Reduced no more than needed.** Areas over 4096×2304 are drawn at the largest size that fits (5120×2626 becomes 4096×2100), blending 2×2 pixels; what is more than twice too large is halved with mipmaps first. Both ways use one small shader (`Scale.hlsl`, compiled in advance by `tools/compile-shaders.py`). The commands are recorded once in a command list and run with one call per picture, because Media Foundation uses the same device context from its own threads.
+- **Reduced no more than needed.** Areas over 4096×2304 are drawn at the largest size that fits (5120×2626 becomes 4096×2100), blending 2×2 pixels; what is more than twice too large is halved with mipmaps first. Both ways use one small shader (`scale.hlsl`, compiled in advance by `tools/compile-shaders.py`). The commands are recorded once in a command list and run with one call per picture, because Media Foundation uses the same device context from its own threads.
 - **Frames are drawn, not copied.** With NVIDIA's encoder, a frame filled with `CopySubresourceRegion` showed what was drawn into the source *after* the copy, in most frames of the first 200 ms, although reading the frame back gave the right picture. Waiting for the GPU after each copy cured it, and so does drawing the picture into the frame, which costs no wait. A test encodes a moving pointer and checks every decoded frame.
 - **The pointer has its own place in every frame.** Windows draws the pointer into a captured picture only when the screen is refreshed, over Remote Desktop some 30 times a second and at irregular distances, so it stood still in half of the frames of a 60 fps video and jumped in the others. SnapLite reads its place 250 times a second instead, on a thread of its own, and draws it into each frame where it was 83 ms before that frame was due. By then the next place is known, so it moves evenly between the two. That alone was not enough: a place is heard of some milliseconds after the hand was there, never the same number of them, so the speed changed at every place. In a recording of a real hand over Remote Desktop, each step was 32% off those around it. The pointer is therefore at the mean of its way over 100 ms. It is 33 ms later than with straight lines alone, and at the usual speed of a hand about 6 pixels off its way. What it looks like is read once per pointer, on black and on white, which covers transparent and inverting pointers, and step by step for animated ones. Windows still draws the pointer when the one an app can read has another size than the one on the screen: on a monitor with another scale than the main one, and when the user has made the pointer larger.
 - **No B-frames.** `MF_LOW_LATENCY` is set: with B-frames the encoder delays every picture by two frames, and fragmented MP4 has no edit list to undo that, so the picture came 67 ms after the sound.
@@ -59,10 +126,10 @@ Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) or GIF w
 - **Set up where the area is chosen.** Once an area is selected, a bar next to it shows what goes into the video (computer sound, microphone, pointer, click ring, click sound, countdown, frame rate, format), as icons of one size, each with a key. What an icon does and what is chosen is said in its tooltip, which appears at once and changes with every click; the seconds, the frame rate and GIF also stand inside their icons, so the bar can be read without pointing at it. The choices are kept in the settings, and sent to the recorder with the area. The recorder opens the sound devices of the last recording in advance and reopens them only if the choice changed.
 - **A countdown that hides the preparation.** The countdown starts when the area is chosen, so the encoder and the capture open while it runs, and the first frame comes when it ends. It is drawn by a click-through window that is left out of captures and closes 0.1 s before the end.
 - **The bar while recording is the bar before it, continued.** Same place, same height, icons of the same size with their words in tooltips, so nothing jumps or changes its look when recording begins. It lies over what is being recorded or next to it, so it has a handle of six dots that says that it can be dragged; to Windows everything but the buttons is a title bar. Dropped beyond an edge or on the taskbar it comes back, because it is needed again to stop. It comes where the record button was, so presses are ignored for its first 0.5 s: a double-click there would cancel the recording.
-- **Pausing cuts time out.** `RecordingClock` gives every moment its place in the video, without the pauses. The frame slots and the sound both use it, so they stay together; sound that arrives for a paused moment is dropped. The capture goes on during a pause, so that the first picture after it is a new one. Nothing is written meanwhile, and the file needs no editing afterwards.
+- **Pausing cuts time out.** The clock (`clock.rs`) gives every moment its place in the video, without the pauses. The frame slots and the sound both use it, so they stay together; sound that arrives for a paused moment is dropped. The capture goes on during a pause, so that the first picture after it is a new one. Nothing is written meanwhile, and the file needs no editing afterwards.
 - **Click sounds are made, not recorded.** The sound thread looks at the mouse buttons every 10 ms (`GetAsyncKeyState`, no hook) and mixes in a short synthesized click for clicks inside the area that are not on SnapLite's own windows. It works without any sound device.
 - **Click rings are drawn into the frames.** The thread that follows the pointer also looks at the buttons, every 4 ms. A ring grows and fades for 0.45 s at the place of the click, drawn on the GPU over the pointer and as late as the pointer (83 ms), so the two stay together. Its 24 steps are textures made once at the start.
-- **GIF is written while recording too.** SnapLite has a writer of its own (`GifWriter.cs`), because how large such a file gets depends on choices that the encoders of Windows leave to the app. For every frame, only the smallest rectangle that changed is stored, and pixels in it that did not change are transparent, which packs best. Each part has its own 255 colours: the exact ones when there are no more than that, else the best ones by median cut. A frame without changes only makes the one before it stay longer. It records 15 frames per second at the size of the area, reduced to Full HD at most. Every part is flushed when it is complete, so a recording that is cut short still plays.
+- **GIF is written while recording too.** SnapLite has a writer of its own (`gif.rs`), because how large such a file gets depends on choices that the encoders of Windows leave to the app. For every frame, only the smallest rectangle that changed is stored, and pixels in it that did not change are transparent, which packs best. Each part has its own 255 colours: the exact ones when there are no more than that, else the best ones by median cut. A frame without changes only makes the one before it stay longer. It records 15 frames per second at the size of the area, reduced to Full HD at most. Every part is flushed when it is complete, so a recording that is cut short still plays.
 - **Discarding asks in a dialog, with the warning sound of Windows.** It used to be a second press on a button that had changed its text, which was easy to miss. The recording is paused while it asks, so neither the time that takes nor the sound is in the video, and the window is left out of captures like the bar. Enter and `Esc` keep the video, and the second half of a double-click is no answer. The pause shortcut goes on, the stop shortcut saves.
 - **The clock in the video is drawn on the GPU.** Its picture is made again only when the second changes and is laid over every frame with the pointer, so the time also runs while the screen stands still. It shows the date and time of the day rather than the length of the video, which every player shows.
 - **The file is shown at the end.** `SHOpenFolderAndSelectItems` selects it in the folder's open window if there is one. It runs on its own thread, because Explorer can take a second.
@@ -73,10 +140,39 @@ Goal: record a region, a window's area or a monitor to MP4 (H.264, AAC) or GIF w
 - **The video is ready when recording stops.** Frames and sound are encoded while recording, so there is nothing to render afterwards: stopping writes the last fragment, and the recorder tells the tray app at once. Closing the capture, the sound devices, Direct3D and Media Foundation (70–960 ms here) happens after that, before the process exits.
 - **The first frame waits for the overlay, not for the encoder.** The overlay closes when the area is sent; the 150 ms that keep it out of the first frame are counted from then, so they have usually passed by the time the encoder is open and the capture has started.
 - **Fragmented MP4.** The file is written as a moov header followed by fragments, so everything up to the last complete fragment stays playable if the recorder is killed, the disk fills up or the computer loses power.
-- **How long a frame stays is put right at the end.** The fragments have only the lengths of their frames, not their times. When slots got no frame, a hardware encoder and Media Foundation got the length before the hole right in some places and wrong in others (`SendStreamTick` does not help), and everything after a wrong one played too early: a recording of 6.9 s lost 0.8 s of picture that way, and the sound came late from then on. `Mp4Lengths.cs` writes the length of every frame into the finished file, and the right times into its index. It has nothing to do when no slot was left out. With frames in memory Media Foundation repeats a frame instead, so nothing has to be done.
+- **How long a frame stays is put right at the end.** The fragments have only the lengths of their frames, not their times. When slots got no frame, a hardware encoder and Media Foundation got the length before the hole right in some places and wrong in others (`SendStreamTick` does not help), and everything after a wrong one played too early: a recording of 6.9 s lost 0.8 s of picture that way, and the sound came late from then on. `mp4_lengths.rs` writes the length of every frame into the finished file. It has nothing to do when no slot was left out. With frames in memory Media Foundation repeats a frame instead, so nothing has to be done.
 - **Bounded memory.** Pools have a fixed size (6 frames, a 4 s audio timeline). The sink writer does not block (`MF_SINK_WRITER_DISABLE_THROTTLING`), so a slow encoder cannot stall the capture; instead an empty pool means that the next frame waits, never more memory.
-- **What ends a recording properly:** the stop button, the shortcut, the tray menu, exiting SnapLite (it waits up to 10 s for the file), signing out or shutting down (`WM_ENDSESSION`: the recorder answers only once the file is complete), a display change or an unplugged monitor, less than 200 MB free on the disk (checked every 2 s, so the end of the file can still be written), or the tray app being killed (the recorder notices within 0.5 s). In each case the writer is finalized and the user is told why it stopped. An error after frames were written also finishes the file and says where it is.
+- **What ends a recording properly:** the stop button, the shortcut, the tray menu, exiting SnapLite (it waits up to 10 s for the file), signing out or shutting down (`WM_ENDSESSION`: the recorder answers only once the file is complete), a display change or an unplugged monitor, less than 200 MB free on the disk (checked every 2 s, so the end of the file can still be written), or the tray app being killed (the recorder notices at once). In each case the writer is finalized and the user is told why it stopped. An error after frames were written also finishes the file and says where it is.
 - **Fragmented MP4, the trade-off.** A file whose recorder was killed has every complete fragment but no total duration; players that read fragmented MP4 (Windows Media Player and Films & TV, VLC, browsers) play it, while some older editors import only plain MP4 or cannot seek in it. Re-saving it with any editor fixes that. A recording that ends normally has its duration and seeks normally.
+- **No index at the end of the file.** What Media Foundation writes there is taken out again, because Windows itself misreads it: Media Foundation in build 26100 (11 24H2, Server 2025) takes the time of a frame in the index for that of the whole fragment, and pictures came up to a quarter of a second after their sound. Without it, players go through the fragments and everything is in its place.
+- **Pictures often enough.** Windows.Graphics.Capture hands over a new picture at most every 16 ms by default, which left about 36 frames a second of 60. SnapLite asks for a third of a frame. Without any wait, on a screen with 120 Hz or more, the pool would be full too early and the newer pictures dropped. A picture that comes a little before its slot is waited for.
+- **A recording that ended by itself is told in a dialog when Windows holds notifications back**, as it does during a game or a presentation: otherwise the user would think that it still goes on. The dialog does not take the keyboard. Focus Assist and Do Not Disturb are not told to programs, so it cannot come then.
+
+## Long screenshots and updates
+
+How two looks at the screen are joined: each row is reduced to the brightness of 64 parts. Parts that changed and that differ from the one above them are looked for at every distance. Rows that did not change at the top and the bottom are headers and footers. The new look takes over in the middle of what both show, which leaves out what floats at the edges. When nothing fits, the picture stays as it is and the bar asks the user to scroll back.
+
+How an update works: the `curl` that every system has asks GitHub for the latest release and loads the file, so the program needs no code for networks. The file has to have the SHA-256 that GitHub gives. On macOS the signature of the new app has to name the same developer, and Apple must have checked it. The exe for Windows and the files for Linux are not signed: whoever took over the account on GitHub could offer another one there. The program that runs is moved aside, the new one takes its place and is started with `--after` and the number of the old process; it waits for that to end and deletes the old one. When anything fails before that, everything is put back. `tools/try-update.py` offers a made-up release to a build for debugging. The names of the files in a release are part of this now: a release that names them differently cannot be loaded by older versions.
+
+On Windows a whole update was tried with `tools/try-update.py`, from a 2.0.0 for debugging to a 2.0.1, with `settings.ini` beside the exe: it works, also when the exe has another name. While a video is recorded the button says that SnapLite is busy and changes nothing; after the video, the next click updates. A file that was changed and a server that does not answer leave the old program as it was, and write why into `error.log`. A folder that cannot be written is found before anything is loaded, and the button offers the release to download by hand. No `.old` or `.new` file stays behind.
+
+On a Mac the same was tried, also with an app signed by nobody and without a network: the app was replaced only when everything was right.
+
+## Windows
+
+| Decision | Reason |
+|---|---|
+| Capture with GDI `BitBlt` instead of DXGI | Measured at 5120×2626 over Remote Desktop: DXGI 79–121 ms, GDI 101–149 ms. DXGI kept 127 MB of memory after being released, GDI kept 4 MB. |
+| No parallel capture in strips | Only about 14% faster (154 → 132 ms), and the strips can be out of step when the screen is moving. |
+| Catch plain `PrtSc` with a keyboard hook, use `RegisterHotKey` for everything else | Windows 11 opens Snipping Tool even when an app has registered `PrtSc` successfully (tested on build 26300). The hook runs only while the shortcut is plain `PrtSc`. |
+| Find the parts of an app with UI Automation, on a background thread | Child windows alone are not enough: browsers and Electron apps draw everything in one window. The first answer takes 10–60 ms, later ones under 1 ms because the elements are kept. A hanging app cannot block the overlay. |
+| Follow every layer under the mouse, and ask again during the first 2.5 seconds | Chromium windows have an empty layer on top of the real content, and build their element list only after the first question. |
+| Without the taskbar means the monitor's work area | Windows reports it exactly for every taskbar size and position. With several monitors, a taskbar that ends up inside the picture is blanked. |
+| Same window class `SnapLite.Main`, title and mutex as 1.6.1 | Only one of the two runs at a time, and 2.0.0 offers to replace a running 1.6.1. |
+
+- **Programs for typing Vietnamese replace keys.** UniKey, set to Telex, takes away the `R` after an `A` and sends a backspace and an `ả` instead, and OpenKey does the same on a Mac. While nothing is typed, `vietnamese.rs` finds the key behind what came at once.
+- **The shortcut on the desktop and the entry for starting with Windows follow the program that runs:** a newer version that the browser saved as `SnapLite (1).exe` is the one that starts with Windows from then on. Only a portable copy, with `settings.ini` next to it, such as the one that the test runs, leaves those of another program alone while that is still there.
+- **The overlay closes the Start menu, the search and the panels of the taskbar when it opens.** They keep the keyboard, and no window comes to the front meanwhile; once, a whole run of the test had overlays that `Esc` did not close. They are in the picture already. It asks for the keyboard again twice a second and at a click while it shows, and the trace says which window has it.
 
 ### Capture API, measured
 
@@ -92,13 +188,10 @@ Windows.Graphics.Capture is used. Preparing it took 1.9–2.4 s, mostly creating
 
 ### Recording, measured
 
-Recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080 area of an animated test window on the same Remote Desktop session. CPU and memory are of the recorder process, sampled every second.
+With versions 1.2.0 to 1.6.1, unless a row says otherwise: the recorder process with the NVIDIA hardware encoder, frames on the GPU, 1920×1080 area of an animated test window on the same Remote Desktop session. CPU and memory are of the recorder process, sampled every second.
 
 | Item | Target | Measured |
 |---|---|---|
-| Exe size | ≤ 2,400,000 bytes (was 2,200,000 before the new interface) | 1.6.1: 2,387,456 bytes (1.6.0: 2,387,968; 1.5.0: 2,334,208; 1.4.0: 2,304,000; 1.3.0: 2,161,664; 1.2.0: 1,858,560) |
-| Private memory of the tray app when idle, before any recording | ≤ 5 MB | 1.5.0: 3.34–3.56 MB when started with Windows, 4.50–4.74 MB after the start window was closed (1.4.0: 3.33–3.50 MB, 4.50–4.56 MB after its settings were closed). After a capture both keep 5.3–5.5 MB |
-| Key press to visible overlay | ≤ 5 ms slower than 1.2.0 | Not measurable to 5 ms here: end to end, both versions took 144–839 ms in interleaved runs, varying with the load on the shared machine. The code on that path did not change; the first paint of the overlay at 5120×2626, measured alone, took 6.1–11.4 ms (minimum) against 7.5–10.3 ms for 1.2.0. |
 | Frames dropped, 1080p at 30 fps | ≤ 1% | 0 in five 30 s recordings with sound (905, 905, 904, 904, 901 frames), 0 of 452 (15 s); at 60 fps 0 of 606 |
 | CPU while recording | low | 4.4–6.0% of one core without sound, 8.7–8.9% with sound (0.4–0.7% of the 12-thread CPU) |
 | Memory while recording | must not grow | 150–197 MB private, 87–105 MB working set, flat after the first seconds (30 s: 179 → 197 MB by 10 s, then 197 MB to the end). Most of it is the NVIDIA driver and encoder; it all goes back to Windows when the recorder exits. The tray app does not grow. |
@@ -132,9 +225,9 @@ A page of 15–21 px text in several colours at 1080p30: still, scrolling 16 px 
 
 Quality 90 gave 1–2 dB more on text, but five times the size for the panning photo (20.6 against 4.1 Mbit/s). Asking for a peak-limited or unconstrained variable bit rate made the sink writer drop the NVIDIA encoder for a Microsoft one, and failed with the software encoder. Counting colour as well, everything stays at 30–33 dB whatever the settings: that is 4:2:0, and what enlarging helps with (34–36 dB at 2×).
 
-Tried and not kept, measured the same way: opening a throw-away encoder while the user chooses made the real one open 0.1–0.7 s sooner, but starting the capture got slower by about as much and the first frame came no sooner (and a cancelled recorder would have to wait for it); a capture pool of one picture instead of two left memory where it was (161–188 MB both ways); `DOTNET_GCgen0size` and `DOTNET_GCConserveMemory` did not lower the tray app's idle memory (3.37–3.38 MB).
+Tried and not kept, measured the same way: a capture pool of one picture instead of two left memory where it was (161–188 MB both ways).
 
-Endings checked on this machine, each file read back with Media Foundation:
+Endings checked with 1.6.1, each file read back with Media Foundation. The end-to-end test tries most of them again on every system:
 
 | Ending | Result |
 |---|---|
@@ -143,31 +236,225 @@ Endings checked on this machine, each file read back with Media Foundation:
 | Discard, answered with *Discard the video* | No file |
 | Discard, answered with *Resume* after about 2 s | Complete file without those 2 s, the dialog and its sound |
 | Recorder killed after 8 s | 225 frames (7.5 s) and the sound up to there play; no total duration |
-| Tray app gone | The recorder stopped within 0.5 s; complete file |
+| Tray app gone | The recorder stopped by itself; complete file |
 | Display change (`WM_DISPLAYCHANGE` sent to the recorder) | Stopped, reported as such; complete file |
 | Shutdown (`WM_QUERYENDSESSION`, `WM_ENDSESSION`, then the process killed at once, as Windows does) | `WM_ENDSESSION` returned after 0.66 s; complete file |
-| Disk full, a real resolution change or unplugged monitor, exiting from the tray menu | Not tested here: the disk could not be filled safely, the shared session's resolution was not changed, and the tray app's menu needs a person. They use the same stop path as above. |
+| Disk full, a real resolution change or unplugged monitor, exiting from the tray menu | Not tried in that round; they end the recording in the same way. |
 
-## Scope
+## macOS
 
-- **Included:** region, window and full-screen capture (with or without the taskbar), adjustable selection, the same area as last time, a magnifier with the colour code, capture after 5 seconds, pen, line, arrow, rectangle, ellipse, highlighter, text, numbered steps, pixelate, colors, undo/redo, copy, save as PNG/JPG, pin to the screen, quick full-screen capture to a file and the clipboard, tray icon, configurable shortcuts, start with Windows, the date and time in pictures, light and dark appearance, Vietnamese/English/Japanese interface. Screen recording of a region, a window's area or a monitor to MP4 (H.264 and AAC) at 30 or 60 fps or to GIF, with a countdown, pauses and discarding, and a choice of the pointer, click rings, the computer's sound, the microphone, click sounds and a running date and time.
-- **Not included here:** macOS and Linux. These notes are about the app on Windows, which calls the Windows APIs directly. What is different there is in [`PLAN-RUST.md`](PLAN-RUST.md) and [`PLAN-MACOS.md`](PLAN-MACOS.md).
-- **Not included in recording:** choosing the bitrate, a separate track per sound source, following a window that moves, drawing on the video, a webcam picture. Showing pressed keys, because it would also show passwords.
-- **Not included:** upload, social sharing, similar image search, printing. Copying text out of a picture, because the recognizer that comes with Windows does not know Vietnamese (`OcrEngine.IsLanguageSupported("vi-VN")` is false on Windows 11 build 26300), and another one would have to be shipped with the app. Long screenshots were left out too, until 2.0.0 found [a way that works in every app](PLAN-RUST.md#12-what-is-new-in-200-beside-the-port): the user scrolls, and SnapLite only looks.
+For macOS 15 or later on Apple silicon. It started from the layer for Linux, which uses more of what is shared.
 
-## Performance
+### Decisions
 
-Measured with version 1.0.0 at 5120×2626 over Remote Desktop.
+| Decision | Reason |
+|---|---|
+| **One overlay, one panel per display.** All of them show parts of the same `Overlay` and forward to it | With separate Spaces for displays, which is the default, a window is shown on one display only |
+| **One space of pixels for all displays**, made by SnapLite: the main display at 0,0, each other one at the edge where it touches in points, as large as its own pixels. A pure function with tests | macOS counts in points, and displays differ in pixels per point; the core counts in pixels. Every `Rect` that leaves `screen.rs` is in this space, also the area sent to the recorder |
+| **Pictures in sRGB**: ask ScreenCaptureKit for it and give every window that colour space | The colours of the tools and the colour that `C` copies mean the same as on the other systems. Very bright colours of the display are cut off |
+| **Overlay as a panel that does not activate the app** (`NonactivatingPanel`, `canBecomeKeyWindow`), at the level of a screen saver, in all Spaces and beside full-screen apps | The app in front keeps its focus, and its open menus stay in the picture |
+| **Views painted into two or three `IOSurface`s of their own** (`frames.rs`), which are the contents of their layers. Not in `drawRect`, as it was at first | macOS keeps every part that was drawn there: an overlay took 1.2 GB after a second of dragging, and 630 MB were still held after it had closed. Now 218 MB, and 31 MB afterwards |
+| **Settings and start window painted by SnapLite**, not AppKit controls | They exist since Linux, look the same everywhere and are tested |
+| **Menu of the system** with the icons of SnapLite as templates | It is what every Mac app has, and it needs no code for looks |
+| **A click on the icon opens the menu.** While recording it stops, and a right click opens the menu | The first is the habit on a Mac, the second is what the other systems do |
+| **Shortcuts: `⇧⌘2` area, `⇧⌘1` screen, `⌃⇧⌘2` record, `⌃⇧⌘1` pause** | Macs have no `PrtSc`. The system has 3 to 6 with these keys, not 1 and 2. As on Windows, `Ctrl` more turns the picture into a video |
+| **`settings.ini` keeps its names**: `Win` is `⌘`, `Alt` is `⌥` | One format. Only what is shown changes |
+| **Video by `VTCompressionSession`, sound by `AudioConverter`, file by the shared `Mp4Writer`**, not `AVAssetWriter` | What was recorded still plays when the recorder is killed. Apple [names QuickTime files for that](https://developer.apple.com/documentation/avfoundation/avassetwriter/moviefragmentinterval) and does not say it of MP4; and [the class that takes pictures there](https://developer.apple.com/documentation/avfoundation/avassetwriterinputpixelbufferadaptor) is deprecated in macOS 27 |
+| **`SCStream` puts the newest picture aside, and `session.rs` takes it at every slot of the frame rate**, as with PipeWire on Linux | macOS sends a picture only when something changed. The clock, pauses and missed slots are solved and tested that way |
+| **The pointer comes from ScreenCaptureKit; rings, click sounds and the time from SnapLite** | They look as on the other systems. Copying a frame to draw on it costs little on Apple silicon |
+| **Videos of an area on two displays show the one with more of it** | A stream has one display |
 
-| Item | Target | Measured |
+### What bites
+
+**Permissions and signature**
+
+- **Which app asks** is decided by who started the process. Start the app with `open`, also from a script or from an assistant, or the permission goes to the terminal.
+- **Screen Recording works only after a restart of the app.** macOS offers it itself; the start window has to say it too.
+- **macOS asks again from time to time** whether the app may go on seeing the screen, [about once a month](https://9to5mac.com/2024/08/14/macos-sequoia-screen-recording-prompt-monthly/). The way out is [an entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.persistent-content-capture) that Apple gives to apps for remote desktops only.
+- **The microphone** needs `NSMicrophoneUsageDescription` in `Info.plist`, or the app is ended, and with the hardened runtime also the entitlement `com.apple.security.device.audio-input`.
+- **`UNUserNotificationCenter` throws without a bundle.** Tests and `--version` run without one: look at the identifier of the main bundle first.
+- To see the first start again: `tccutil reset ScreenCapture io.github.nhutruong-struct.SnapLite`.
+
+**Windows and input**
+
+- `NSWindowSharingNone` [hides nothing any more](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none). The bar is left out of videos by the filter of the stream.
+- `cursorUpdate` is not sent to tracking areas with `activeAlways`. Set the pointer when the mouse moves.
+- While dragging, events go to the panel where the button went down. Take the place of the mouse from `NSEvent.mouseLocation` and find the display.
+- Points begin at the bottom left in AppKit, but at the top left in CoreGraphics, ScreenCaptureKit and Accessibility. Turn them around in one place only.
+- `⌘` with a letter arrives in `performKeyEquivalent:` first. Without a menu for Edit, `⌘C`, `⌘V`, `⌘A` and `⌘Z` do nothing unless the view takes them there.
+- **Letters are shortcuts while nothing is typed.** Then keep them away from the input method, or Telex and Japanese swallow them. While typing, everything goes through `interpretKeyEvents:`.
+- Tools such as OpenKey and EVKey correct a word by sending backspaces and then a key event that carries a text of its own. Take the text of such an event, never the letter of its key code.
+- Letters for shortcuts come from `charactersIgnoringModifiers`; if that is not a Latin letter, from the key code.
+- The menu of the icon fades out. Wait as `FADE_TIME` in `linux/app.rs` does before a capture.
+
+**Pictures and videos**
+
+- `now()` has to be `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`. It is the clock of the times that ScreenCaptureKit gives; `CLOCK_MONOTONIC` also counts sleep.
+- Rows of an `IOSurface` or `CVPixelBuffer` are longer than the picture is wide. Use its bytes per row.
+- `SCStreamErrorCode.UserStopped` means that the user pressed Stop in the menu bar of the system. Save the video as usual; it is no error.
+- Do not raise `queueDepth` above 8, and give pictures back quickly: a stream without free ones stands still.
+- What `Mp4Writer::describe` wants: for H.264 the content of `avcC`, which is among the extensions of the format description of the first encoded frame; for AAC two bytes, `11 90` for the usual profile with 48 kHz and two channels. The cookie of `AudioConverter` is not that, but a box around it.
+- While another program records the screen, as the recorder of macOS does, the hardware encoder gives SnapLite nothing back, or a picture a second, until that program ends. Without a picture after half a second, the encoder on the processor takes over; it keeps some 15 pictures inside, so it needs copies. Later in a file that is impossible, so the recording ends after 5 seconds and says why. Never wait for `CompleteFrames` without a limit. Test: `other_recorder`.
+- The encoder for AAC puts silence in front, about 44 ms. Leave it out, or the sound comes late. Test: a click with ring and click sound, looked at frame by frame.
+- Sound of the computer comes with one buffer per channel, the mixer wants them interleaved. The microphone may have another rate or one channel only.
+- Pictures from a Retina display need their resolution in the file (`pHYs`, 144 dpi) and on the clipboard, or other apps show them twice as large.
+
+**What the test and the recorder taught**
+
+- macOS refuses `activate` to an app in the menu bar: the settings came to the front without the keyboard.
+- `runModal` puts dialogs on a level of its own, behind the overlay, such as the one for where to save.
+- While a message waits for an answer, a shortcut must not open an overlay: it would do nothing.
+- **Frames by the time of the display.** ScreenCaptureKit delivers a picture up to 9 ms after the display showed it, unevenly. The video is therefore made 20 ms late, and each frame takes the picture that was on the display at its moment. The first moment is put between two refreshes; otherwise movement stutters by chance.
+- Asked for exactly as many pictures as the video has, ScreenCaptureKit leaves some out. It is asked for 120 a second.
+- The list of sound buffers has to have exactly the size that macOS names; more room is an error (-12737).
+- Without the marks of BT.709 on every picture, VideoToolbox converts the colours, and players on other systems show them too dark.
+- On a display with 120 Hz an even movement of 60 pictures a second is still not always even in the video: up to a third of the frames of one recording at 60 fps showed the picture before or after. At 60 Hz it is even.
+
+Browsers made from Chromium tell about the inside of a page only 2.5 s after the first question of every capture, because they are asked with `AXEnhancedUserInterface`, which is taken back when the overlay closes. Not tried: Safari and Firefox.
+
+## Linux
+
+Windows of SnapLite are X11 windows on every desktop, through XWayland on Wayland.
+
+| Part | How | Why |
 |---|---|---|
-| Key press to visible overlay | under 150 ms | 143–196 ms, of which the Windows capture call takes 126–167 ms |
-| Repaint while dragging a selection of about 4800×2400 | under 16 ms | 1.1–1.2 ms on average, 2.7 ms at most |
-| Private memory when idle | under 10 MB | 3.5–4.8 MB |
-| CPU when idle | 0% | 0 ms over 3 seconds |
-| Exe size | under 5 MB | 1.7 MB |
+| Windows | Own ones through X11 (`x11rb`); on Wayland through XWayland | One way for all desktops. On Wayland the overlay is a full-screen window that the desktop manages, which GNOME allows as well as KDE, so layer-shell gains nothing. Pins, the recording bar and the countdown can be put where they belong only through X11 |
+| Text | Pango and Cairo of the desktop, loaded when the app starts | Already there on every desktop, with its fonts and its rules for missing letters; no text code in the app |
+| Settings and start window | Drawn by SnapLite (`settings_view.rs`), from the same layout as on Windows (`settings_layout.rs`) | |
+| D-Bus | An own small client | The usual crate for it brings an async runtime |
+| Pictures of the screen | X11: from the X server. KDE: from KWin at once, if the `.desktop` file is installed. Otherwise: the portal | KWin does not ask, does not put the mouse pointer in, and is faster |
+| Windows of other apps | X11: from the window manager. KDE on Wayland: a small script inside KWin tells once for each capture, in 4 ms | GNOME tells nobody |
+| Parts of an app | AT-SPI, on the bus that desktops have for screen readers (`linux/regions.rs`); how they are searched is the same as on Windows (`regions.rs`) | |
+| Shortcuts | X11: grabbed. KDE: `kglobalaccel`. GNOME before 48: its own list of shortcuts, after a click of the user. Others: the portal. Nobody helps: the user binds `snaplite --capture` | The portal exists only on newer desktops, and KDE's own way needs no question |
+| Typing | IBus and Fcitx through the portal of IBus. What is being typed is shown in the text and stays when the user goes elsewhere | |
+| Recorder | A second process, as on Windows. X11: pictures from the X server; Wayland: ScreenCast portal and PipeWire. GStreamer only encodes | |
+| MP4 | Written by SnapLite (`recording/mp4.rs` in the core), in pieces of a second | GStreamer's writer leaves nothing that can be played when the recorder is killed. Now all but the last second is there |
+| Encoder | The first of NVIDIA, VA-API, x264 and OpenH264 that really encodes a frame; without any, VP8 in a WebM file | |
+
+What desktops do that SnapLite has to live with:
+
+- GNOME 46: its portal crashes whenever an app withdraws a question about sharing the screen, for example because the user cancelled with a shortcut. GNOME starts it again, and asks once more at the next picture whether SnapLite may have it.
+- GNOME shows the overlay only after the user has left its overview of all windows. The picture is the one from the moment of the key press.
+- A picture from the portal of KDE always has the mouse pointer in it. SnapLite gets pictures that way only when its `.desktop` file is not installed.
+- Toolkits tell different things about places. GTK 4 does not know where it is on the screen; Qt 5 is wrong about places inside the window, even about sizes; GTK 3 counts its own shadow. With the desktop enlarged, all of them count in units of their own. So the size of the window decides what an answer means (`Place` in `linux/regions.rs`).
+- Qt tells about parts at any time on X11, but on Wayland only while accessibility is on. Chrome 148 tells about nothing but its window even then; only when it is started with `--force-renderer-accessibility` as well, it tells about the page.
+- KDE on Wayland passes on what an X11 program copies only while one of them has the keyboard. After a shortcut that saves the whole screen, SnapLite opens a window of one invisible pixel for a moment.
+- GNOME puts a new window that does not have the keyboard under the one that has it, even one that stays on top, such as a pin; it ignores a request for the keyboard made before the window shows; and it gives no keyboard to a new window that a window on top covers. SnapLite raises its windows and asks for the keyboard once they show, and brings the dialogs of the portal forward.
+- GNOME on Wayland forgets what a window asked about its place while it was hidden: the overlay asks again to fill the screen before it shows again after the dialog for saving, and to span all monitors only once it is shown. Before, it came back as a window in the free part of the screen, or on one monitor only.
+- GNOME on Wayland opens the dialogs of its portal behind windows that stay on top, such as pins, and then without the keyboard. The shortcut for capturing withdraws the dialog for saving and goes back to the overlay, instead of seeming to do nothing.
+- GNOME on Wayland kept the keyboard from the overlay that "Try it" in the start window opened, for the time of that click was older than the overlay. The overlay now asks for it with the time of the screen, as after a click on the icon.
+- GNOME on Wayland keeps Files, opened after a recording, behind a window that stays on top, such as a pin, and SnapLite cannot bring it forward there as it does on X11. Over any other window Files comes to the front by itself.
+- GNOME's pictures never have the mouse pointer, so SnapLite does not offer it for pictures there; what was chosen is kept for the other desktops.
+
+## Numbers
+
+A change must not make these worse. CI fails when the program gets larger than 2,400,000 bytes on Windows, 5 MB on macOS or 6 MB on Linux.
+
+### Windows
+
+Measured on 2026-12-24 on a 3840×1906 screen over Remote Desktop, unless a row says otherwise. Recordings: 640×360 points made into 1080p at 30 fps with the sound of the computer, 8 s each, the two versions in turns.
+
+| | 1.6.1 | 2.0.0 |
+|---|---|---|
+| Exe | 2,387,456 bytes | 1,310,208 bytes as released |
+| Private memory while waiting, after start at login | 3.56–3.58 MB | 1.80–1.82 MB |
+| … after the start window was shown | – | 2.35 MB |
+| … after running for 8.6 hours, on 2026-12-25 | – | 4.89 MB |
+| CPU while waiting | 0 ms over 3 s (1.5.0) | 0 ms over 20 s |
+| Private memory of the recorder | 209–212 MB, most of it the driver of the encoder | 204–207 MB |
+| Processor cycles of the recorder, five rounds | 167–191 million a second, median 189 | 178–223 million a second, median 191 |
+| Its share of a core as Windows samples it, seven rounds | 3.1–8.0%, median 5.3% | 6.1–10.4%, median 7.6% |
+| Frames dropped | 0 | 0 |
+
+The cycles are the better measure: Windows samples the share of a core at its clock ticks, which misses short work. Most of them go to threads of the encoder's driver; those of SnapLite itself (picture, sound, pointer) took 62 and 65 million a second in one round.
+
+| | 1.6.1 | 2.0.0, before the tray icon and the recorder were in |
+|---|---|---|
+| First paint of the overlay, without the capture | 32–56 ms, median 35 | 27–41 ms, median 33 |
+| Repaint while dragging | 3.2–3.8 ms on average, 18–26 ms at most | 1.8–2.0 ms on average, 14–23 ms at most |
+| PNG of windows full of text | 190 ms, 412,956 bytes | 27 ms, 442,431 bytes |
+| PNG of a picture | 234 ms, 1,515,469 bytes | 49 ms, 1,101,692 bytes |
+| JPG at 90 of the same two | 37 and 49 ms | 68 and 63 ms |
+
+From the key press to the visible overlay it took 143–196 ms with 1.0.0 at 5120×2626 over Remote Desktop, of which the capture call of Windows takes 126–167 ms.
+
+### macOS
+
+Measured on 2026-12-25 on an Apple silicon Mac with macOS 27.3.1 and two displays, 6864×2160 pixels together.
+
+| | Target | Measured | How |
+|---|---|---|---|
+| Program | ≤ 5 MB | 1.4 MB | `wc -c` of the release build |
+| Memory while waiting | ≤ 20 MB | 13 MB after start at login; 25 to 31 MB once a window or an overlay was open | `footprint SnapLite` |
+| CPU while waiting | 0 | 10 ms in 20 s, in which `footprint` stopped it twice | `ps -o time` before and after 20 s |
+| Shortcut to overlay | ≤ 150 ms | 114 to 140 ms, 173 to 202 ms for the first after the start | `trace.rs`, "overlay visible" |
+| Repaint while dragging | ≤ 4 ms | 4.2 to 4.5 ms on average, the first full paints included; 15 ms at most | `trace.rs` |
+| Frames lost, 1080p at 30 fps, 30 s | ≤ 1% | 0 of 902 | `trace.rs`, "slots skipped" |
+| CPU of the recorder, 1080p30 with sound | – | 2.4 s in 30 s, 8% of a core; 61 MB | `ps -o time` |
+
+The first capture and the repaints miss their targets by a little. Both were measured on two displays with 15 million pixels.
+
+`trace.rs` writes to the file that `SNAPLITE_TRACE` names: `open --env SNAPLITE_TRACE=/tmp/snaplite.txt SnapLite.app`.
+
+### Linux
+
+Measured on 2026-12-25 in a container, without a graphics card.
+
+| | Target | Measured |
+|---|---|---|
+| Program | ≤ 6 MB | 2,269,208 bytes; `.deb` 0.9 MB |
+| Private memory while waiting, after start at login (KDE) | ≤ 15 MB | 1.2 MB, and 1.9 MB of it unchanged from the file |
+| CPU while waiting | 0 | 0 ms over 20 s; never woken |
+| Frames lost, Full HD at 60 fps by x264 | ≤ 1% | 0 of 421 |
+
+## Working on it
+
+- **Tests:** `cargo test` in `rust/`. From a Mac the other two systems can be checked too, because checking does not link: `cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings`, and the same for `x86_64-unknown-linux-gnu`.
+- **CI** (`.github/workflows/rust.yml`) is started by hand, once before a merge.
+- **End-to-end test:** before a release, `cargo run -p snaplite-e2e` on each system. It takes the mouse and the keyboard and tries every feature, see [its README](rust/crates/e2e/README.md). A feature without a scenario fails `cargo test`. CI cannot run it: it needs a desktop that nobody uses.
+- **On a Mac always run the `.app`,** with `tools/macos/run.sh`, never `cargo run`: macOS gives permissions to a signed app, and a program started from a terminal asks in the name of the terminal. Sign every build with the same "Apple Development" certificate, or the permissions are lost each time.
+- **Packages:** `build.ps1` for Windows, `tools/linux-packages.py`, and `tools/macos-package.py --notarize`. The last one needs a certificate "Developer ID Application" and the credentials for Apple, stored once in the keychain with `xcrun notarytool store-credentials`; they never go into the repository or into logs.
+- **The names of the files in a release are part of the update:** a release that names them differently cannot be loaded by older versions.
+- **`THIRD-PARTY.txt` goes with every release,** inside the Linux packages too. `tools/third-party.py` writes it, and CI fails when it is out of date.
+- **Looks:** to compare the interface on Windows between two versions, see `platform/windows/looks.rs`. The pictures of the interface in the demo video are drawn by `intro_video.rs`, a test that is left out of every other run; it has the texts of Windows wherever it runs (`--cfg windows_words`), but the letters of the system that it runs on.
+- **A fix for 1.6.x,** should one be needed, starts from the tag `v1.6.1`.
+
+## Not included
+
+- **Not included in recording:** choosing the bitrate, a separate track per sound source, following a window that moves, drawing on the video, a webcam picture. Showing pressed keys, because it would also show passwords.
+- **Not included:** upload, social sharing, similar image search, printing. Copying text out of a picture, because the recognizer that comes with Windows does not know Vietnamese (`OcrEngine.IsLanguageSupported("vi-VN")` is false on Windows 11 build 26300), and another one would have to be shipped with the app.
+- **Not supported so far:** Intel Macs ([macOS 27 runs on none](https://support.apple.com/en-us/127255)) and ARM on Windows and Linux.
+
+## Still open
+
+The certificate "Developer ID Application" runs out on **2027-02-01**. What was signed before stays valid because of its time stamp; the next release for macOS after that day needs a new one.
+
+Not tried yet:
+
+- **Windows:** Windows 10, several monitors, encoders of Intel and AMD with 2.0.0.
+- **Linux:** a real computer (all of it ran in a container), the encoders of graphics cards, Plasma 6, GNOME 48 and later, Fedora, Ubuntu 26.04. The `.rpm` was built, never installed. Parts of apps made with Qt 6. Whether a program for packages opens with the file that an update loaded.
+- **macOS:** the first start from the downloaded `.dmg` on a Mac that never had SnapLite, Safari and Firefox, and by a person:
+
+  - Retina display alone, with another one beside it, the other one with 1 pixel per point, above and to the left
+  - Over a full-screen app, over an open menu, on a second Space
+  - Every tool, undo, redo, Copy, Save, Pin, `Esc` at every stage
+  - Vietnamese by the Telex of macOS and by OpenKey or EVKey, Japanese; clicking elsewhere in the middle of a word keeps it exactly once
+  - Letters as shortcuts while one of these is switched on and nothing is typed
+  - Pasting into Notes, Pages, a browser and a chat: right size, right colours
+  - Saving into Pictures, and into Desktop, for which macOS asks once
+  - Without permission for the screen, and after it was taken away while SnapLite runs
+  - The pointer moves evenly; a pin is in the video. The bar, its hint and the question are not
+  - Both sounds at once; without permission for the microphone; headphones that come and go. Each of them alone works
+  - Sound and picture together at the end of ten minutes too. After 30 s they are, within 15 ms
+  - The endings by Stop in the menu bar of the system and by a display that goes away
+  - The file plays in QuickTime Player, a browser and on Windows. FFmpeg reads it
+  - Start at login, update while it runs, sleep and wake, change of the displays
+
+One GIF of 17 showed a picture that stood still although the screen moved. It was made right after the audio service of Windows had started, and did not happen again.
 
 ## Known limitations
+
+These are of the app on Windows, and most of them of all three. What is special to the others is in the README, under [macOS](README.md#macos) and [Linux](README.md#linux).
 
 - DRM-protected content and some full-screen games are captured as black.
 - Colors can be off on HDR displays.

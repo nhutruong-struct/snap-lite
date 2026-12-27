@@ -311,7 +311,7 @@ Mở trang **Giới thiệu** trong Cài đặt rồi bấm **Kiểm tra bản m
 | Bộ nhớ riêng khi chờ trên Linux | 1,2 MB | 2.0.0, mở cùng KDE, trong container |
 | Từ lúc nhấn phím tới lúc hiện màn hình chọn | 143–196 ms | bản 1.0.0, 5120×2626 qua Remote Desktop |
 
-Các số đo khác và lý do của từng quyết định nằm trong [ghi chú thiết kế](PLAN.md) và [kế hoạch của bản Rust](PLAN-RUST.md) (tiếng Anh).
+Các số đo khác và lý do của từng quyết định nằm trong [ghi chú thiết kế](PLAN.md) (tiếng Anh).
 
 ## Nên biết
 
