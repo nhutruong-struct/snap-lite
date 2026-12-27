@@ -124,7 +124,7 @@ impl Video {
         if let Some(back) = self.numbers.windows(2).position(|n| n[1] < n[0]) {
             return Err(format!("frame {} is older than the one before it", back + 2));
         }
-        // The scene shows 60 pictures a second, which cannot all be different in a video with as many.
+        // Where the scene is not in step with the display, a video with 60 frames a second cannot have only different ones.
         let different = 1 + self.numbers.windows(2).filter(|n| n[1] != n[0]).count();
         if different * 10 < count * 8 {
             return Err(format!("only {different} of {count} frames differ from the one before"));

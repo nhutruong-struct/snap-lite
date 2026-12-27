@@ -15,7 +15,7 @@ use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::input::Key;
 use snaplite_core::pixels::Bitmap;
 use windows::Win32::Foundation::{CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_TIMEOUT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmFlush, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BeginPaint, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
     DeleteObject, EndPaint, EnumDisplayMonitors, GdiFlush, GetDC, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, PAINTSTRUCT, ReleaseDC,
@@ -465,10 +465,10 @@ pub fn windows(process: u32) -> Vec<Rect> {
         let visible = unsafe { IsWindowVisible(*hwnd).as_bool() };
         // Windows on other virtual desktops count as visible, but are cloaked.
         // Shadows of windows and menus are windows of their own, of the same process. So are tooltips, the ones of Windows and the one
-        // that the recorder draws itself.
+        // that the recorder draws itself. Nobody sees the one that gets the keyboard back from a notification.
         visible
             && attribute::<u32>(*hwnd, DWMWA_CLOAKED).is_none_or(|c| c == 0)
-            && !["tooltips_class32", "SnapLite.Tip", "SysShadow"].contains(&&*class_of(*hwnd))
+            && !["tooltips_class32", "SnapLite.Tip", "SnapLite.Step", "SysShadow"].contains(&&*class_of(*hwnd))
     };
     let place = |hwnd: HWND| {
         // Without the border for resizing, which cannot be seen.
@@ -1127,6 +1127,9 @@ fn register(class: PCWSTR, procedure: unsafe extern "system" fn(HWND, u32, WPARA
     }
 }
 
+/// On a faster display, the scene changes with every second refresh, or the page that scrolls would be too fast.
+const MOST_A_SECOND: f64 = 110.0;
+
 pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
     ready();
     let (width, height) = (area.width(), area.height());
@@ -1191,8 +1194,21 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
                 ReleaseDC(Some(hwnd), dc);
             }
         }
-        let next = start + Duration::from_secs_f64(frame as f64 / 60.0);
-        thread::sleep(next.saturating_duration_since(Instant::now()));
+        // A new picture each time that the display is refreshed. Drawn by a clock of its own, some refreshes would show the last one once
+        // more, and a video would have repeated frames that SnapLite cannot help: Remote Desktop has 66 refreshes a second.
+        let is_refreshed = loop {
+            // SAFETY: it only waits.
+            if unsafe { DwmFlush() }.is_err() {
+                break false;
+            }
+            if start.elapsed().as_secs_f64() >= frame as f64 / MOST_A_SECOND {
+                break true;
+            }
+        };
+        if !is_refreshed {
+            let next = start + Duration::from_secs_f64(frame as f64 / 60.0);
+            thread::sleep(next.saturating_duration_since(Instant::now()));
+        }
     }
     exit(0)
 }

@@ -1,17 +1,33 @@
 //! Which window is in front and has the keyboard.
 
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
+use std::cell::Cell;
+
+use snaplite_core::geometry::Rect;
+use windows::Win32::Foundation::{COLORREF, CloseHandle, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEINPUT,
+    SendInput, VK_ESCAPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GUITHREADINFO, GetClassNameW,
-    GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetForegroundWindow,
-    WM_CANCELMODE,
+    ASFW_ANY, AllowSetForegroundWindow, DefWindowProcW, DestroyWindow, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE,
+    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, HICON, LWA_ALPHA, MA_NOACTIVATE,
+    SMTO_ABORTIFHUNG, SW_SHOWNOACTIVATE, SendMessageTimeoutW, SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, ShowWindow,
+    WM_CANCELMODE, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_TIMER, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WindowFromPoint,
 };
+use windows::core::{PCWSTR, w};
+
+use super::{create_window, mouse, register_class};
+
+const STEP: PCWSTR = w!("SnapLite.Step");
+
+thread_local! {
+    /// The window that is to come to the front with the next click on a step.
+    static NEXT: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
+}
 
 /// Windows lets only the process behind the latest input choose the window in front, and a press caught by the PrtSc hook does not
 /// count. An empty mouse event does.
@@ -23,14 +39,59 @@ fn send_nothing() {
 pub fn bring(hwnd: HWND) {
     send_nothing();
     let _ = unsafe { SetForegroundWindow(hwnd) };
+    if unsafe { GetForegroundWindow() } != hwnd && is_panel_in_front() {
+        bring_with_click(hwnd);
+    }
+}
+
+/// A notification that got the keyboard, as it does when the last window closes, keeps it: Windows refuses every other window, and
+/// Escape does not close it. Only a click helps. So a window that nobody sees comes below the mouse for a moment and is clicked with
+/// the middle button; it passes the keyboard on.
+fn bring_with_click(hwnd: HWND) {
+    NEXT.set(hwnd);
+    register_class(STEP, step_proc, HICON::default());
+    let p = mouse();
+    let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+    let Ok(step) = create_window(STEP, "SnapLite", style, Rect::at(p).inflate(10)) else { return };
+    let button = |flags| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } } };
+    // SAFETY: the window is this thread's own.
+    unsafe {
+        let _ = SetLayeredWindowAttributes(step, COLORREF(0), 1, LWA_ALPHA); // with 0, clicks would go through it
+        let _ = ShowWindow(step, SW_SHOWNOACTIVATE);
+        // Not into another app: the notification itself may be below the mouse.
+        if WindowFromPoint(POINT { x: p.x, y: p.y }) == step {
+            SetTimer(Some(step), 1, 300, None); // if the mouse was faster
+            SendInput(&[button(MOUSEEVENTF_MIDDLEDOWN), button(MOUSEEVENTF_MIDDLEUP)], size_of::<INPUT>() as i32);
+        } else {
+            let _ = DestroyWindow(step);
+        }
+    }
+}
+
+unsafe extern "system" fn step_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // SAFETY: the window is this thread's own, and Windows ignores one that is gone.
+    unsafe {
+        match msg {
+            WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize), // the other window keeps its place for the keyboard
+            WM_MBUTTONDOWN => _ = SetForegroundWindow(NEXT.get()),
+            WM_MBUTTONUP | WM_TIMER => _ = DestroyWindow(hwnd),
+            _ => return DefWindowProcW(hwnd, msg, wp, lp),
+        }
+    }
+    LRESULT(0)
+}
+
+/// Whether the Start menu, the search, a panel of the taskbar or a notification has the keyboard.
+fn is_panel_in_front() -> bool {
+    const PANELS: [&str; 3] = ["SearchHost.exe", "StartMenuExperienceHost.exe", "ShellExperienceHost.exe"];
+    let program = process_of(unsafe { GetForegroundWindow() }).and_then(program_of);
+    program.is_some_and(|p| PANELS.iter().any(|panel| p.eq_ignore_ascii_case(panel)))
 }
 
 /// Closes the Start menu, the search or a panel of the taskbar, if one is open: they keep the keyboard, and no window can come to the
 /// front meanwhile. Escape closes them, and they are in the picture already.
 pub fn close_open_panel() {
-    const PANELS: [&str; 3] = ["SearchHost.exe", "StartMenuExperienceHost.exe", "ShellExperienceHost.exe"];
-    let program = process_of(unsafe { GetForegroundWindow() }).and_then(program_of);
-    if program.is_some_and(|p| PANELS.iter().any(|panel| p.eq_ignore_ascii_case(panel))) {
+    if is_panel_in_front() {
         let key = |flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: flags, ..Default::default() } },

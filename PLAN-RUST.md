@@ -206,7 +206,7 @@ The whole Windows app **[measured]** on 2026-12-24 on the same screen. Recording
 
 | | 1.6.1 | Rust |
 |---|---|---|
-| Exe | 2,387,456 bytes | 1,186,304 bytes; 1,317,376 with what section 12 added |
+| Exe | 2,387,456 bytes | 1,186,304 bytes; 1,319,424 with what section 12 added |
 | Private memory while waiting, after start at login | 3.56–3.58 MB | 1.80–1.82 MB, the same with section 12 |
 | … after the start window was shown | – | 2.35 MB |
 | … after running for 8.6 hours, on 2026-12-25 | – | 4.89 MB |

@@ -110,6 +110,7 @@ pub fn start_window(s: &mut Stage) -> Done {
     wait_for("its button does not open the settings", seconds(4.0), || {
         s.windows().iter().any(|w| w.width() != window.width()).then_some(())
     })?;
+    wait_for_keys()?;
     s.key(Key::Escape, NONE)?;
     s.wait_for_no_window("Esc does not close the settings")?;
 
@@ -124,12 +125,17 @@ pub fn start_window(s: &mut Stage) -> Done {
     s.leave_overlay()
 }
 
-/// Opens the settings, or their page about SnapLite. They have to get the keys, or what is typed goes to what the user has open.
+/// A window of SnapLite has to get the keys, or what is typed goes to what the user has open.
+fn wait_for_keys() -> Done {
+    let has_keys = || platform::front_title().contains("SnapLite").then_some(());
+    wait_for("the settings open, but another app keeps the keys", seconds(3.0), has_keys)
+}
+
+/// Opens the settings, or their page about SnapLite.
 fn open_window(s: &mut Stage, entry: usize) -> Result<Rect, String> {
     s.choose_from_tray(entry)?;
     let window = s.wait_for_window("the settings do not open")?;
-    let has_keys = || platform::front_title().contains("SnapLite").then_some(());
-    wait_for("the settings open, but another app keeps the keys", seconds(3.0), has_keys)?;
+    wait_for_keys()?;
     Ok(window)
 }
 

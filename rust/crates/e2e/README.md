@@ -106,10 +106,13 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
   a presentation, holds notifications back, and SnapLite shows its dialog. Only a scene on a whole display comes to the front; any
   other one leaves the keyboard where it is.
 - **Remote Desktop** works, at 60 pictures a second too. Windows.Graphics.Capture waits 16 ms between pictures by default, which gave
-  some 36 a second on the computer that was tried; SnapLite asks for a third of a frame, or `record_60` fails.
+  some 36 a second on the computer that was tried; SnapLite asks for a third of a frame, or `record_60` fails. Its display has 66
+  refreshes a second: a scene that changed 60 times a second by a clock of its own showed up to a quarter of its pictures twice, so it
+  now changes with each refresh.
 - **The keyboard**: once, a whole run had overlays that never got the keyboard, and Escape did not close them: the Start menu was open,
   which keeps the keyboard. The overlay closes it now. `trace.txt` of a scenario says which window had the keyboard
-  (`the keyboard is with ...`).
+  (`the keyboard is with ...`). A notification keeps it too when no other window is open, and Escape does not help there: SnapLite clicks
+  into a window of its own, and has the keyboard up to a third of a second after its window shows. Wait for it before a key.
 
 ### Linux
 
