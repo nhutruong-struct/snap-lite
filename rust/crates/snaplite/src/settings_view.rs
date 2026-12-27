@@ -279,6 +279,13 @@ impl View {
         Rect::new(self.px(r.l), self.px(r.t), self.px(r.r), self.px(r.b))
     }
 
+    /// Where the middle of a control is.
+    #[cfg(test)]
+    pub fn middle_of(&self, id: i32) -> Point {
+        let r = self.px_rect(self.layout.controls[self.find(id).unwrap()].rect);
+        Point::new((r.l + r.r) / 2, (r.t + r.b) / 2)
+    }
+
     pub fn size(&self) -> (i32, i32) {
         (self.px(self.layout.width), self.px(self.layout.height))
     }
@@ -1034,8 +1041,7 @@ mod tests {
     }
 
     fn middle(v: &View, id: i32) -> Point {
-        let r = v.px_rect(v.layout.controls[v.find(id).unwrap()].rect);
-        Point::new((r.l + r.r) / 2, (r.t + r.b) / 2)
+        v.middle_of(id)
     }
 
     fn click(v: &mut View, id: i32) {

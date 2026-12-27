@@ -271,7 +271,7 @@ One GIF of 17 showed a picture that stood still although the screen moved. It wa
 
 To compare the looks with 1.6.1 or between two versions, see `rust/crates/snaplite/src/platform/windows/looks.rs`.
 
-The pictures of the interface in the demo video were drawn by a program in C# (`tools/intro-video/app` at `v1.6.1`). One in Rust is still to be written; until then the video can be put together again, but not show a changed interface.
+The pictures of the interface in the demo video are drawn by `rust/crates/snaplite/src/intro_video.rs`, a test that is left out of every other run. It has the texts of Windows wherever it runs (`--cfg windows_words`), but the letters of the system that it runs on.
 
 `THIRD-PARTY.txt` goes with every release, inside the Linux packages too: MIT and BSD ask for their texts, and the JPG encoder for a line naming the Independent JPEG Group. `tools/third-party.py` writes it, and CI fails when it is out of date.
 

@@ -20,7 +20,7 @@ English · [Tiếng Việt](README.vi.md)
 
 <a href="https://nhutruong-struct.github.io/snap-lite/#film"><img src="docs/media/highlights-en.webp" width="860" alt="Parts of an app light up under the mouse, a chart is captured and gets a box, an arrow, a note, numbers and pixelated email addresses, then a picture is pinned and the screen is recorded."></a>
 
-**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)** (a little over two minutes)
+**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)** (a little over two and a half minutes)
 
 </div>
 
@@ -341,7 +341,7 @@ This runs the tests and writes the exe to `dist\`. On Linux you need Rust, gcc a
 | `rust/crates/snaplite/src/platform/windows`, `…/macos`, `…/linux` | The rest of it, once for each system: tray icon and menu, shortcuts, screen capture, finding windows, pinned pictures, and in `recording` the screen, sound and video |
 | [`rust/crates/e2e`](rust/crates/e2e/README.md) | The end-to-end test: it uses the real app with the mouse and the keyboard, with the same scenarios on every system |
 | `docs` | The [website](https://nhutruong-struct.github.io/snap-lite/), written by `tools/website/build.mjs` |
-| `tools` | What draws the icons, packs the app for macOS and Linux, puts the demo video together, writes the website and the list of licences, and compiles the shaders |
+| `tools` | What draws the icons, packs the app for macOS and Linux, makes the demo video, writes the website and the list of licences, and compiles the shaders |
 
 SnapLite was written in C# up to 1.6.1. That code is at the tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
 
@@ -352,7 +352,7 @@ Bug reports, ideas and pull requests are welcome.
 - **Problems:** [open an issue](https://github.com/nhutruong-struct/snap-lite/issues) with the version of your system (on Linux also the desktop), the number of monitors and their scaling, and what you did. If there is an `error.log` in the folder of the [settings](#settings), add what it says. Reports from Windows 10, from Windows with several monitors and from Linux on a real computer help most, as none of them has been tested yet.
 - **Code:** for anything larger than a fix, open an issue first. Run `.\build.ps1 -Test`, or on macOS and Linux `cargo test` in the folder `rust`, before you send a pull request. SnapLite is meant to stay small and to work offline, so changes that add a dependency or use the network need a good reason.
 - **Translations:** all texts are in [strings.rs](rust/crates/snaplite-core/src/strings.rs), with the languages side by side. A missing translation is a compile error. The texts of the website are in [build.mjs](tools/website/build.mjs).
-- **Demo video:** `node tools/intro-video/render.mjs --reuse` puts it together from a made-up desktop and pictures of the interface. Those pictures were drawn by a program in C#, which is only at the tag `v1.6.1`; one in Rust has to be written before the video can show a changed interface.
+- **Demo video:** `node tools/intro-video/render.mjs` makes it again after a change of the interface, on macOS or Linux with Rust, Node, ffmpeg, the tools of WebP, and Edge or Chrome. SnapLite draws its own interface for it, following the script in [intro_video.rs](rust/crates/snaplite/src/intro_video.rs); [scene.html](tools/intro-video/scene.html) adds the made-up desktop, the mouse and the captions.
 
 ## License
 

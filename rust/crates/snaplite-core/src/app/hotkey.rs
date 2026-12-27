@@ -4,6 +4,7 @@ use std::fmt;
 use std::ops::BitOr;
 
 use crate::input::Key;
+use crate::strings;
 
 /// What is held down with the key of a shortcut. `win` is the key with the logo of the system, ⌘ on a Mac.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -127,7 +128,7 @@ impl Hotkey {
 
     /// As people know it: on a Mac with the signs that are printed on its keys. [`Display`](fmt::Display) is for the file.
     pub fn shown(self) -> String {
-        if cfg!(target_os = "macos") { self.in_signs() } else { self.to_string() }
+        if strings::MAC { self.in_signs() } else { self.to_string() }
     }
 
     /// In the order that every menu of a Mac has.

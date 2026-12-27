@@ -12,6 +12,7 @@ publish = false
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(windows_words)"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

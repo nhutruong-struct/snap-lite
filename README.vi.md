@@ -20,7 +20,7 @@
 
 <a href="https://nhutruong-struct.github.io/snap-lite/vi/#film"><img src="docs/media/highlights-vi.webp" width="860" alt="Từng phần của ứng dụng sáng lên dưới con trỏ, biểu đồ được chụp rồi vẽ khung, mũi tên, ghi chú, đánh số và làm mờ địa chỉ email, sau đó ảnh được ghim và màn hình được quay lại."></a>
 
-**[Xem video giới thiệu đầy đủ](https://nhutruong-struct.github.io/snap-lite/vi/#film)** (hơn hai phút một chút)
+**[Xem video giới thiệu đầy đủ](https://nhutruong-struct.github.io/snap-lite/vi/#film)** (hơn hai phút rưỡi một chút)
 
 </div>
 
@@ -341,7 +341,7 @@ Lệnh này chạy test và ghi tệp exe vào `dist\`. Trên Linux bạn cần 
 | `rust/crates/snaplite/src/platform/windows`, `…/macos`, `…/linux` | Phần còn lại, viết riêng cho từng hệ điều hành: biểu tượng và menu ở khay, phím tắt, chụp màn hình, tìm cửa sổ, ảnh đã ghim, và trong `recording` là hình, âm thanh, video |
 | [`rust/crates/e2e`](rust/crates/e2e/README.md) | Bài thử end-to-end: dùng ứng dụng thật bằng chuột và bàn phím, cùng một bộ kịch bản trên mọi hệ điều hành |
 | `docs` | [Trang web](https://nhutruong-struct.github.io/snap-lite/vi/), do `tools/website/build.mjs` viết ra |
-| `tools` | Công cụ vẽ biểu tượng, đóng gói cho macOS và Linux, ghép video giới thiệu, viết trang web và danh sách giấy phép, và biên dịch shader |
+| `tools` | Công cụ vẽ biểu tượng, đóng gói cho macOS và Linux, dựng video giới thiệu, viết trang web và danh sách giấy phép, và biên dịch shader |
 
 Đến bản 1.6.1, SnapLite viết bằng C#. Mã đó nằm ở tag [`v1.6.1`](https://github.com/nhutruong-struct/snap-lite/tree/v1.6.1).
 
@@ -352,7 +352,7 @@ Rất hoan nghênh báo lỗi, ý tưởng và pull request.
 - **Báo lỗi:** [mở một issue](https://github.com/nhutruong-struct/snap-lite/issues), ghi phiên bản hệ điều hành (với Linux thì cả desktop), số màn hình và mức thu phóng của từng màn hình (Scale trong cài đặt Windows, ví dụ 125%), và bạn đã làm gì. Nếu trong thư mục [cài đặt](#tùy-chỉnh) có tệp `error.log`, hãy gửi kèm nội dung của nó. Thông tin từ Windows 10, từ máy Windows nhiều màn hình và từ máy Linux thật có ích nhất vì chưa được thử.
 - **Mã nguồn:** với thay đổi lớn hơn một bản sửa lỗi, hãy mở issue trước. Chạy `.\build.ps1 -Test`, hoặc trên macOS và Linux là `cargo test` trong thư mục `rust`, trước khi gửi pull request. SnapLite cần giữ được sự gọn nhẹ và chạy không cần mạng, nên thay đổi nào thêm thư viện hoặc dùng mạng cần có lý do chính đáng.
 - **Bản dịch:** mọi câu chữ nằm trong [strings.rs](rust/crates/snaplite-core/src/strings.rs), các ngôn ngữ đặt cạnh nhau. Thiếu bản dịch là lỗi biên dịch. Câu chữ của trang web nằm trong [build.mjs](tools/website/build.mjs).
-- **Video giới thiệu:** `node tools/intro-video/render.mjs --reuse` ghép video từ một desktop dựng sẵn và các ảnh của giao diện. Các ảnh đó do một chương trình C# vẽ, nay chỉ còn ở tag `v1.6.1`; muốn video cho thấy giao diện mới thì phải viết chương trình đó bằng Rust trước.
+- **Video giới thiệu:** `node tools/intro-video/render.mjs` dựng lại video sau khi giao diện thay đổi, trên macOS hoặc Linux có Rust, Node, ffmpeg, bộ công cụ WebP và Edge hoặc Chrome. SnapLite tự vẽ giao diện của mình theo kịch bản trong [intro_video.rs](rust/crates/snaplite/src/intro_video.rs); [scene.html](tools/intro-video/scene.html) thêm desktop dựng sẵn, con trỏ chuột và lời chú thích.
 
 ## Giấy phép
 

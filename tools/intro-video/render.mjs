@@ -1,36 +1,37 @@
 // Renders the demo video in English and Vietnamese to docs/media/, with what the website and the README cut from it.
-// Needs Node 22+, ffmpeg, and Edge or Chrome.
+// Needs Node 22+, Rust, ffmpeg, the tools of WebP (cwebp and img2webp), and Edge or Chrome, on macOS or Linux.
 //
-//   node tools/intro-video/render.mjs --reuse                              everything
-//   node tools/intro-video/render.mjs --reuse --lang vi                    only one language
-//   node tools/intro-video/render.mjs --reuse --lang vi --stills 3,12 out  single frames, to check the scene
-//   node tools/intro-video/render.mjs --cuts                               only what is cut from the videos
+//   node tools/intro-video/render.mjs                              everything
+//   node tools/intro-video/render.mjs --lang vi                    only one language
+//   node tools/intro-video/render.mjs --lang vi --stills 3,12 out  single frames, to check the scene
+//   … --reuse                                                      without letting SnapLite draw its pictures again
+//   … --cuts                                                       only what is cut from the videos
 //
-// The scene puts a made-up desktop together with pictures of the interface in dist/intro-video/. SnapLite itself drew them,
-// with a program in C# (tools/intro-video/app) that is only at the tag v1.6.1, where this script runs it. The version in
-// Rust has none yet, so without --reuse there is nothing to do here. Set BROWSER to use another Chromium browser.
+// First the scene draws a made-up desktop, then SnapLite draws its own interface over it, with the texts that it has on
+// Windows (rust/crates/snaplite/src/intro_video.rs), then the scene puts everything together. The pictures in between stay
+// in dist/intro-video/. Set BROWSER to use another Chromium browser.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const FPS = 30, WIDTH = 1920, HEIGHT = 1080, WINDOWS = 4;
+const FPS = 30, HIGHLIGHTS_FPS = 15, WIDTH = 1920, HEIGHT = 1080, WINDOWS = 4;
 const here = fileURLToPath(new URL('.', import.meta.url)), media = resolve(here, '../../docs/media');
+const work = resolve(here, '../../dist/intro-video'), rust = resolve(here, '../../rust');
 
 const { values: options, positionals: [stillsFolder, ...others] } = parseArgs({ allowPositionals: true,
   options: { lang: { type: 'string' }, stills: { type: 'string' }, reuse: { type: 'boolean' }, cuts: { type: 'boolean' } } });
 if (options.lang !== undefined && options.lang !== 'en' && options.lang !== 'vi') throw new Error('--lang is en or vi');
 if ((options.stills === undefined) !== (stillsFolder === undefined) || others.length) throw new Error('--stills takes times and one folder');
-const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts;
-if (!cutsOnly && !options.reuse) throw new Error('The pictures of the interface can only be drawn at the tag v1.6.1, see above. Pass --reuse to use those in dist/intro-video/.');
+const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts, reuse = cutsOnly || !!options.reuse;
 
 // Moments of the scene, see moment() there, with seconds after them.
 const POSTER = ['capture/copy', .4];
-const CHAPTERS = { open: 'start', choose: 'press', draw: 'capture/mark', share: 'paste', pin: 'pin', later: 'menu', record: 'key', settings: 'settings' };
+const CHAPTERS = { open: 'start', choose: 'press', draw: 'capture/mark', share: 'paste', long: 'long', pin: 'pin', later: 'menu', record: 'key', settings: 'settings' };
 /** Clips of the website, of the monitor only: from, to, and what is shown before they play. */
 const CLIPS = {
   choose: [['capture', 0], ['capture/mark', 0], ['capture/wheel', .2]],
@@ -45,12 +46,16 @@ const browserPath = [
   process.env.BROWSER,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
 ].find(p => p && existsSync(p));
 if (!browserPath) throw new Error('No Chromium browser found. Set BROWSER to its path.');
 
 /** Runs a program, with something written to it if given. */
-async function program(name, args, input) {
-  const p = spawn(name, args.map(String), { stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }), closed = once(p, 'close');
+async function program(name, args, input, more = {}) {
+  const p = spawn(name, args.map(String), { ...more, stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }), closed = once(p, 'close');
   if (input) {
     // A program that ends early closes its input without an error, and waiting for it to take more would never end.
     p.stdin.on('error', () => {});
@@ -120,6 +125,8 @@ async function openScene(port, control, hash) {
 async function cut(scene, lang) {
   const at = async ([name, more]) => +(await scene.evaluate(`moment('${name}')`) + more).toFixed(3), video = join(media, `demo-${lang}.mp4`);
   const encode = (...args) => program('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
+  // As PNG files on the way to WebP, which not every ffmpeg can write.
+  const between = mkdtempSync(join(tmpdir(), 'snaplite-cut-'));
   const monitor = 'crop=1600:900:160:28,scale=1280:720:flags=lanczos';
 
   writeFileSync(join(media, `poster-${lang}.jpg`), await scene.frame(await at(POSTER), 'jpeg', 86));
@@ -130,12 +137,33 @@ async function cut(scene, lang) {
 
   for (const [name, [from, to, shown]] of Object.entries(CLIPS)) {
     await encode('-ss', await at(from), '-to', await at(to), '-i', video, '-an', '-vf', `${monitor},format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'animation', '-movflags', '+faststart', join(media, `${name}-${lang}.mp4`));
-    await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', '-', '-vf', monitor, '-c:v', 'libwebp', '-quality', '80', join(media, `${name}-${lang}.webp`)], async to => to.end(await scene.frame(await at(shown))));
+    const still = join(between, `${name}.png`);
+    await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', '-', '-vf', monitor, still], async to => to.end(await scene.frame(await at(shown))));
+    await program('cwebp', ['-quiet', '-q', 80, still, '-o', join(media, `${name}-${lang}.webp`)]);
   }
 
   const parts = await Promise.all(HIGHLIGHTS.map(async ([from, to, faster], i) => `[0:v]trim=${await at(from)}:${await at(to)},setpts=(PTS-STARTPTS)/${faster}[v${i}]`));
-  await encode('-i', video, '-an', '-filter_complex', `${parts.join(';')};${parts.map((_, i) => `[v${i}]`).join('')}concat=n=${parts.length},fps=15,scale=960:-2:flags=lanczos`,
-    '-c:v', 'libwebp_anim', '-quality', '62', '-compression_level', '5', '-loop', '0', join(media, `highlights-${lang}.webp`));
+  await encode('-i', video, '-an', '-filter_complex', `${parts.join(';')};${parts.map((_, i) => `[v${i}]`).join('')}concat=n=${parts.length},fps=${HIGHLIGHTS_FPS},scale=960:-2:flags=lanczos`, join(between, 'highlights-%04d.png'));
+  const frames = readdirSync(between).filter(f => f.startsWith('highlights-')).sort().map(f => join(between, f));
+  await program('img2webp', ['-loop', 0, '-lossy', '-q', 62, '-m', 5, '-d', Math.round(1000 / HIGHLIGHTS_FPS), ...frames, '-o', join(media, `highlights-${lang}.webp`)]);
+  rmSync(between, { recursive: true });
+}
+
+/** Lets the scene draw the desktop and SnapLite its interface over it. */
+async function drawPictures(port, control, lang) {
+  const folder = join(work, lang);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  const scene = await openScene(port, control, `desktop&lang=${lang}`);
+  for (const kind of ['report', 'menu']) {
+    await scene.evaluate(`desktop('${kind}')`);
+    const png = await scene.picture();
+    await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-i', '-', '-pix_fmt', 'bgra', '-f', 'rawvideo', join(folder, `${kind}.raw`)], async to => to.end(png));
+  }
+  await scene.close();
+  // In a folder of its own, so that programs with the texts of another system are not mixed up with those to use.
+  const env = { ...process.env, SNAPLITE_INTRO: folder, SNAPLITE_INTRO_LANGUAGE: lang, RUSTFLAGS: '--cfg windows_words', CARGO_TARGET_DIR: join(rust, 'target/intro-video'), CARGO_PROFILE_DEV_OPT_LEVEL: '2' };
+  await program('cargo', ['test', '--quiet', '--package', 'snaplite', '--', '--ignored', 'intro_video'], undefined, { cwd: rust, env });
 }
 
 let control;
@@ -146,6 +174,7 @@ try {
   control = await connect(webSocketDebuggerUrl);
 
   for (const lang of languages) {
+    if (!reuse) await drawPictures(port, control, lang);
     const scenes = await Promise.all(Array.from({ length: stills || cutsOnly ? 1 : WINDOWS }, () => openScene(port, control, `render&lang=${lang}`)));
     if (stills) {
       const to = resolve(stillsFolder);

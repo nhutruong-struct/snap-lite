@@ -9,6 +9,8 @@ mod app_icon;
 mod error_log;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod export;
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod intro_video;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod platform;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

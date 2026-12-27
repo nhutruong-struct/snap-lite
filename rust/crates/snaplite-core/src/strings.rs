@@ -49,7 +49,9 @@ fn t(en: &'static str, vi: &'static str, ja: &'static str) -> &'static str {
     }
 }
 
-const MAC: bool = cfg!(target_os = "macos");
+/// Whether the texts are about Windows. The demo video has them too, wherever it is made: `--cfg windows_words` does that.
+const WINDOWS: bool = cfg!(any(windows, windows_words));
+pub(crate) const MAC: bool = cfg!(target_os = "macos") && !WINDOWS;
 
 /// The same for a text with values in it.
 macro_rules! tf {
@@ -73,7 +75,7 @@ pub fn capture_screen() -> &'static str {
     t("Capture full screen", "Chụp toàn màn hình", "全画面をキャプチャ")
 }
 pub fn capture_screen_no_taskbar() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t("Capture full screen without taskbar", "Chụp toàn màn hình, không TaskBar", "タスク バーを除いて全画面をキャプチャ")
     } else if MAC {
         t(
@@ -286,7 +288,7 @@ pub fn full_screen() -> &'static str {
     t("Full screen", "Toàn màn hình", "全画面")
 }
 pub fn no_taskbar() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t("Without taskbar", "Không TaskBar", "タスク バーなし")
     } else if MAC {
         t("Without Dock", "Không Dock", "Dock なし")
@@ -493,7 +495,7 @@ pub fn theme() -> &'static str {
     t("Appearance", "Giao diện", "外観")
 }
 pub fn theme_system() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t("As Windows", "Theo Windows", "Windows と同じ")
     } else if MAC {
         t("As macOS", "Theo macOS", "macOS と同じ")
@@ -511,7 +513,7 @@ pub fn capture_cursor() -> &'static str {
     t("Include the mouse pointer", "Chụp cả con trỏ chuột", "マウス ポインターも含める")
 }
 pub fn include_taskbar() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "Include the taskbar when capturing the full screen",
             "Chụp toàn màn hình gồm cả TaskBar",
@@ -531,7 +533,7 @@ pub fn show_magnifier() -> &'static str {
     t("Magnify the pixels under the mouse", "Phóng to điểm ảnh dưới con trỏ khi chọn vùng", "選択中にマウスの位置を拡大表示する")
 }
 pub fn start_with_windows() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t("Start with Windows", "Mở cùng Windows", "Windows の起動時に開始する")
     } else {
         t("Start when I log in", "Mở khi đăng nhập", "ログイン時に開始する")
@@ -588,7 +590,7 @@ pub fn shortcuts_must_differ() -> &'static str {
     t("Each shortcut must be different.", "Các phím tắt phải khác nhau.", "ショートカット キーはそれぞれ別のものにしてください。")
 }
 pub fn folder_must_be_full_path() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "The folder must be a full path, for example D:\\Images.",
             "Thư mục lưu phải là đường dẫn đầy đủ, ví dụ D:\\Images.",
@@ -660,7 +662,7 @@ pub fn no_icon_hint() -> &'static str {
     t("Open SnapLite again to see this window.", "Mở lại SnapLite để hiện lại cửa sổ này.", "SnapLite をもう一度開くとこの画面が出ます。")
 }
 pub fn where_icon() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t("Its icon is next to the clock", "Biểu tượng nằm cạnh đồng hồ", "アイコンは時計の横にあります")
     } else if MAC {
         t(
@@ -677,7 +679,7 @@ pub fn where_icon() -> &'static str {
     }
 }
 pub fn where_icon_hint() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "Not there? Click the ^ arrow near the clock.",
             "Không thấy thì bấm dấu ^ gần đồng hồ.",
@@ -692,7 +694,7 @@ pub fn where_icon_hint() -> &'static str {
     }
 }
 pub fn nothing_installed() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "Nothing to install: opening the file is enough",
             "Không phải cài vào máy, mở tệp là chạy",
@@ -749,7 +751,7 @@ pub fn replace_stops_recording() -> &'static str {
     )
 }
 pub fn older_still_runs() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "The old version could not be closed. Right-click its icon next to the clock (perhaps behind the ^ arrow), choose Exit, then open this file again.",
             "Không tắt được bản cũ. Bấm chuột phải vào biểu tượng SnapLite cạnh đồng hồ (có thể nằm sau dấu ^), chọn Thoát, rồi mở lại tệp này.",
@@ -764,7 +766,7 @@ pub fn older_still_runs() -> &'static str {
     }
 }
 pub fn running_out_of_reach() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "SnapLite is already running, but its window could not be opened. Its icon is next to the clock, perhaps behind the ^ arrow.",
             "SnapLite đang chạy nhưng không mở được cửa sổ. Biểu tượng nằm cạnh đồng hồ, có thể sau dấu ^.",
@@ -832,7 +834,7 @@ pub fn ready_text(shortcut: &str) -> String {
             "時計の横 (または ^ の中) のアイコンをクリックするとキャプチャできます。",
         )
         .to_owned()
-    } else if !cfg!(windows) {
+    } else if !WINDOWS {
         tf!(
             "Press {shortcut} to capture. Open SnapLite again to see its window.",
             "Bấm {shortcut} để chụp. Mở lại SnapLite để hiện cửa sổ của nó.",
@@ -906,14 +908,14 @@ pub fn recording_cut_short(path: &str) -> String {
     )
 }
 pub fn no_media_foundation_title() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t("Recording needs the Media Feature Pack", "Cần Media Feature Pack để quay video", "録画には Media Feature Pack が必要です")
     } else {
         t("Recording needs GStreamer", "Cần GStreamer để quay video", "録画には GStreamer が必要です")
     }
 }
 pub fn no_media_foundation_text() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "This edition of Windows comes without Media Foundation. Add Media Feature Pack under Settings > Apps > Optional features, then restart the computer.",
             "Phiên bản Windows này không có Media Foundation. Hãy thêm Media Feature Pack trong Cài đặt > Ứng dụng > Tính năng tùy chọn, rồi khởi động lại máy.",
@@ -1025,7 +1027,7 @@ pub fn no_microphone_text() -> &'static str {
     )
 }
 pub fn microphone_blocked_text() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "Windows does not let apps use the microphone. Allow it under Settings > Privacy & security > Microphone.",
             "Windows đang chặn ứng dụng dùng micro. Hãy cho phép trong Cài đặt > Quyền riêng tư và bảo mật > Micrô.",
@@ -1098,7 +1100,7 @@ pub fn clipboard_busy() -> &'static str {
     )
 }
 pub fn screen_unreadable() -> &'static str {
-    if cfg!(windows) {
+    if WINDOWS {
         t(
             "Windows does not allow the screen to be captured right now.",
             "Windows không cho chụp màn hình lúc này.",

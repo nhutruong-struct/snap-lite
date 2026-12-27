@@ -2,8 +2,8 @@
 <!--
   The SnapLite intro video, drawn as a function of time: seek(t) puts the page in the state it has at t seconds.
 
-  Everything of SnapLite on the monitor is drawn by SnapLite itself: app/ plays a script against its code and saves the
-  pictures, and this page puts them on a desktop, with the mouse, the camera and the captions. The desktop and the app
+  Everything of SnapLite on the monitor is drawn by SnapLite itself: rust/crates/snaplite/src/intro_video.rs plays a script
+  against its code and saves the pictures, and this page puts them on a desktop, with the mouse, the camera and the captions. The desktop and the app
   being captured are made up. The tray menu, the notification, the folder window and the video player belong to
   Windows and are drawn here.
 
@@ -47,10 +47,14 @@
   .heading { position: absolute; left: 442px; top: 78px; font-size: 44px; font-weight: 600; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
   .export { position: absolute; left: 1362px; top: 70px; width: 158px; height: 48px; border-radius: 8px; border: 2px solid #c6d3d8; font-size: 24px; line-height: 44px; text-align: center; color: #33414b; }
   .export.open { background: #d5e4e6; }
+  .document { position: absolute; left: 410px; right: 0; top: 56px; bottom: 0; overflow: hidden; }
+  .document > * { position: absolute; left: -410px; top: -56px; width: 1550px; height: 1680px; }
   .panel { position: absolute; left: 442px; top: 172px; width: 1076px; height: 318px; border: 2px solid #dbe3e6; border-radius: 10px; background: #fff; }
   .panel h3 { font-size: 25px; font-weight: 600; padding: 20px 26px; }
   .bar { position: absolute; bottom: 48px; width: 84px; background: #6fa3bd; border-radius: 5px 5px 0 0; }
   .bar.top { background: #0f62a8; }
+  .hour { position: absolute; bottom: 48px; width: 64px; background: #7fb8ae; border-radius: 5px 5px 0 0; }
+  .hours .day { font-size: 19px; }
   .bar span { position: absolute; left: -30px; right: -30px; top: -38px; text-align: center; font-size: 25px; font-weight: 600; color: #0b4a80; }
   .day { position: absolute; bottom: 9px; width: 84px; text-align: center; font-size: 22px; color: #5c6a74; }
   .table { position: absolute; left: 442px; top: 510px; width: 1076px; font-size: 26px; }
@@ -105,6 +109,11 @@
   #player .time i { flex: 1; height: 6px; border-radius: 3px; background: #b9c6cb; overflow: hidden; }
   #played { display: block; height: 100%; background: #0f62a8; }
 
+  /* A long picture, in an app that shows pictures */
+  #viewer { left: 510px; top: 40px; width: 900px; height: 940px; }
+  #viewer .ground { position: absolute; left: 0; right: 0; top: 56px; bottom: 0; overflow: hidden; background: #33414b; }
+  #long { position: absolute; left: 0; top: 0; width: 1140px; background: #fff; overflow: hidden; transform-origin: 0 0; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); }
+
   #settings .titlebar { background: #eceef2; }
   #settings.start .titlebar { background: #f6f7f9; }
   #settings.dark .titlebar { background: #181a20; color: #f1f4f8; }
@@ -128,7 +137,7 @@
   .size { position: absolute; background: var(--bar); border: 2px solid var(--bar-line); color: var(--icon); border-radius: 12px; font-size: 24px; line-height: 32px; padding: 6px 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
   /* Measurements */
-  #facts { position: absolute; left: 260px; right: 260px; top: 150px; color: var(--paper); }
+  #facts { position: absolute; left: 260px; right: 260px; top: 110px; color: var(--paper); }
   #facts h2 { font-size: 72px; font-weight: 600; letter-spacing: -2px; margin-bottom: 44px; }
   .fact { display: grid; grid-template-columns: 1fr 520px; align-items: baseline; padding: 26px 0; border-top: 2px solid var(--line); font-size: 44px; color: #c3d0d4; }
   .fact b { font-size: 84px; line-height: 1; font-weight: 600; letter-spacing: -2.5px; color: var(--bright); font-variant-numeric: tabular-nums; }
@@ -159,6 +168,7 @@
     <div class="window" id="message"></div>
     <div class="window" id="folder"></div>
     <div class="window" id="player"></div>
+    <div class="window" id="viewer"></div>
     <div class="window" id="settings"><div class="titlebar"><span class="logo" style="display:contents"></span><span></span><b>×</b></div><img alt=""></div>
     <div id="pinned"><img alt=""></div>
     <div id="taskbar">
@@ -169,6 +179,7 @@
     <div id="toast"><i class="logo" style="display:contents"></i><div><b></b><span></span></div></div>
     <canvas id="shot" width="1920" height="1080" style="left:0;top:0"></canvas>
     <div id="flash" style="inset:0"></div>
+    <svg id="edge" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"></svg>
     <canvas id="rings" width="1920" height="1080" style="left:0;top:0"></canvas>
     <canvas id="bar"></canvas>
     <canvas id="over"></canvas>
@@ -228,16 +239,22 @@ const MENU = [
 ];
 $('menu').innerHTML = MENU.map(m => m ? `<div>${m[1]}${m[0]}${m[2] ? `<span>${m[2]}</span>` : ''}</div>` : '<hr>').join('');
 
-// ---- the captured app
+// ---- the captured app: what is seen of its page, and what comes into sight when it is scrolled
 const DAYS = say(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']), ORDERS = [42, 38, 51, 47, 63, 88, 71];
 const PEOPLE = say(
   [['Ada Moss', 'ada.moss@example.com', 14], ['Ben Okafor', 'ben.okafor@example.com', 11], ['Chi Tran', 'chi.tran@example.com', 9], ['Dana Reyes', 'dana.reyes@example.com', 8]],
   [['Phạm An', 'pham.an@example.com', 14], ['Lê Bình', 'le.binh@example.com', 11], ['Trần Chi', 'tran.chi@example.com', 9], ['Vũ Dũng', 'vu.dung@example.com', 8]]);
+const HOURS = [12, 21, 34, 45, 58, 41, 36, 39, 47, 55, 31, 18];
+const PRODUCTS = say(
+  [['Bowls', 'Plates', 74], ['Plates', 'Cups', 66], ['Cups', 'Saucers', 61], ['Vases', 'Flowers', 58], ['Lamps', 'Bulbs', 52], ['Candles', 'Holders', 49], ['Baskets', 'Cloths', 40]],
+  [['Bát', 'Đĩa', 74], ['Đĩa', 'Cốc', 66], ['Cốc', 'Đế lót', 61], ['Bình hoa', 'Hoa khô', 58], ['Đèn', 'Bóng đèn', 52], ['Nến', 'Chân nến', 49], ['Giỏ', 'Khăn', 40]]);
 $('app').innerHTML = `<div class="titlebar">${say('Weekly report', 'Báo cáo tuần')}<b>–□×</b></div>
   <div id="side">${say(['Overview', 'Orders', 'Customers', 'Stock'], ['Tổng quan', 'Đơn hàng', 'Khách hàng', 'Kho']).map((s, i) => `<div${i === 1 ? ' class="on"' : ''}>${s}</div>`).join('')}</div>
-  <div class="heading"><span class="total"></span> ${say('orders this week', 'đơn hàng tuần này')}</div><div class="export">${say('Export', 'Xuất')} ▾</div>
+  <div class="document"><div class="page"><div class="heading"><span class="total"></span> ${say('orders this week', 'đơn hàng tuần này')}</div><div class="export">${say('Export', 'Xuất')} ▾</div>
   <div class="panel"><h3>${say('Orders per day', 'Đơn hàng theo ngày')}</h3>${DAYS.map((d, i) => `<div class="bar" style="left:${60 + i * 145}px"><span></span></div><div class="day" style="left:${60 + i * 145}px">${d}</div>`).join('')}</div>
-  <div class="table"><div class="row head">${say(['Customer', 'Email', 'Orders'], ['Khách hàng', 'Email', 'Số đơn']).map(s => `<span>${s}</span>`).join('')}</div>${PEOPLE.map(p => `<div class="row"><span>${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span></div>`).join('')}</div>`;
+  <div class="table"><div class="row head">${say(['Customer', 'Email', 'Orders'], ['Khách hàng', 'Email', 'Số đơn']).map(s => `<span>${s}</span>`).join('')}</div>${PEOPLE.map(p => `<div class="row"><span>${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span></div>`).join('')}</div>
+  <div class="panel hours" style="top:850px"><h3>${say('Orders by the hour', 'Đơn hàng theo giờ')}</h3>${HOURS.map((n, i) => `<div class="hour" style="left:${40 + i * 84}px;height:${n * 3.1}px"></div><div class="day" style="left:${30 + i * 84}px">${i + 8}:00</div>`).join('')}</div>
+  <div class="table" style="top:1196px"><div class="row head">${say(['Product', 'Sold with', 'Orders'], ['Sản phẩm', 'Bán kèm', 'Số đơn']).map(s => `<span>${s}</span>`).join('')}</div>${PRODUCTS.map(p => `<div class="row"><span>${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span></div>`).join('')}</div></div></div>`;
 $('dropdown').innerHTML = say(['PDF', 'Spreadsheet', 'Print…', 'Copy link'], ['PDF', 'Bảng tính', 'In…', 'Copy liên kết']).map(s => `<div>${s}</div>`).join('');
 
 /** The chart, which goes on while it is recorded. */
@@ -260,6 +277,10 @@ $('folder').innerHTML = `<div class="titlebar">SnapLite<b>–□×</b></div><div
   <div class="files">${['SnapLite_2026-12-21_15-20-08.mp4', 'SnapLite_2026-12-22_10-05-41.gif', 'SnapLite_2026-12-22_16-32-55.mp4', VIDEO].map((f, i) => `<div class="file${f === VIDEO ? ' on' : ''}"><div class="thumb">${i % 2 ? '<img alt="">' : `<svg width="100%" height="100%" viewBox="${[900, 0, 0][i]} ${[100, 0, 380][i]} ${[1000, 0, 1240][i]} ${[520, 0, 640][i]}" preserveAspectRatio="xMidYMid slice">${WALL}</svg>`}</div>${f}</div>`).join('')}</div>`;
 $('player').innerHTML = `<div class="titlebar">${VIDEO}<b>–□×</b></div><div id="view"><div id="film"><canvas id="filmrings" width="1920" height="1080" style="left:0;top:0"></canvas><img id="clock" alt=""><svg id="filmpointer" width="64" height="64" viewBox="-16 -16 32 32" overflow="visible"></svg></div></div>
   <div class="time"><svg viewBox="0 0 20 20"><path d="M7 5.5V14.5M13 5.5V14.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span id="time"></span><i><b id="played"></b></i></div>`;
+const LONG = 'SnapLite_2026-12-23_09-41-19.png';
+$('viewer').innerHTML = `<div class="titlebar">${LONG}<b>–□×</b></div><div class="ground"><div id="long"></div></div>`;
+$('long').append($('app').querySelector('.page').cloneNode(true));
+$('long').firstElementChild.style.cssText = 'position:absolute;left:-410px;top:-56px;width:1550px;height:1680px';
 const FILMED = $('app').cloneNode(true);
 FILMED.removeAttribute('id');
 FILMED.querySelector('#side').remove();
@@ -267,11 +288,11 @@ $('film').prepend(FILMED);
 for (const el of document.querySelectorAll('.logo')) el.innerHTML = LOGO;
 
 $('tagline').textContent = say('Fast, lightweight screen capture and recording', 'Chụp và quay màn hình nhanh, nhẹ');
-$('license').textContent = say('Free and open source for Windows', 'Miễn phí, mã nguồn mở, cho Windows');
+$('license').textContent = say('Free and open source, for Windows, macOS and Linux', 'Miễn phí, mã nguồn mở, cho Windows, macOS và Linux');
 const FACTS = say(
-  [['Size of the exe', '2.3 MB'], ['Memory while it waits', '3.5 MB'], ['CPU while it waits', '0%'], ['Sent over the network', 'Nothing']],
-  [['Dung lượng tệp exe', '2,3 MB'], ['Bộ nhớ khi chờ', '3,5 MB'], ['CPU khi chờ', '0%'], ['Gửi qua mạng', 'Không gì cả']]);
-$('facts').innerHTML = `<h2>${say('One small exe. Nothing to install.', 'Một tệp exe nhỏ. Không cần cài đặt.')}</h2>` + FACTS.map(f => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
+  [['Size on Windows', '1.3 MB'], ['Size on macOS', '1.5 MB'], ['Size on Linux', '2.2 MB'], ['CPU while it waits', '0%'], ['Pictures sent anywhere', 'None']],
+  [['Dung lượng trên Windows', '1,3 MB'], ['Dung lượng trên macOS', '1,5 MB'], ['Dung lượng trên Linux', '2,2 MB'], ['CPU khi chờ', '0%'], ['Ảnh gửi đi nơi khác', 'Không có']]);
+$('facts').innerHTML = `<h2>${say('Small and private, on every system.', 'Nhỏ gọn và riêng tư, trên mọi hệ điều hành.')}</h2>` + FACTS.map(f => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
 
 /** The frame just outside a selection, with its eight handles, as the app draws it. */
 function frame([l, t, r, b]) {
@@ -290,10 +311,11 @@ const CAPTIONS = {
   whole: ['$', { A: say('The whole window', 'Cả cửa sổ ứng dụng'), F: say('The full screen', 'Toàn màn hình'), W: say('The screen without the taskbar', 'Màn hình, không có thanh tác vụ') }],
   color: ['$', say('Copy the color under the mouse', 'Copy mã màu dưới con trỏ')],
   drag: ['', say('Or drag any area, exact to the pixel', 'Hoặc kéo chọn vùng bất kỳ, chuẩn từng pixel')],
-  mark: ['', say('Draw a rectangle', 'Vẽ khung chữ nhật')],
+  mark: ['', say('Pick a tool from its group, such as a rectangle', 'Chọn công cụ trong nhóm, ví dụ khung chữ nhật')],
   arrow: ['$', { A: say('Arrows', 'Mũi tên'), T: say('Text', 'Chữ') }],
   style: ['', say('Any tool, in your color and width', 'Công cụ nào cũng đổi được màu và độ dày')],
   more: ['$', { L: say('Straight lines', 'Đường thẳng'), P: say('A free pen', 'Bút vẽ tự do') }],
+  signs: ['', say('A tick or a cross, one click each', 'Dấu tick hoặc dấu X, mỗi dấu một cú bấm')],
   marker: ['$', say('A highlighter', 'Bút tô sáng')],
   steps: ['$', say('Numbered steps, one click each', 'Đánh số các bước, mỗi bước một cú bấm')],
   blur: ['$', say('Pixelate what should stay private', 'Làm mờ thông tin riêng tư')],
@@ -301,6 +323,11 @@ const CAPTIONS = {
   copy: ['$', say('Copy the picture', 'Copy ảnh')],
   paste: ['Ctrl+V', say('Paste it anywhere', 'Dán vào bất cứ đâu')],
   again: ['$', say('Take the same area as last time', 'Chụp lại đúng vùng lần trước')],
+  watermark: ['', say('With your own watermark, if you like', 'Thêm watermark của riêng bạn, nếu muốn')],
+  long: ['', say('Longer than the screen? Choose the long picture', 'Dài hơn màn hình? Chọn chụp ảnh dài')],
+  scrolling: ['', say('Scroll slowly, and SnapLite joins what it sees', 'Cuộn từ từ, SnapLite ghép dần thành một ảnh')],
+  tall: ['', say('One long picture', 'Một ảnh dài hoàn chỉnh')],
+  updates: ['', say('New versions are one click away', 'Có bản mới, chỉ cần một cú bấm')],
   stamp: ['', say('With the date and time in a corner, if you like', 'Thêm ngày giờ vào góc ảnh, nếu bạn muốn')],
   save: ['$', say('Save it where you like, as PNG or JPG', 'Lưu vào nơi bạn chọn, thành PNG hoặc JPG')],
   pin: ['$', say('Pin it to the screen', 'Ghim ảnh lên màn hình')],
@@ -351,6 +378,7 @@ const both = d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="4.4" s
 const TWO_WAY = both('M-10 0H10M-6.5 -3.5L-10 0L-6.5 3.5M6.5 -3.5L10 0L6.5 3.5');
 const turned = (angle, s) => `<g transform="rotate(${angle})">${s}</g>`;
 const CURSORS = {
+  None: '', // SnapLite paints its own
   Arrow: POINTER, Cross: both('M-12 0H12M0 -12V12'), Move: TWO_WAY + turned(90, TWO_WAY), Text: both('M0 -9V9M-3 -10.5L0 -9L3 -10.5M-3 10.5L0 9L3 10.5'),
   SizeWE: TWO_WAY, SizeNS: turned(90, TWO_WAY), SizeNWSE: turned(45, TWO_WAY), SizeNESW: turned(-45, TWO_WAY),
   Hand: '<path d="M-1.8 -1.2C-1.8 -3.8 2 -3.8 2 -1.2V7.6L9 9C11.4 9.5 12.6 11 12.2 13.4L11 20.6H-.2L-6.8 12.6C-8 11 -5.8 8.8 -4.2 10.2L-1.8 12.2z" fill="#fff" stroke="#14191f" stroke-width="1.6" stroke-linejoin="round"/>',
@@ -468,6 +496,24 @@ function recording(name, first) {
   };
 }
 
+/** The page below its bar, while SnapLite makes a long picture of it. */
+function scrolling(name) {
+  const { clip, at: [left, top], scrolled } = CLIPS[name], duration = clip.frames.length / 30;
+  return {
+    id: name, says: clip.says, duration, captions: captionsOf(clip, null, duration),
+    async draw(t) {
+      const i = frameOf(clip, t), [x, y, kind] = clip.mouse[i];
+      monitor();
+      $('app').querySelector('.page').style.transform = `translateY(${-scrolled[i]}px)`;
+      $('edge').innerHTML = `<rect x="${DOCUMENT[0] - 2}" y="${DOCUMENT[1] - 2}" width="${DOCUMENT[2] - DOCUMENT[0] + 4}" height="${DOCUMENT[3] - DOCUMENT[1] + 4}" fill="none" stroke="#14b8a6" stroke-width="4"/>`;
+      show($('edge'));
+      await paint($('bar'), fileOf(name, clip.frames[i])); at($('bar'), left, top);
+      mouse(x, y, kind);
+      clicked(t, clip.clicks.map(f => f / 30), x, y);
+    },
+  };
+}
+
 /** A part drawn by this page only. */
 const part = (id, duration, captions, draw) => ({ id, duration, draw, captions: captions.map(([a, b, id, press = []]) => ({ a, b, keys: CAPTIONS[id][0], text: CAPTIONS[id][1], press })) });
 
@@ -487,7 +533,7 @@ function name(t, end) {
   show($('url'), end ? run(t, 2, 2.4, out) : 0);
 }
 
-const CHART = [562, 282, 1638, 600];
+const CHART = [562, 282, 1638, 600], DOCUMENT = [530, 166, 1670, 930], SCROLLED = 860;
 /** A window of the app with its title bar, in the middle above the taskbar and as large as there is room. Returns where a point of it is on the screen. */
 async function appWindow(name, title, up, kind = '') {
   const img = $('settings').querySelector('img');
@@ -502,7 +548,7 @@ async function appWindow(name, title, up, kind = '') {
 }
 /** Where the new video is in its folder. */
 const FILE = [830, 690];
-const SETTINGS = [[0, 'light-pictures'], [1.35, 'light-recording'], [2.7, 'light-shortcuts'], [4.05, 'light-general'], [5.2, 'dark-general'], [6.5, 'dark-general', 'ja'], [7.6, 'dark-general', say('vi', 'en')]];
+const SETTINGS = [[0, 'light-pictures'], [1.35, 'light-recording'], [2.7, 'light-shortcuts'], [4.05, 'light-general'], [5.3, 'light-about'], [7, 'light-newest'], [8.2, 'dark-general'], [9.5, 'dark-general', 'ja'], [10.6, 'dark-general', say('vi', 'en')]];
 const PARTS = () => [
   // the name on the wallpaper
   part('title', 3.3, [], t => { monitor(0); name(t, false); show($('app'), 0); $('taskbar').style.transform = 'translateY(72px)'; }),
@@ -543,6 +589,21 @@ const PARTS = () => [
     $('flash').style.background = '#fff'; show($('flash'), t > .7 ? .55 * (1 - run(t, .7, 1.1, out)) : 0);
     toast(t - .55, say('Image saved and copied', 'Đã lưu và copy ảnh'), 'D:\\Pictures\\SnapLite\\SnapLite_2026-12-23_09-41-12.png');
     mouse(1500, 640);
+  }),
+  overlay('long', 'long'),
+  scrolling('scroll'),
+  part('tall', 3.4, [[0, 3.4, 'tall']], t => {
+    monitor();
+    $('app').querySelector('.page').style.transform = `translateY(${-SCROLLED}px)`;
+    const up = Math.min(run(t, .1, .5, out), 1 - run(t, 3.1, 3.4)), height = DOCUMENT[3] - DOCUMENT[1] + SCROLLED, k = 850 / height;
+    chart(ORDERS, 5, false, $('long'));
+    show($('viewer'), up); $('viewer').style.transform = `scale(${mix(.96, 1, run(t, .1, .5, out))})`;
+    // From top to bottom, then all of it.
+    const whole = run(t, 1.7, 2.6), zoom = mix(860 / 1140, k, whole), top = mix(mix(17, 867 - height * zoom, run(t, .6, 1.7)), 17, whole);
+    $('long').style.height = height + 'px';
+    $('long').style.transform = `translate(${450 - 570 * zoom}px, ${top}px) scale(${zoom})`;
+    const [x, y] = CLIPS.scroll.clip.mouse.at(-1);
+    mouse(...track(t, [[0, x, y], [1, 1500, 640]]));
   }),
   overlay('pin', 'pin'),
   part('pinned', 8, [[0, 3, 'ontop'], [3, 4.6, 'smaller'], [4.6, 6.4, 'through'], [6.4, 8, 'close']], async t => {
@@ -616,11 +677,16 @@ const PARTS = () => [
     mouse(...track(t, [[0, ...FILE], [.6, 1330, 860], [3.4, 1330, 860], [4.2, 1330, 470]]));
   }),
   recording('discard', 'discard'),
-  part('settings', 8.9, [[0, 5.2, 'settings'], [5.2, 6.5, 'theme'], [6.5, 8.9, 'languages']], async t => {
-    monitor(1, 1, 960, 540, 1 - run(t, 8.5, 8.9), -run(t, 8.5, 8.9) * 60);
+  part('settings', 11.9, [[0, 5.3, 'settings'], [5.3, 8.2, 'updates'], [8.2, 9.5, 'theme'], [9.5, 11.9, 'languages']], async t => {
+    monitor(1, 1, 960, 540, 1 - run(t, 11.5, 11.9), -run(t, 11.5, 11.9) * 60);
     chart([...ORDERS.slice(0, 6), 84], 5, true);
     const [, page, lang = LANG] = SETTINGS.findLast(s => t >= s[0]) ?? SETTINGS[0];
-    await appWindow(`settings-${lang}-${page}`, { en: 'SnapLite settings', vi: 'Cài đặt SnapLite', ja: 'SnapLite の設定' }[lang], run(t, .05, .5, out), page.startsWith('dark') ? 'dark' : '');
+    const on = await appWindow(`settings-${lang}-${page}`, { en: 'SnapLite settings', vi: 'Cài đặt SnapLite', ja: 'SnapLite の設定' }[lang], run(t, .05, .5, out), page.startsWith('dark') ? 'dark' : '');
+    if (t < 4.6 || t > 9) return;
+    const button = on(CLIPS.update[0], CLIPS.update[1] + 56);
+    mouse(...track(t, [[4.6, 1300, 900], [5.4, 1300, 900], [6.5, ...button], [7.6, ...button], [8.5, 1300, 900]]), t > 6.4 && t < 7.7 ? 'Hand' : 'Arrow');
+    show($('cursor'), Math.min(run(t, 4.6, 5), 1 - run(t, 8.6, 9)));
+    clicked(t, [6.9], ...button);
   }),
   part('facts', 4.9, [], t => {
     show($('screen'), 0);
@@ -663,10 +729,11 @@ function toast(t, title, file) {
 let parts = [], DURATION = 0, TRAY;
 /** Puts everything back that a part may have changed. */
 function reset() {
-  for (const id of ['facts', 'name', 'dropdown', 'message', 'folder', 'player', 'settings', 'pinned', 'menu', 'toast', 'flash', 'shot', 'bar', 'over', 'count', 'rings', 'ripple', 'cursor', 'paste', 'note', 'namelit', 'namesize', 'nameframe', 'tagline', 'license', 'url']) show($(id), 0);
+  for (const id of ['facts', 'name', 'dropdown', 'message', 'folder', 'player', 'viewer', 'edge', 'settings', 'pinned', 'menu', 'toast', 'flash', 'shot', 'bar', 'over', 'count', 'rings', 'ripple', 'cursor', 'paste', 'note', 'namelit', 'namesize', 'nameframe', 'tagline', 'license', 'url']) show($(id), 0);
   for (const id of ['rings', 'filmrings']) $(id).getContext('2d').clearRect(0, 0, 1920, 1080);
   show($('app')); $('app').style.transform = $('taskbar').style.transform = '';
   $('app').querySelector('.export').classList.remove('open');
+  $('app').querySelector('.page').style.transform = '';
   $('trayicon').innerHTML = LOGO;
   chart();
 }
