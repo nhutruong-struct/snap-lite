@@ -143,6 +143,9 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
   first (`platform::let_others_come_forward`), as no window of a user does, and Files then comes to the front by itself. Pins of the
   user do the same to Files and to the dialog for saving; the shortcut withdraws that dialog and brings the overlay back (tried by
   hand, with two monitors).
+- **The title bar comes later** on GNOME: another program (`mutter-x11-frames`) draws it, and until then the window is in the list of
+  the shell, hidden and without the 37 pixels of the bar, so that a click counted from its lower edge lands a row above.
+  Hidden windows do not count, and `Stage::wait_for_window` waits until the place stays the same.
 - **Leftovers**: a Files window from an earlier run keeps the keyboard and gets the next folder instead of a new window. Close all
   windows of the desktop before a run, as the user who runs the session.
 - **The session**: switch the banners of notifications off (`org.gnome.desktop.notifications show-banners false`), as Do Not Disturb

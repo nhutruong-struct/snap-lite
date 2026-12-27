@@ -305,6 +305,20 @@ impl Stage {
         self.click_with(Button::Left, at, 2)
     }
 
+    /// A double click by a hand that moves a few pixels while the button is down the first time.
+    pub fn shaky_double_click(&mut self, at: Point) -> Done {
+        self.move_mouse(at)?;
+        let shaken = Point::new(at.x + 3, at.y + 2);
+        platform::press_mouse(Button::Left, true, 1);
+        platform::move_mouse(shaken);
+        self.mouse = Some(shaken);
+        platform::press_mouse(Button::Left, false, 1);
+        platform::press_mouse(Button::Left, true, 2);
+        platform::press_mouse(Button::Left, false, 2);
+        pause(Duration::from_millis(80));
+        Ok(())
+    }
+
     pub fn right_click(&mut self, at: Point) -> Done {
         self.click_with(Button::Right, at, 1)
     }
@@ -361,11 +375,17 @@ impl Stage {
         self.process.map(platform::windows).unwrap_or_default()
     }
 
-    /// The first window that is no overlay.
+    /// The first window that is no overlay, once it keeps its place: clicks are aimed by it, and a title bar, for one, may come late.
     pub fn wait_for_window(&self, what: &str) -> Result<Rect, String> {
-        let window = wait_for(what, PATIENCE, || self.windows().into_iter().find(|w| !self.covers_display(*w)))?;
-        pause(SOON);
-        Ok(window)
+        let find = || self.windows().into_iter().find(|w| !self.covers_display(*w));
+        let mut seen = wait_for(what, PATIENCE, find)?;
+        wait_for("the window does not keep its place", PATIENCE, || {
+            pause(SOON);
+            let now = find()?;
+            let is_steady = now == seen;
+            seen = now;
+            is_steady.then_some(now)
+        })
     }
 
     /// One in front of the overlay, where it can be seen.
@@ -446,7 +466,7 @@ impl Stage {
 
     /// Copies what is selected, and returns the picture.
     pub fn copy(&self) -> Result<Bitmap, String> {
-        platform::fill_clipboard("nothing yet");
+        platform::fill_clipboard("nothing yet")?;
         self.key(Key::Enter, NONE)?;
         self.copied()
     }

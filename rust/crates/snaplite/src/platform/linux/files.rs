@@ -105,8 +105,15 @@ pub fn open_folder(folder: &Path) {
 pub fn open(what: &str) {
     let quiet = Command::new("xdg-open").arg(what).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     match quiet {
-        // Waited for on the side, or it would stay behind as a dead process.
-        Ok(mut child) => _ = std::thread::Builder::new().stack_size(64 * 1024).spawn(move || child.wait()),
+        // Waited for on the side, or it would stay behind as a dead process. It fails where no program takes it, as for a package.
+        Ok(mut child) => {
+            let what = what.to_owned();
+            let wait = move || match child.wait() {
+                Ok(status) if !status.success() => crash::log(&format!("xdg-open {what}: {status}")),
+                _ => {}
+            };
+            _ = std::thread::Builder::new().stack_size(64 * 1024).spawn(wait);
+        }
         Err(e) => crash::log(&format!("xdg-open: {e}")),
     }
 }

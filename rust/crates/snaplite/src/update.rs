@@ -118,7 +118,8 @@ fn load(version: &str) -> Result<replace::Ready, Update> {
         let is_small = fs::metadata(&place).is_ok_and(|f| f.len() <= MAX_BYTES);
         let data = if is_small { fs::read(&place).map_err(|e| failed(by_hand(), &e))? } else { Vec::new() };
         if update::sha256(&data) != file.sha256 {
-            return Err(failed(Update::Damaged, &"it has another SHA-256 than GitHub says"));
+            let why = if is_small { "it has another SHA-256 than GitHub says" } else { "it is larger than a release can be" };
+            return Err(failed(Update::Damaged, &why));
         }
         replace::make_ready(&place, version).map_err(|e| failed(Update::Damaged, &e))
     });
@@ -178,7 +179,8 @@ fn fetch(address: &str, to: Option<&Path>) -> io::Result<Vec<u8>> {
         // Some Linux systems come with the other one.
         Err(e) if e.kind() == io::ErrorKind::NotFound && cfg!(target_os = "linux") => {
             let mut wget = Command::new("wget");
-            wget.args(["--no-config", "--quiet"]);
+            // Not quiet: then it would not tell why it failed either.
+            wget.args(["--no-config", "--no-verbose"]);
             if other_place().is_none() {
                 wget.arg("--https-only");
             }

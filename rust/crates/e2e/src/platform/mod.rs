@@ -36,6 +36,14 @@ pub fn desktop_answered() -> Option<std::time::Instant> {
 #[cfg(not(target_os = "linux"))]
 pub fn let_others_come_forward() {}
 
+/// Puts a text on the clipboard of the system, and waits until it is there: else a picture looked for next on the clipboard could be
+/// one from before. It stands for the one of the system, which says nothing when the clipboard does not take it.
+pub fn fill_clipboard(text: &str) -> Result<(), String> {
+    system::fill_clipboard(text);
+    let is_there = || (system::text_on_clipboard().as_deref() == Some(text)).then_some(());
+    crate::stage::wait_for("the clipboard does not take a text", crate::stage::seconds(3.0), is_there)
+}
+
 /// The rows from the first to the last one in which two pictures of the same size differ, if they do: what the scene paints again.
 #[cfg(any(windows, target_os = "linux"))]
 fn changed_rows(before: &[u32], now: &[u32], width: usize) -> Option<(usize, usize)> {

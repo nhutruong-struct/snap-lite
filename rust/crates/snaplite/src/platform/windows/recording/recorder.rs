@@ -105,13 +105,7 @@ pub fn run() -> i32 {
     let expected = settings(|s| s.recording);
     register_class(BAR_CLASS, window_proc, HICON::default());
     let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-    let bar = match create_window(BAR_CLASS, "SnapLite", style, Rect::default()) {
-        Ok(bar) => bar,
-        Err(e) => {
-            crash::log(&format!("the bar: {e}"));
-            return 4;
-        }
-    };
+    let Ok(bar) = create_window(BAR_CLASS, "SnapLite", style, Rect::default()) else { return 4 };
     state(|s| s.bar.set(bar));
     keep_out_of_captures(bar);
     let number = bar.0 as isize;

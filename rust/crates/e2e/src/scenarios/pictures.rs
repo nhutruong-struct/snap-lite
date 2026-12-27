@@ -43,7 +43,7 @@ pub fn copy(s: &mut Stage) -> Done {
     for by_button in [false, true] {
         s.open_overlay()?;
         s.drag(Point::new(r.r - 1, r.b - 1), Point::new(r.l, r.t))?;
-        platform::fill_clipboard("nothing yet");
+        platform::fill_clipboard("nothing yet")?;
         if by_button {
             s.click_tool(other, ButtonId::Copy)?
         } else {
@@ -57,7 +57,7 @@ pub fn copy(s: &mut Stage) -> Done {
 
 pub fn save(s: &mut Stage) -> Done {
     begin(s)?;
-    platform::fill_clipboard("as before");
+    platform::fill_clipboard("as before")?;
     for (count, by_button) in [false, true].into_iter().enumerate() {
         s.capture(AREA)?;
         if by_button {
@@ -123,7 +123,7 @@ pub fn save_jpg(s: &mut Stage) -> Done {
 
 pub fn leave(s: &mut Stage) -> Done {
     begin(s)?;
-    platform::fill_clipboard("as before");
+    platform::fill_clipboard("as before")?;
     // Esc ends all of it at once.
     s.capture(AREA)?;
     s.key(Key::Escape, NONE)?;
@@ -135,7 +135,7 @@ pub fn leave(s: &mut Stage) -> Done {
     expect(s.is_overlay_open(), "the first right click closed the overlay")?;
     s.select(PART)?;
     s.copy_and_compare(PART, &[])?;
-    platform::fill_clipboard("as before");
+    platform::fill_clipboard("as before")?;
     s.open_overlay()?;
     s.right_click(at)?;
     s.wait_until_overlay_closed()?;
@@ -312,7 +312,7 @@ pub fn text(s: &mut Stage) -> Done {
     };
     let finish = |s: &mut Stage| -> Result<Bitmap, String> {
         // Copying ends the text too; Enter would only begin another line.
-        platform::fill_clipboard("nothing yet");
+        platform::fill_clipboard("nothing yet")?;
         s.key(Key::Char('C'), COMMAND)?;
         let picture = s.copied()?;
         s.wait_until_overlay_closed()?;
@@ -344,7 +344,7 @@ pub fn text(s: &mut Stage) -> Done {
     expect(corrected[..] == typed[..], "a corrected text does not look like the same one typed at once")?;
 
     // And from the clipboard.
-    platform::fill_clipboard(&LINES.join("\n"));
+    platform::fill_clipboard(&LINES.join("\n"))?;
     place(s)?;
     s.key(Key::Char('V'), COMMAND)?;
     pause(seconds(0.3));
@@ -608,7 +608,7 @@ pub fn scroll(s: &mut Stage) -> Done {
     s.click_tool(AREA, ButtonId::Scroll)?;
     s.wait_until_overlay_closed()?;
     pause(seconds(1.5 + scene::SCROLL_TIME * 1.2));
-    platform::fill_clipboard("nothing yet");
+    platform::fill_clipboard("nothing yet")?;
     s.click_scroll_bar(Copy)?;
     let picture = s.copied()?;
     s.wait_for_no_window("the bar stays")?;
@@ -629,7 +629,7 @@ pub fn scroll(s: &mut Stage) -> Done {
     s.letter('S')?;
     s.wait_until_overlay_closed()?;
     pause(seconds(1.5));
-    platform::fill_clipboard("nothing yet");
+    platform::fill_clipboard("nothing yet")?;
     s.shortcut(s.settings.region_hotkey);
     let picture = s.copied()?;
     expect(picture.width() == AREA.width() && picture.height() >= AREA.height(), "another picture comes with the shortcut")?;
@@ -639,7 +639,7 @@ pub fn scroll(s: &mut Stage) -> Done {
     s.letter('S')?;
     s.wait_until_overlay_closed()?;
     pause(seconds(1.0));
-    platform::fill_clipboard("nothing yet");
+    platform::fill_clipboard("nothing yet")?;
     s.click_scroll_bar(Cancel)?;
     s.wait_for_no_window("the bar stays after cancelling")?;
     pause(seconds(0.5));
@@ -707,7 +707,7 @@ fn expect_everything(s: &Stage, picture: &Bitmap, with_taskbar: bool) -> Done {
 fn take_screen(s: &mut Stage, with_taskbar: bool) -> Done {
     s.settings.include_taskbar = with_taskbar;
     begin(s)?;
-    platform::fill_clipboard("nothing yet");
+    platform::fill_clipboard("nothing yet")?;
     s.shortcut(s.settings.screen_hotkey);
     let copied = s.copied()?;
     let file = s.saved_after(0)?;

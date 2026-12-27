@@ -481,9 +481,10 @@ struct ShellWindow {
     has_keyboard: bool,
 }
 
-/// The windows that can be seen, from the top to the bottom.
+/// The windows that can be seen, from the top to the bottom. A window of X11 is hidden until its title bar has come, which another
+/// process of the shell draws: its place does not count before.
 fn shell_windows() -> Vec<ShellWindow> {
-    const CODE: &str = "global.get_window_actors().map(a => a.meta_window).filter(w => !w.minimized && w.window_type != 10 /* tooltip */)\
+    const CODE: &str = "global.get_window_actors().map(a => a.meta_window).filter(w => !w.minimized && !w.is_hidden() && w.window_type != 10 /* tooltip */)\
         .map(w => { const r = w.get_frame_rect(); return [w.get_wm_class() || '', w.get_pid(), r.x, r.y, r.width, r.height, w.has_focus() ? 1 : 0, w.title || '']\
         .join('\\t'); }).reverse().join('\\n')";
     let said = wayland_hands().eval(CODE).unwrap_or_default();

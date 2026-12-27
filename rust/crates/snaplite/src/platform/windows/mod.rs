@@ -108,10 +108,10 @@ fn register_class_with(name: PCWSTR, proc: WindowProc, icon: HICON, style: WNDCL
     }
 }
 
-/// A window without a frame.
+/// A window without a frame. Why it failed is written down here, because most callers can only do without it.
 fn create_window(class: PCWSTR, title: &str, style: WINDOW_EX_STYLE, area: Rect) -> windows::core::Result<HWND> {
     // SAFETY: all texts live until the call returns.
-    unsafe {
+    let made = unsafe {
         CreateWindowExW(
             style,
             class,
@@ -126,7 +126,8 @@ fn create_window(class: PCWSTR, title: &str, style: WINDOW_EX_STYLE, area: Rect)
             Some(module()),
             None,
         )
-    }
+    };
+    made.inspect_err(|e| crash::log(&format!("a window: {e}")))
 }
 
 fn message(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {

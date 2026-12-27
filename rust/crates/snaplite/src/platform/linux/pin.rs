@@ -24,6 +24,8 @@ const EDGE: i32 = 1;
 const MIN_OPACITY: i32 = 20;
 /// Two clicks within so many milliseconds are a double click.
 const DOUBLE_CLICK: u32 = 400;
+/// Moved farther while the button is down, it was dragged and not clicked.
+const DRAG: i32 = 8;
 
 struct Pin {
     pane: Pane,
@@ -38,6 +40,8 @@ struct Pin {
     is_active: bool,
     /// Where it was taken hold of, from its corner.
     held: Option<Point>,
+    /// Where the mouse went down, on the screen.
+    pressed: Point,
     last_click: u32,
 }
 
@@ -53,7 +57,8 @@ pub fn open(picture: Bitmap, at: Rect) {
     let Ok(pane) = Pane::new(Kind::Floating, "SnapLite", at) else { return };
     let window = pane.window;
     x::set_cursor(window, Cursor::Move);
-    let mut pin = Pin { pane, picture, at, base, zoom: 1.0, opacity: 100, is_active: false, held: None, last_click: 0 };
+    let mut pin =
+        Pin { pane, picture, at, base, zoom: 1.0, opacity: 100, is_active: false, held: None, pressed: Point::default(), last_click: 0 };
     pin.paint();
     OPEN.with_borrow_mut(|open| open.push(pin));
     event_loop::listen(window, move |event| on_event(window, event));
@@ -110,6 +115,7 @@ fn on_event(window: u32, event: &Event) {
                 1 => {
                     let is_second = with(window, |p| {
                         p.held = Some(Point::new(e.event_x.into(), e.event_y.into()));
+                        p.pressed = mouse;
                         e.time.wrapping_sub(std::mem::replace(&mut p.last_click, e.time)) < DOUBLE_CLICK
                     });
                     if is_second == Some(true) {
@@ -133,8 +139,8 @@ fn on_event(window: u32, event: &Event) {
                     let to = Point::new(e.root_x as i32 - held.x, e.root_y as i32 - held.y);
                     p.at = p.at.offset(to.x - p.at.l, to.y - p.at.t);
                     p.pane.place(p.at);
-                    if p.at.width() > 8 {
-                        p.last_click = 0; // it was dragged, not clicked
+                    if (e.root_x as i32 - p.pressed.x).abs() > DRAG || (e.root_y as i32 - p.pressed.y).abs() > DRAG {
+                        p.last_click = 0;
                     }
                 }
             });

@@ -81,13 +81,18 @@ pub fn mouse(s: &mut Stage) -> Done {
     let after = s.photograph(back.inflate(-1), "see-through.png")?;
     let changed = before.iter().zip(after.iter()).filter(|(a, b)| !picture::is_near(**a, **b, 8)).count();
     expect(changed > before.len() / 4, format!("only {changed} pixels changed when it became see-through"))?;
-    s.double_click(middle(back))?;
+    // SnapLite tells a double click from a drag itself on Linux; elsewhere the system does.
+    if cfg!(target_os = "linux") {
+        s.shaky_double_click(middle(back))?;
+    } else {
+        s.double_click(middle(back))?;
+    }
     s.wait_for_no_window("a double click does not close the pin")
 }
 
 pub fn keys(s: &mut Stage) -> Done {
     let pin = place(s)?;
-    platform::fill_clipboard("nothing yet");
+    platform::fill_clipboard("nothing yet")?;
     s.key(Key::Char('C'), COMMAND)?;
     picture::expect_scene(&s.copied()?, AREA, &[], EXACT)?;
     s.key(Key::Char('S'), COMMAND)?;
@@ -113,7 +118,7 @@ pub fn menu(s: &mut Stage) -> Done {
         s.right_click(at)?;
         s.choose_entry(entry)
     };
-    platform::fill_clipboard("nothing yet");
+    platform::fill_clipboard("nothing yet")?;
     choose(s, 0)?;
     picture::expect_scene(&s.copied()?, AREA, &[], EXACT)?;
     choose(s, 1)?;
