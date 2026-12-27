@@ -5,29 +5,31 @@
 //   node tools/intro-video/render.mjs --lang vi                    only one language
 //   node tools/intro-video/render.mjs --lang vi --stills 3,12 out  single frames, to check the scene
 //   … --reuse                                                      without letting SnapLite draw its pictures again
+//   … --sound                                                      only the sound of the videos, which keep their pictures
 //   … --cuts                                                       only what is cut from the videos
 //
 // First the scene draws a made-up desktop, then SnapLite draws its own interface over it, with the texts that it has on
-// Windows (rust/crates/snaplite/src/intro_video.rs), then the scene puts everything together. The pictures in between stay
-// in dist/intro-video/. Set BROWSER to use another Chromium browser.
+// Windows (rust/crates/snaplite/src/intro_video.rs), then the scene puts everything together, and sound.mjs makes the music
+// and the clicks. The pictures in between stay in dist/intro-video/. Set BROWSER to use another Chromium browser.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { soundOf } from './sound.mjs';
 
 const FPS = 30, HIGHLIGHTS_FPS = 15, WIDTH = 1920, HEIGHT = 1080, WINDOWS = 4;
 const here = fileURLToPath(new URL('.', import.meta.url)), media = resolve(here, '../../docs/media');
 const work = resolve(here, '../../dist/intro-video'), rust = resolve(here, '../../rust');
 
 const { values: options, positionals: [stillsFolder, ...others] } = parseArgs({ allowPositionals: true,
-  options: { lang: { type: 'string' }, stills: { type: 'string' }, reuse: { type: 'boolean' }, cuts: { type: 'boolean' } } });
+  options: { lang: { type: 'string' }, stills: { type: 'string' }, reuse: { type: 'boolean' }, cuts: { type: 'boolean' }, sound: { type: 'boolean' } } });
 if (options.lang !== undefined && options.lang !== 'en' && options.lang !== 'vi') throw new Error('--lang is en or vi');
 if ((options.stills === undefined) !== (stillsFolder === undefined) || others.length) throw new Error('--stills takes times and one folder');
-const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts, reuse = cutsOnly || !!options.reuse;
+const languages = options.lang ? [options.lang] : ['en', 'vi'], stills = options.stills?.split(','), cutsOnly = !!options.cuts, soundOnly = !!options.sound, reuse = cutsOnly || soundOnly || !!options.reuse;
 
 // Moments of the scene, see moment() there, with seconds after them.
 const POSTER = ['capture/copy', .4];
@@ -121,6 +123,16 @@ async function openScene(port, control, hash) {
   };
 }
 
+/** Gives a video its sound, or another one. Its pictures stay as they are. */
+async function addSound(scene, video) {
+  const between = mkdtempSync(join(tmpdir(), 'snaplite-sound-')), sound = join(between, 'sound.wav'), whole = join(between, 'whole.mp4');
+  writeFileSync(sound, soundOf(await scene.evaluate('heard()')));
+  await program('ffmpeg', ['-y', '-loglevel', 'error', '-i', video, '-i', sound, '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+    '-af', 'alimiter=limit=0.68:attack=3:release=60:level=0:latency=1,aresample=48000', '-c:a', 'aac', '-b:a', '224k', '-movflags', '+faststart', whole]);
+  copyFileSync(whole, video);
+  rmSync(between, { recursive: true });
+}
+
 /** Everything made from a finished video. */
 async function cut(scene, lang) {
   const at = async ([name, more]) => +(await scene.evaluate(`moment('${name}')`) + more).toFixed(3), video = join(media, `demo-${lang}.mp4`);
@@ -175,12 +187,14 @@ try {
 
   for (const lang of languages) {
     if (!reuse) await drawPictures(port, control, lang);
-    const scenes = await Promise.all(Array.from({ length: stills || cutsOnly ? 1 : WINDOWS }, () => openScene(port, control, `render&lang=${lang}`)));
+    const scenes = await Promise.all(Array.from({ length: stills || cutsOnly || soundOnly ? 1 : WINDOWS }, () => openScene(port, control, `render&lang=${lang}`)));
     if (stills) {
       const to = resolve(stillsFolder);
       mkdirSync(to, { recursive: true });
       console.log(lang, await scenes[0].evaluate('parts.map(p => p.from.toFixed(2)).join(" ") + ", ends " + DURATION.toFixed(2)'));
       for (const t of stills) writeFileSync(join(to, `${lang}-${t}.png`), await scenes[0].frame(Number(t)));
+    } else if (soundOnly) {
+      await addSound(scenes[0], join(media, `demo-${lang}.mp4`));
     } else if (!cutsOnly) {
       const video = join(media, `demo-${lang}.mp4`), frames = Math.round(scenes[0].duration * FPS);
       await program('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', `${FPS}`, '-c:v', 'png', '-i', '-',
@@ -190,9 +204,10 @@ try {
           for (const png of await Promise.all(scenes.slice(0, frames - i).map((scene, k) => scene.frame((i + k) / FPS)))) await write(to, png);
         to.end();
       });
+      await addSound(scenes[0], video);
       console.log(`Wrote ${video}, ${scenes[0].duration.toFixed(1)} s`);
     }
-    if (!stills) await cut(scenes[0], lang);
+    if (!stills && !soundOnly) await cut(scenes[0], lang);
     await Promise.all(scenes.map(s => s.close()));
   }
 } finally {

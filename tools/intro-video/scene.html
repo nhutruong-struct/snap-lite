@@ -756,6 +756,34 @@ function moment(name) {
   const [id, said] = name.split('/'), p = parts.find(p => p.id === id);
   return p.from + (said ? p.says.find(s => s[1] === said)[0] / 30 : 0);
 }
+/** What there is to hear, for sound.mjs: when it happens, in seconds, and when the parts and what is said in them begin. */
+async function heard() {
+  const clicks = new Set(), [showClick, showRing] = [clicked, ring];
+  let from = 0;
+  clicked = (t, all, ...where) => { for (const c of all) clicks.add(+(from + c).toFixed(3)); showClick(t, all, ...where); };
+  ring = (t, c, ...where) => { if (where.length === 2) clicks.add(+(from + c).toFixed(3)); showRing(t, c, ...where); }; // not those in the film
+  for (const p of parts) { from = p.from; for (let t = .1; t < p.duration; t += .4) await seek(from + t); }
+  [clicked, ring] = [showClick, showRing];
+  /** When the app looks different, but not again within some seconds. */
+  const changes = (from, to, apart) => {
+    const { frames } = CLIPS.capture, found = [];
+    for (let i = 1; i < frames.length; i++) {
+      const t = moment('capture') + i / 30;
+      if (t >= from && t < to && frames[i] !== frames[i - 1] && t - (found.at(-1) ?? 0) > apart) found.push(t);
+    }
+    return found;
+  };
+  const turns = (from, n) => Array.from({ length: n }, (_, i) => moment('pinned') + from + i * .13);
+  return {
+    duration: DURATION, clicks: [...clicks].sort((a, b) => a - b),
+    keys: parts.flatMap(p => p.captions.flatMap(c => c.press.map(t => [+(p.from + t).toFixed(3), c.keys]))).sort((a, b) => a[0] - b[0]),
+    // After T and the click that puts the text there.
+    typed: changes(moment('capture/arrow') + 2, moment('capture/style') - .05, .07),
+    wheel: [...turns(3.4, 4), ...turns(5, 5), ...changes(moment('capture/wheel'), moment('capture/whole'), .15)],
+    note: [moment('pinned') + 2.25, moment('pinned') + 6.35], pictures: [moment('instant') + .7], done: [moment('paste') + .017, moment('saved') + .1],
+    moments: Object.fromEntries(parts.flatMap(p => [p.id, ...(p.says ?? []).map(s => p.id + '/' + s[1])].map(name => [name, moment(name)]))),
+  };
+}
 /** Only the desktop, full size, for the app to work on. */
 function desktop(kind) {
   reset();
