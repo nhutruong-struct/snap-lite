@@ -52,7 +52,13 @@ The exe is not code-signed, so SmartScreen may stop it the first time: click **M
 
 For macOS 15 or later on Apple silicon.
 
-1. Open the `.dmg`, drag SnapLite onto **Applications** and open it from there. It waits in the menu bar.
+1. Install it with [Homebrew](https://nhutruong-struct.github.io/homebrew-tap/):
+
+   ```sh
+   brew install --cask nhutruong-struct/tap/snaplite
+   ```
+
+   Or open the `.dmg` and drag SnapLite onto **Applications**. Then open it from there: it waits in the menu bar.
 2. Allow it under **Privacy & Security > Screen & System Audio Recording**, then let macOS open it again.
 
 To select parts of an app, allow **Accessibility** too. macOS asks about once a month whether SnapLite may go on recording the screen; that cannot be switched off.

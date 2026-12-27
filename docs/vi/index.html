@@ -162,6 +162,11 @@
   .get div a:hover { background: var(--bar-hover); color: #fff; }
   details p { padding: 0 40px 22px 0; color: var(--soft); max-width: 72ch; }
 
+  /* One click selects the whole command. */
+  .brew { max-width: none; margin-top: 18px; }
+  .brew code { display: inline-block; max-width: 100%; margin: 4px 0 0 6px; padding: 7px 14px; background: var(--bar); color: var(--bar-ink); border-radius: 8px; font: .92rem/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  @media (max-width: 640px) { .brew code { margin-left: 0; } }
+
   .source { border-top: 1px solid var(--line); }
   pre { margin: 0; background: var(--bar); color: var(--bar-ink); border-radius: 12px; padding: 22px 24px; overflow-x: auto; font: .95rem/1.75 "Cascadia Mono", Consolas, monospace; }
 
@@ -351,6 +356,7 @@
   </div>
   <p class="note">Ở những chỗ khác trên trang này, <kbd>⌘</kbd> thay cho <kbd>Ctrl</kbd>. Mỗi video chỉ quay một màn hình. Đã thử trên một máy Mac chạy macOS 27 với hai màn hình, chưa thử trên các bản cũ hơn.</p>
   <div class="toolbar"><a class="main" href="https://github.com/nhutruong-struct/snap-lite/releases/latest"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3V12.2M6.2 8.6L10 12.4L13.8 8.6M3.5 13.5V16.7H16.5V13.5"/></svg>Tải bản macOS</a><a href="https://github.com/nhutruong-struct/snap-lite/blob/master/README.vi.md#macos">Cách cài</a></div>
+  <p class="brew">Hoặc cài bằng <a href="https://nhutruong-struct.github.io/homebrew-tap/">Homebrew</a>: <code>brew install --cask nhutruong-struct/tap/snaplite</code></p>
 </div></section>
 
 <section id="linux" style="padding-top:0"><div class="wrap">
