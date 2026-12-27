@@ -215,12 +215,14 @@ fn a_frame_that_stays_keeps_what_follows_in_its_place() {
     // A long hole; then short ones, as an encoder that is too slow for a while leaves them.
     let stays = |slot: i64| if slot == 40 { 43 } else { 1 + ((90..240).contains(&slot) && slot % 2 == 1) as i32 };
     let gpu = Gpu::new(HMONITOR::default()).unwrap();
-    for (frames, hardware) in [(Frames::OnGpu(&gpu), true), (Frames::InMemory, true), (Frames::InMemory, false)] {
+    for (on_gpu, hardware) in [(true, true), (true, false), (false, true), (false, false)] {
+        let frames = if on_gpu { Frames::OnGpu(&gpu) } else { Frames::InMemory };
         let folder = Folder::new();
         let path = folder.file("stays.mp4");
         let mut writer = Mp4Writer::new(&path, (640, 360), 60, true, frames, hardware).unwrap();
         writer.sink().write_sound(&tone(48000 * 5), 0).unwrap();
-        let (mut starts, mut slot, on_gpu) = (Vec::new(), 0, writer.is_on_gpu());
+        assert_eq!(writer.is_on_gpu(), on_gpu);
+        let (mut starts, mut slot) = (Vec::new(), 0);
         while slot < 300 {
             starts.push(slot);
             let frame = frame(&writer);
@@ -241,7 +243,8 @@ fn a_frame_that_stays_keeps_what_follows_in_its_place() {
         assert_eq!((info.video.starts.len(), info.video.starts[0]), (if repeats { 300 } else { starts.len() }, 0));
         assert!(
             (49_990_000..=50_010_000).contains(&info.video.end),
-            "on the GPU: {on_gpu}, hardware allowed: {hardware}, until {}, starts {:?}",
+            "on the GPU: {on_gpu}, hardware allowed: {hardware}, fragments with a start: {}, until {}, starts {:?}",
+            std::fs::read(&path).unwrap().windows(4).any(|w| w == b"tfdt"),
             info.video.end,
             info.video.starts
         );

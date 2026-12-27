@@ -1,6 +1,8 @@
 //! Puts right how long the frames of a finished fragmented MP4 stay. Such a file has only the lengths of its frames, not
 //! their times. After slots that got no frame, those lengths are right in some places and wrong in others, depending on
 //! where a fragment ended; the picture then runs ahead of the sound for the rest of the video.
+//!
+//! Some versions of Windows also write when each fragment starts, which comes before the lengths and has the same mistakes.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -18,8 +20,10 @@ pub fn apply(file: &mut (impl Read + Write + Seek), track: u32, fps: i32, frames
     let mut in_file = 0;
     each_box(file, |kind, whole, _| {
         if kind == b"moof" {
-            for run in runs(whole, track)? {
-                in_file += number(&whole[run], 4)? as i64;
+            for part in parts(whole, track)? {
+                for run in boxes(whole, part, b"trun") {
+                    in_file += number(&whole[run], 4)? as i64;
+                }
             }
         }
         Ok(Then::GoOn)
@@ -138,12 +142,12 @@ fn first(data: &[u8], inside: Range<usize>, kind: &[u8; 4]) -> Option<Range<usiz
 }
 
 /// Where a fragment tells about the frames of a track.
-fn runs(data: &[u8], track: u32) -> io::Result<Vec<Range<usize>>> {
+fn parts(data: &[u8], track: u32) -> io::Result<Vec<Range<usize>>> {
     let mut found = Vec::new();
     for part in boxes(data, 8..data.len(), b"traf") {
         let Some(about) = first(data, part.clone(), b"tfhd") else { continue };
         if number(&data[about], 4)? == track {
-            found.extend(boxes(data, part, b"trun"));
+            found.push(part);
         }
     }
     Ok(found)
@@ -185,10 +189,21 @@ impl Times<'_> {
 
     fn fragment(&mut self, data: &mut [u8], at: u64) -> io::Result<()> {
         self.first_frames.insert(at, self.frame);
-        for run in runs(data, self.track)? {
-            self.set_lengths(&mut data[run])?;
+        for part in parts(data, self.track)? {
+            if let Some(start) = first(data, part.clone(), b"tfdt") {
+                self.set_start(&mut data[start])?;
+            }
+            for run in boxes(data, part, b"trun") {
+                self.set_lengths(&mut data[run])?;
+            }
         }
         Ok(())
+    }
+
+    /// Where the fragment starts, for the versions of Windows that write it.
+    fn set_start(&self, start: &mut [u8]) -> io::Result<()> {
+        let time = self.time_of(self.slot);
+        if start.first() == Some(&1) { put(start, 4, time.to_be_bytes()) } else { put(start, 4, (time as u32).to_be_bytes()) }
     }
 
     fn set_lengths(&mut self, run: &mut [u8]) -> io::Result<()> {
@@ -272,18 +287,18 @@ mod tests {
         let header = mp4("tkhd", &numbers(&[0, 0, 0, 1]));
         let media = mp4("mdia", &mp4("mdhd", &numbers(&[0, 0, 0, 60_000])));
         let mut all = mp4("moov", &mp4("trak", &[header, media].concat()));
-        let fragment = |frames: u32| {
+        let fragment = |frames: u32, start: &[u32]| {
             let mut run = numbers(&[0x0000_0301, frames, 0]);
             for _ in 0..frames {
                 run.extend(numbers(&[1000, 50])); // length and size
             }
-            mp4("moof", &mp4("traf", &[mp4("tfhd", &numbers(&[0, 1])), mp4("trun", &run)].concat()))
+            mp4("moof", &mp4("traf", &[mp4("tfhd", &numbers(&[0, 1])), mp4("tfdt", &numbers(start)), mp4("trun", &run)].concat()))
         };
         let first = all.len() as u32;
-        all.extend(fragment(3));
+        all.extend(fragment(3, &[0, 0]));
         all.extend(mp4("mdat", &[7; 20]));
         let second = all.len() as u32;
-        all.extend(fragment(3));
+        all.extend(fragment(3, &[1 << 24, 0, 3000])); // version 1, with a longer time
         // Time, place of the fragment, then the number of the traf, the run and the frame in it, a byte each.
         let mut index = numbers(&[0, 1, 0, 2]);
         for (time, at, frame) in [(0, first, 1), (4000, second, 2)] {
@@ -309,6 +324,8 @@ mod tests {
             .map(|at| number(&data, at).unwrap())
             .collect();
         assert_eq!(lengths, [1000, 3000, 1000, 2000, 1000, 1000]);
+        let starts = found(&data, b"tfdt");
+        assert_eq!((number(&data, starts[0] + 8).unwrap(), long(&data, starts[1] + 8).unwrap()), (0, 5000));
         // The fifth frame: four before it, of which one stays two slots longer and another one.
         let index = found(&data, b"tfra")[0] + 4;
         assert_eq!(number(&data, index + 16).unwrap(), 0);
@@ -318,10 +335,12 @@ mod tests {
 
     #[test]
     fn frames_that_the_encoder_repeated_are_all_one_slot_long() {
-        // Four frames were written for six slots, and the file has six, of which one is too long.
+        // Four frames were written for six slots, and the file has six, of which one is too long, so that the next fragment is late.
         let mut wrong = file();
         let length = found(&wrong, b"trun")[0] + 16 + 2 * 8;
         put(&mut wrong, length, 3000u32.to_be_bytes()).unwrap();
+        let start = found(&wrong, b"tfdt")[1] + 8;
+        put(&mut wrong, start, 5000u64.to_be_bytes()).unwrap();
         let mut data = Cursor::new(wrong);
         apply(&mut data, 1, 60, 4, &[(1, 3)]).unwrap();
         assert_eq!(data.into_inner(), file());
