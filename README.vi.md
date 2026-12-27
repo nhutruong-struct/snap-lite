@@ -20,7 +20,7 @@
 
 <a href="https://nhutruong-struct.github.io/snap-lite/vi/#film"><img src="docs/media/highlights-vi.webp" width="860" alt="Từng phần của ứng dụng sáng lên dưới con trỏ, biểu đồ được chụp rồi vẽ khung, mũi tên, ghi chú, đánh số và làm mờ địa chỉ email, sau đó ảnh được ghim và màn hình được quay lại."></a>
 
-**[Xem video giới thiệu đầy đủ](https://nhutruong-struct.github.io/snap-lite/vi/#film)** (hơn hai phút rưỡi một chút)
+**[Xem video giới thiệu đầy đủ](https://nhutruong-struct.github.io/snap-lite/vi/#film)**
 
 </div>
 

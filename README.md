@@ -20,7 +20,7 @@ English · [Tiếng Việt](README.vi.md)
 
 <a href="https://nhutruong-struct.github.io/snap-lite/#film"><img src="docs/media/highlights-en.webp" width="860" alt="Parts of an app light up under the mouse, a chart is captured and gets a box, an arrow, a note, numbers and pixelated email addresses, then a picture is pinned and the screen is recorded."></a>
 
-**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)** (a little over two and a half minutes)
+**[Watch the full demo](https://nhutruong-struct.github.io/snap-lite/#film)**
 
 </div>
 
