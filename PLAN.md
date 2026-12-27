@@ -83,6 +83,7 @@ Beside the port, 2.0.0 brought:
 | Pin to the screen | ✔ | ✔ | ✔ | ✔ through XWayland | ✔ through XWayland |
 | MP4 | ✔ | ✔ | ◐ WebM without an encoder for H.264 | ◐ same | ◐ same |
 | Recording bar left out of the video | ✔ | ✔ | ◐ kept beside the area; hidden for the full screen | ◐ same | ◐ same |
+| Mouse pointer in pictures | ✔ | ✔ | ✔ | ✔ | ✘ only in videos |
 | Rings and sounds for clicks | ✔ | ✔ | ✔ | ✘ no app hears of clicks elsewhere | ✘ same |
 
 Sources: GNOME has [no layer-shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1), gives [window positions to portals only](https://github.com/GNOME/gnome-shell/blob/main/js/misc/introspect.js) and [dropped X11](https://www.theregister.com/2026/03/19/gnome_50/); KDE [hides the windows of the program that records](https://github.com/KDE/kwin/commit/5c5de388a), but not through the portal; a fresh Fedora has only [an empty stand-in for H.264](https://discussion.fedoraproject.org/t/confusion-about-ciscos-openh264/199050); macOS [no longer honours a window's wish not to be captured](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none), so the bar is left out with the content filter of our own stream.
@@ -417,6 +418,9 @@ Measured on 2026-12-25 in a container, without a graphics card.
 - **The names of the files in a release are part of the update:** a release that names them differently cannot be loaded by older versions.
 - **`THIRD-PARTY.txt` goes with every release,** inside the Linux packages too. `tools/third-party.py` writes it, and CI fails when it is out of date.
 - **Looks:** to compare the interface on Windows between two versions, see `platform/windows/looks.rs`. The pictures of the interface in the demo video are drawn by `intro_video.rs`, a test that is left out of every other run; it has the texts of Windows wherever it runs (`--cfg windows_words`), but the letters of the system that it runs on.
+- **Demo video:** `node tools/intro-video/render.mjs`, on macOS or Linux with Rust, Node, ffmpeg, the tools of WebP, and Edge or Chrome. `scene.html` adds the desktop, the mouse and the captions, `sound.mjs` computes the music and the clicks; with `--sound` only the sound is made again.
+- **Website:** `node tools/website/build.mjs` writes `docs/`, which is published from `master`.
+- **Texts:** those of the app are in `strings.rs`, those of the website in `tools/website/build.mjs`.
 - **A fix for 1.6.x,** should one be needed, starts from the tag `v1.6.1`.
 
 ## Not included
@@ -454,7 +458,7 @@ One GIF of 17 showed a picture that stood still although the screen moved. It wa
 
 ## Known limitations
 
-These are of the app on Windows, and most of them of all three. What is special to the others is in the README, under [macOS](README.md#macos) and [Linux](README.md#linux).
+These are of the app on Windows, and most of them of all three.
 
 - DRM-protected content and some full-screen games are captured as black.
 - Colors can be off on HDR displays.
@@ -474,3 +478,22 @@ These are of the app on Windows, and most of them of all three. What is special 
 - A GIF has 256 colours at most in each part, so photos and films show bands, and their files are very large.
 - A pinned picture is not updated, and it is in later captures and recordings like any other window.
 - On Windows 10 before version 2104 Windows draws a yellow frame around the recorded monitor; it cannot be turned off there.
+- A long screenshot can be 30,000 pixels high, or less when it is wider than 3,000. What moves by itself, such as a video in the page, may be cut.
+- The N editions of Windows need the Media Feature Pack for recording, and recording needs Windows 10 version 1903 or later.
+
+On macOS:
+
+- Browsers made from Chromium need two to three seconds in every capture before the parts of a page light up.
+- A video shows one display. For an area on two of them, that is the display with more of it.
+- If another app starts to record the screen while SnapLite makes an MP4, macOS may give the video encoder to that app. SnapLite then ends the recording after a few seconds, keeps what it has and says why. If the other app was there first, SnapLite uses the processor instead.
+- Tested on one Mac with macOS 27 and two displays. Older versions, and displays with one pixel for each point, have not been tested yet.
+
+On Linux:
+
+- Browsers keep their parts to themselves, so their whole window is selected.
+- A video has the size of the area: small ones are not enlarged as on Windows and macOS.
+- The bar with the buttons stays beside the area. When that is the full screen, the bar of a recording is hidden: stop with the shortcut or the tray icon. A long screenshot of the full screen ends at its bar.
+- GNOME shows tray icons only with an extension, which Ubuntu has.
+- On Ubuntu `gstreamer1.0-plugins-ugly` has an encoder for H.264, on Fedora `gstreamer1-plugin-openh264`.
+- Wayland needs XWayland, which GNOME and KDE usually come with.
+- Tested on Ubuntu 24.04 with X11, KDE Plasma 5.27 and GNOME 46, all on a virtual screen in a container.

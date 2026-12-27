@@ -137,7 +137,7 @@ Use only crates that the app has too. After a change of `Cargo.toml` run `python
   screen is withdrawn while it is open; GNOME starts it again.
 - **The overlay dims everything** where there are no places of windows (Wayland): `magnifier` and `crosshair` compare with the dimmed
   scene there.
-- **Skips**, as the table in the main README has them. On GNOME with Wayland: `PickWindows`, `PickParts`, `LongPictures`, `Clicks`,
+- **Skips**, as [the table in the design notes](../../../PLAN.md#what-each-system-allows) has them. On GNOME with Wayland: `PickWindows`, `PickParts`, `LongPictures`, `Clicks`,
   `PointerInPictures` (GNOME's pictures never have it, so SnapLite does not offer it) and `OwnShortcuts`. On X11 nothing of these.
   `BarLeftOut` everywhere on Linux: no window can be left out of the pictures of the screen, so the bar goes beside the area or hides.
   `Mp4` only where no encoder for H.264 is installed; SnapLite writes WebM then. On Ubuntu, `gstreamer1.0-plugins-ugly` has one.
