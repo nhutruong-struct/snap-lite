@@ -14,8 +14,9 @@ use snaplite_core::icons::Glyph;
 
 use super::{app, main_thread, menu};
 
-/// The height of an icon in the menu bar, in points.
-const SIZE: i32 = 18;
+/// The height of an icon in the menu bar with the space around it, in points. What is drawn takes about 16 of them, as much as
+/// the icons of other apps.
+const SIZE: i32 = 22;
 
 define_class!(
     /// Has the entries, and hears about clicks.
