@@ -66,6 +66,15 @@ impl Bitmap {
         self.row(p.x, p.y, 1)[0]
     }
 
+    /// A copy of an area that lies in the picture.
+    pub fn crop(&self, area: Rect) -> Bitmap {
+        let mut part = Bitmap::new(area.width(), area.height());
+        for (y, row) in (area.t..area.b).zip(part.chunks_exact_mut(area.width().max(1) as usize)) {
+            row.copy_from_slice(self.row(area.l, y, area.width()));
+        }
+        part
+    }
+
     /// The whole picture, to draw into.
     pub fn surface(&mut self) -> Surface<'_> {
         self.surface_at(Point::default())
@@ -244,5 +253,13 @@ mod tests {
                 assert_eq!(picture.at(Point::new(x, y)), expected, "({x},{y})");
             }
         }
+    }
+
+    #[test]
+    fn a_crop_has_the_pixels_of_its_area() {
+        let picture = Bitmap::from_pixels(4, 3, (0..12).collect());
+        let part = picture.crop(Rect::new(1, 1, 3, 3));
+        assert_eq!((part.width(), part.height(), &part[..]), (2, 2, &[5, 6, 9, 10][..]));
+        assert!(picture.crop(Rect::new(2, 1, 2, 3)).is_empty());
     }
 }

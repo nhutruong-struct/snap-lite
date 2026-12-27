@@ -65,7 +65,8 @@ pub fn without_window(program: &mut Command) -> &mut Command {
 }
 
 pub fn make_ready(file: &Path, _version: &str) -> io::Result<Ready> {
-    let is_exe = fs::read(file)?.starts_with(b"MZ");
+    let mut start = [0; 2];
+    let is_exe = io::Read::read(&mut fs::File::open(file)?, &mut start).is_ok_and(|n| n == 2) && start == *b"MZ";
     if is_exe { Ok(Ready(file.to_owned())) } else { Err(io::Error::other("it is no exe")) }
 }
 
@@ -77,7 +78,7 @@ pub fn install(new: Ready) -> io::Result<Installed> {
 }
 
 pub fn wait_for_end(process: u32) {
-    // SAFETY: the handle is closed again. Without one, the process has ended.
+    // SAFETY: the handle is closed again. Without one, the process has ended, or may not be waited for, and is not.
     unsafe {
         if let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, process) {
             WaitForSingleObject(process, END_MS);

@@ -202,8 +202,9 @@ impl View {
     }
 
     fn new(page: Page, scale: f32, autostart: bool, desktop: Desktop, program: &Path) -> Self {
+        let program = program.to_string_lossy().into_owned();
         let mut new = Self {
-            layout: Layout::settings(&settings(|s| s.clone()), autostart, "", &desktop),
+            layout: layout_of(page, autostart, &desktop, &program),
             is_dirty: true,
             page,
             scale,
@@ -218,10 +219,9 @@ impl View {
             shown_setup: settings(|s| s.recording),
             shown_theme: settings(|s| s.theme),
             desktop,
-            program: program.to_string_lossy().into_owned(),
+            program,
             requests: Vec::new(),
         };
-        new.make_layout();
         for c in &new.layout.controls {
             match c.kind {
                 Kind::Field => new.edits.push((c.id, Edit::new(&c.text))),
@@ -233,22 +233,14 @@ impl View {
         new
     }
 
-    fn make_layout(&mut self) {
-        let autostart = self.autostart;
-        self.layout = settings(|s| match self.page {
-            Page::Start => Layout::start(s, autostart, &self.desktop, &self.program),
-            _ => Layout::settings(s, autostart, env!("CARGO_PKG_VERSION"), &self.desktop),
-        });
-    }
-
     /// In the language of now. What was entered stays.
     pub fn rebuild(&mut self) {
         self.is_dirty = true;
         let on: Vec<(i32, bool)> = self.layout.controls.iter().filter(|c| c.id != 0).map(|c| (c.id, c.on)).collect();
         let focused = self.focus.map(|i| self.layout.controls[i].id);
-        self.make_layout();
+        self.layout = layout_of(self.page, self.autostart, &self.desktop, &self.program);
         for control in &mut self.layout.controls {
-            if let Some(before) = on.iter().find(|b| b.0 == control.id && control.id != 0) {
+            if let Some(before) = on.iter().find(|b| b.0 == control.id) {
                 control.on = before.1;
             }
         }
@@ -389,7 +381,7 @@ impl View {
     pub fn mouse_up(&mut self, p: Point) {
         self.is_dirty = true;
         let pressed = self.pressed.take();
-        if let Some(at) = self.at(p).filter(|_| self.at(p) == pressed) {
+        if let Some(at) = self.at(p).filter(|&at| Some(at) == pressed) {
             self.press(at);
         }
     }
@@ -973,6 +965,13 @@ impl View {
         }
         all.into_iter().map(|r| self.px_rect(r)).collect()
     }
+}
+
+fn layout_of(page: Page, autostart: bool, desktop: &Desktop, program: &str) -> Layout {
+    settings(|s| match page {
+        Page::Start => Layout::start(s, autostart, desktop, program),
+        _ => Layout::settings(s, autostart, env!("CARGO_PKG_VERSION"), desktop),
+    })
 }
 
 /// What the user enters: in the same font in every language.

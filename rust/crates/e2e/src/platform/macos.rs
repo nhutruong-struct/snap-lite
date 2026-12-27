@@ -275,15 +275,6 @@ pub fn close_front_window() {
     press_key(Key::Char('W'), Modifiers::WIN);
 }
 
-fn to_png(picture: &Bitmap) -> Result<Vec<u8>, String> {
-    let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, picture.width() as u32, picture.height() as u32);
-    encoder.set_color(png::ColorType::Rgb);
-    let bytes: Vec<u8> = picture.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
-    encoder.write_header().and_then(|mut w| w.write_image_data(&bytes)).map_err(|e| e.to_string())?;
-    Ok(file)
-}
-
 pub fn photograph(area: Rect, file: &Path) -> Result<(), String> {
     // `screencapture` counts in whole points, so it takes a little more, which is cut off again.
     let s = scale();
@@ -300,7 +291,7 @@ pub fn photograph(area: Rect, file: &Path) -> Result<(), String> {
         if part == picture.bounds() {
             return Ok(());
         }
-        fs::write(file, to_png(&picture::crop(&picture, part))?).map_err(|e| e.to_string())
+        fs::write(file, picture::to_png(&picture::crop(&picture, part))?).map_err(|e| e.to_string())
     } else {
         Err("macOS takes no picture of the screen".into())
     }

@@ -76,7 +76,7 @@ pub fn end_when_asked() {
 /// Has the main thread do something. May be called from every thread.
 pub fn post(work: impl FnOnce() + Send + 'static) {
     POSTED.lock().unwrap_or_else(PoisonError::into_inner).push(Box::new(work));
-    // SAFETY: one byte is read. When the pipe is full, the main thread will wake up anyway.
+    // SAFETY: one byte is written from a buffer of one. When the pipe is full, the main thread will wake up anyway.
     unsafe { libc::write(waker()[1], [0u8].as_ptr().cast(), 1) };
 }
 

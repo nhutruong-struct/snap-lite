@@ -7,6 +7,7 @@ pub mod geometry;
 pub mod icons;
 pub mod input;
 pub mod overlay;
+pub mod pin;
 pub mod pixels;
 pub mod raster;
 pub mod recording;

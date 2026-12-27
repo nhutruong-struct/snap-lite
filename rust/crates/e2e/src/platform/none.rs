@@ -1,5 +1,6 @@
-//! For a system that nobody has written yet: it compiles, and says so. To add one, copy this file to `windows.rs` or `linux.rs`, name it
-//! in `mod.rs`, and fill in one function after the other; README.md has the order and what bites. `macos.rs` is a complete example.
+//! For a system that nobody has written yet: it compiles, and says so. To add one, copy this file to a file named after the system,
+//! name it in `mod.rs`, and fill in one function after the other; README.md has the order and what bites. `macos.rs`, `windows.rs`
+//! and `linux.rs` are complete examples.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, exit};

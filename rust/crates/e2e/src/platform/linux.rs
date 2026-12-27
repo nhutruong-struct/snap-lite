@@ -1,12 +1,20 @@
 //! Linux with X11: XTest for the mouse and the keys, `GetImage` for the photographs, the tree of windows with `_NET_WM_PID`, and what
-//! GNOME tells screen readers for the icon in its top bar. The scene tells them about its part as an app does.
+//! GNOME tells screen readers for the icon in its top bar (`atspi.rs`). The scene tells them about its part as an app does. On GNOME
+//! with Wayland: Mutter's remote desktop for the mouse and the keys (`remote.rs`), and GNOME Shell for the windows and the photographs.
 //!
 //! Only GNOME on Ubuntu LTS is tried. Everything that SnapLite keeps is in the home folder, so each scenario gives it another one.
 
+#[path = "linux/atspi.rs"]
+mod atspi;
 #[path = "linux/bus.rs"]
 mod bus;
+#[path = "linux/clipboard.rs"]
+mod clipboard;
 #[path = "linux/remote.rs"]
 mod remote;
+
+pub use atspi::{clicks_on_tray_icon, tray_icon};
+pub use clipboard::{Clipboard, fill_clipboard, picture_on_clipboard, text_on_clipboard};
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
@@ -26,10 +34,9 @@ use x11rb::protocol::Event;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::screensaver::ConnectionExt as _;
 use x11rb::protocol::xproto::{
-    AtomEnum, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux,
-    ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask, ImageFormat, ImageOrder, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyButMask,
-    MOTION_NOTIFY_EVENT, MapState, PropMode, Property, QueryPointerReply, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent,
-    SelectionRequestEvent, StackMode, WindowClass,
+    AtomEnum, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
+    CreateWindowAux, EventMask, ImageFormat, ImageOrder, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyButMask, MOTION_NOTIFY_EVENT, MapState,
+    PropMode, QueryPointerReply, StackMode, WindowClass,
 };
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
@@ -571,15 +578,6 @@ pub fn close_front_window() {
     x.sync();
 }
 
-fn to_png(picture: &Bitmap) -> Result<Vec<u8>, String> {
-    let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, picture.width() as u32, picture.height() as u32);
-    encoder.set_color(png::ColorType::Rgb);
-    let bytes: Vec<u8> = picture.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
-    encoder.write_header().and_then(|mut w| w.write_image_data(&bytes)).map_err(|e| e.to_string())?;
-    Ok(file)
-}
-
 /// Pixels of 32 bits with the lowest byte first, as servers have them for 24 bits of colour on the computers that SnapLite runs on.
 fn has_usual_pixels() -> bool {
     let x = x();
@@ -606,7 +604,7 @@ pub fn photograph(area: Rect, file: &Path) -> Result<(), String> {
     if pixels.len() != (area.width() * area.height()) as usize {
         return Err("the X server gives a picture of another size".into());
     }
-    fs::write(file, to_png(&Bitmap::from_pixels(area.width(), area.height(), pixels))?).map_err(|e| e.to_string())
+    fs::write(file, crate::picture::to_png(&Bitmap::from_pixels(area.width(), area.height(), pixels))?).map_err(|e| e.to_string())
 }
 
 /// Xwayland sees only its own windows. GNOME lets any program take pictures of the screen where it runs in its unsafe mode, as a
@@ -1008,275 +1006,6 @@ pub fn type_text(text: &str) {
     }
 }
 
-// ---- what screen readers are told
-
-const REGISTRY: &str = "org.a11y.atspi.Registry";
-const ROOT: &str = "/org/a11y/atspi/accessible/root";
-const NOTHING: &str = "/org/a11y/atspi/null";
-const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
-const COMPONENT: &str = "org.a11y.atspi.Component";
-const APPLICATION: &str = "org.a11y.atspi.Application";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-
-type Thing = (String, String);
-
-fn ask(bus: &mut Bus, thing: &Thing, interface: &str, member: &str, body: Vec<Value>) -> Vec<Value> {
-    bus.call(&thing.0, &thing.1, interface, member, body).unwrap_or_default()
-}
-
-fn children_of(bus: &mut Bus, thing: &Thing) -> Vec<Thing> {
-    let answer = ask(bus, thing, ACCESSIBLE, "GetChildren", vec![]);
-    let all = answer.first().map_or(&[][..], Value::entries).iter().filter_map(|entry| match entry.entries() {
-        [app, path] => Some((app.text()?.to_owned(), path.text()?.to_owned())),
-        _ => None,
-    });
-    all.filter(|t| t.1 != NOTHING).take(500).collect()
-}
-
-fn text_of(answer: &[Value]) -> String {
-    answer.first().and_then(Value::text).unwrap_or_default().to_owned()
-}
-
-fn name_of(bus: &mut Bus, thing: &Thing) -> String {
-    text_of(&ask(bus, thing, PROPERTIES, "Get", vec![ACCESSIBLE.into(), "Name".into()]))
-}
-
-/// The extension of GNOME that shows such icons opens the menu on one click, and has the app do what it does on a click on two.
-pub fn clicks_on_tray_icon() -> i64 {
-    2
-}
-
-/// The icon is a menu in the top bar of GNOME, with the title that SnapLite gives it.
-pub fn tray_icon(_process: u32) -> Option<Point> {
-    let mut bus = Bus::accessibility()?;
-    let apps = children_of(&mut bus, &(REGISTRY.into(), ROOT.into()));
-    let shell = apps.into_iter().find(|app| name_of(&mut bus, app) == "gnome-shell")?;
-    let mut search = VecDeque::from([(shell, 0)]);
-    let mut count = 0;
-    while let Some((thing, depth)) = search.pop_front() {
-        count += 1;
-        if count > 5000 {
-            break;
-        }
-        if depth > 0
-            && name_of(&mut bus, &thing) == "SnapLite"
-            && text_of(&ask(&mut bus, &thing, ACCESSIBLE, "GetRoleName", vec![])) == "menu"
-        {
-            let answer = ask(&mut bus, &thing, COMPONENT, "GetExtents", vec![0u32.into()]);
-            let numbers: Vec<i64> = answer.first()?.entries().iter().filter_map(Value::number).collect();
-            let [l, t, w, h] = numbers[..] else { return None };
-            let r = x().ours(Rect::from_size(l as i32, t as i32, w as i32, h as i32));
-            return (w > 0 && h > 0).then(|| Point::new((r.l + r.r) / 2, (r.t + r.b) / 2));
-        }
-        if depth < 24 {
-            search.extend(children_of(&mut bus, &thing).into_iter().map(|c| (c, depth + 1)));
-        }
-    }
-    None
-}
-
-// ---- the clipboard
-
-/// Larger data goes in parts, as ICCCM wants.
-const PART: usize = 256 * 1024;
-
-/// What this process offers on the clipboard, served by a thread with a connection of its own.
-struct Owner {
-    conn: RustConnection,
-    window: u32,
-    offer: Mutex<Vec<(u32, Vec<u8>)>>,
-}
-
-fn owner() -> &'static Owner {
-    static OWNER: OnceLock<Owner> = OnceLock::new();
-    OWNER.get_or_init(|| {
-        let (conn, screen) = x11rb::connect(None).unwrap_or_else(|_| exit(2));
-        let root = conn.setup().roots[screen].root;
-        let window = conn.generate_id().unwrap_or_else(|_| exit(2));
-        let aux = CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE);
-        let _ = conn.create_window(0, window, root, -10, -10, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &aux);
-        let _ = conn.flush();
-        thread::spawn(serve_clipboard);
-        Owner { conn, window, offer: Mutex::default() }
-    })
-}
-
-/// A part of a large answer that is still to be sent.
-struct Sending {
-    requestor: u32,
-    property: u32,
-    kind: u32,
-    data: Vec<u8>,
-    at: usize,
-}
-
-fn serve_clipboard() {
-    let (o, x) = (owner(), x());
-    let mut sending: Vec<Sending> = Vec::new();
-    while let Ok(event) = o.conn.wait_for_event() {
-        match event {
-            Event::SelectionRequest(e) => {
-                let property = answer_request(o, x, &e, &mut sending);
-                let notify = SelectionNotifyEvent {
-                    response_type: SELECTION_NOTIFY_EVENT,
-                    sequence: 0,
-                    time: e.time,
-                    requestor: e.requestor,
-                    selection: e.selection,
-                    target: e.target,
-                    property,
-                };
-                let _ = o.conn.send_event(false, e.requestor, EventMask::NO_EVENT, notify);
-            }
-            Event::SelectionClear(_) => o.offer.lock().unwrap_or_else(|e| e.into_inner()).clear(),
-            Event::PropertyNotify(e) if e.state == Property::DELETE => {
-                if let Some(at) = sending.iter().position(|s| s.requestor == e.window && s.property == e.atom) {
-                    let s = &mut sending[at];
-                    let part = &s.data[s.at..(s.at + PART).min(s.data.len())];
-                    let _ = o.conn.change_property8(PropMode::REPLACE, s.requestor, s.property, s.kind, part);
-                    s.at += part.len();
-                    if part.is_empty() {
-                        sending.remove(at);
-                    }
-                }
-            }
-            _ => {}
-        }
-        let _ = o.conn.flush();
-    }
-}
-
-/// Returns the property that has the answer, or none.
-fn answer_request(o: &Owner, x: &X, e: &SelectionRequestEvent, sending: &mut Vec<Sending>) -> u32 {
-    let property = if e.property == NONE { e.target } else { e.property };
-    let offer = o.offer.lock().unwrap_or_else(|e| e.into_inner());
-    if e.target == x.atom("TARGETS") {
-        let mut all = vec![x.atom("TARGETS"), x.atom("TIMESTAMP")];
-        all.extend(offer.iter().map(|o| o.0));
-        let _ = o.conn.change_property32(PropMode::REPLACE, e.requestor, property, AtomEnum::ATOM, &all);
-        return property;
-    }
-    if e.target == x.atom("TIMESTAMP") {
-        let _ = o.conn.change_property32(PropMode::REPLACE, e.requestor, property, AtomEnum::INTEGER, &[CURRENT_TIME]);
-        return property;
-    }
-    let Some((kind, data)) = offer.iter().find(|o| o.0 == e.target) else { return NONE };
-    if data.len() <= PART {
-        let _ = o.conn.change_property8(PropMode::REPLACE, e.requestor, property, *kind, data);
-        return property;
-    }
-    let aux = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
-    let _ = o.conn.change_window_attributes(e.requestor, &aux);
-    let _ = o.conn.change_property32(PropMode::REPLACE, e.requestor, property, x.atom("INCR"), &[data.len() as u32]);
-    sending.push(Sending { requestor: e.requestor, property, kind: *kind, data: data.clone(), at: 0 });
-    property
-}
-
-/// Puts this on the clipboard, or empties it.
-fn offer(all: Vec<(u32, Vec<u8>)>) {
-    let (o, x) = (owner(), x());
-    let clipboard = x.atom("CLIPBOARD");
-    let is_empty = all.is_empty();
-    *o.offer.lock().unwrap_or_else(|e| e.into_inner()) = all;
-    let _ = o.conn.set_selection_owner(if is_empty { NONE } else { o.window }, clipboard, CURRENT_TIME);
-    let _ = o.conn.flush();
-    let _ = o.conn.get_input_focus().ok().and_then(|c| c.reply().ok());
-}
-
-/// What the owner of the clipboard gives in that form, by a window of its own.
-fn read_clipboard(target: u32) -> Option<Vec<u8>> {
-    let x = x();
-    let (conn, screen) = x11rb::connect(None).ok()?;
-    let root = conn.setup().roots[screen].root;
-    let window = conn.generate_id().ok()?;
-    let aux = CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE);
-    conn.create_window(0, window, root, -10, -10, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &aux).ok()?;
-    let property = x.atom("SNAPLITE_E2E_PASTE");
-    conn.convert_selection(window, x.atom("CLIPBOARD"), target, property, CURRENT_TIME).ok()?;
-    conn.flush().ok()?;
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let next = |conn: &RustConnection| {
-        while Instant::now() < deadline {
-            match conn.poll_for_event() {
-                Ok(Some(event)) => return Some(event),
-                Ok(None) => thread::sleep(Duration::from_millis(5)),
-                Err(_) => return None,
-            }
-        }
-        None
-    };
-    loop {
-        match next(&conn)? {
-            Event::SelectionNotify(e) if e.property == NONE => return None,
-            Event::SelectionNotify(_) => break,
-            _ => {}
-        }
-    }
-    let read = |conn: &RustConnection| conn.get_property(true, window, property, AtomEnum::ANY, 0, u32::MAX / 4).ok()?.reply().ok();
-    let first = read(&conn)?;
-    if first.type_ != x.atom("INCR") {
-        return Some(first.value);
-    }
-    let mut all = Vec::new();
-    loop {
-        match next(&conn)? {
-            Event::PropertyNotify(e) if e.atom == property && e.state == Property::NEW_VALUE => {
-                let part = read(&conn)?;
-                if part.value.is_empty() {
-                    return Some(all);
-                }
-                all.extend(part.value);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// What the user had on it, in all its forms.
-pub struct Clipboard(Vec<(u32, Vec<u8>)>);
-
-impl Clipboard {
-    pub fn keep() -> Self {
-        let x = x();
-        let Some(targets) = read_clipboard(x.atom("TARGETS")) else { return Self(Vec::new()) };
-        let not_data =
-            ["TARGETS", "TIMESTAMP", "MULTIPLE", "SAVE_TARGETS", "DELETE", "INSERT_SELECTION", "INSERT_PROPERTY"].map(|n| x.atom(n));
-        let all = targets.as_chunks::<4>().0.iter().map(|n| u32::from_ne_bytes(*n)).filter(|t| !not_data.contains(t));
-        Self(all.filter_map(|t| Some((t, read_clipboard(t)?))).collect())
-    }
-
-    /// Kept by the clipboard manager once this ends, if the desktop has one.
-    pub fn restore(self) {
-        offer(self.0);
-        let (o, x) = (owner(), x());
-        let manager = x.atom("CLIPBOARD_MANAGER");
-        let has_manager = o.conn.get_selection_owner(manager).ok().and_then(|c| c.reply().ok()).is_some_and(|r| r.owner != NONE);
-        if has_manager {
-            let _ = o.conn.convert_selection(o.window, manager, x.atom("SAVE_TARGETS"), x.atom("SNAPLITE_E2E_SAVED"), CURRENT_TIME);
-            let _ = o.conn.flush();
-            thread::sleep(Duration::from_secs(2));
-        }
-    }
-}
-
-pub fn fill_clipboard(text: &str) {
-    let x = x();
-    let kinds = [x.atom("UTF8_STRING"), x.atom("text/plain;charset=utf-8"), x.atom("TEXT")];
-    let mut all: Vec<(u32, Vec<u8>)> = kinds.iter().map(|&k| (k, text.as_bytes().to_vec())).collect();
-    if text.is_ascii() {
-        all.push((AtomEnum::STRING.into(), text.as_bytes().to_vec()));
-    }
-    offer(all);
-}
-
-pub fn text_on_clipboard() -> Option<String> {
-    read_clipboard(x().atom("UTF8_STRING")).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-pub fn picture_on_clipboard() -> Option<Vec<u8>> {
-    read_clipboard(x().atom("image/png")).filter(|png| png.starts_with(b"\x89PNG"))
-}
-
 // ---- sound
 
 pub fn play(file: &Path) -> Result<Child, String> {
@@ -1291,112 +1020,6 @@ pub fn record_beside(_file: &Path) -> Result<Child, String> {
 // ---- the scene
 
 const SCENE_TITLE: &str = "e2e scene";
-const WINDOW_PATH: &str = "/org/a11y/atspi/accessible/scene";
-const PART_PATH: &str = "/org/a11y/atspi/accessible/part";
-
-/// What the scene tells: about itself as an app, its window and the part in it. `window` is on the screen, `part` in the window.
-fn answer_about_scene(m: &bus::Message, me: &str, window: Rect, part: Rect) -> Option<Vec<Value>> {
-    let node = [ROOT, WINDOW_PATH, PART_PATH].iter().position(|p| *p == m.path);
-    let thing = |path: &str| Value::Struct(vec![me.into(), Value::Path(path.into())]);
-    let Some(node) = node else {
-        return match (m.interface.as_str(), m.member.as_str()) {
-            ("org.freedesktop.DBus.Peer", "Ping") => Some(vec![]),
-            _ => None,
-        };
-    };
-    let children: Vec<Value> = match node {
-        0 => vec![thing(WINDOW_PATH)],
-        1 => vec![thing(PART_PATH)],
-        _ => vec![],
-    };
-    let (name, role, role_name) = [("e2e", 75u32, "application"), (SCENE_TITLE, 23, "frame"), ("part", 43, "push button")][node];
-    let parent = match node {
-        0 => Value::Struct(vec!["".into(), Value::Path(NOTHING.into())]),
-        1 => thing(ROOT),
-        _ => thing(WINDOW_PATH),
-    };
-    let whole = Rect::from_size(0, 0, window.width(), window.height());
-    let (on_screen, in_window) = if node == 2 { (part.offset(window.l, window.t), part) } else { (window, whole) };
-    let property = |interface: &str, named: &str| -> Option<Value> {
-        Some(match (interface, named) {
-            (ACCESSIBLE, "Name") => name.into(),
-            (ACCESSIBLE, "Description" | "AccessibleId") => "".into(),
-            (ACCESSIBLE, "Parent") => parent.clone(),
-            (ACCESSIBLE, "ChildCount") => Value::I32(children.len() as i32),
-            (ACCESSIBLE, "Locale") => "en_US.UTF-8".into(),
-            (APPLICATION, "ToolkitName") if node == 0 => "e2e".into(),
-            (APPLICATION, "Version") if node == 0 => "1".into(),
-            (APPLICATION, "AtspiVersion") if node == 0 => "2.1".into(),
-            (APPLICATION, "Id") if node == 0 => Value::I32(1),
-            _ => return None,
-        })
-    };
-    let text = |m: &bus::Message, i: usize| m.body.get(i).and_then(Value::text).unwrap_or_default().to_owned();
-    let place = |to: i64| if to == 0 { on_screen } else { in_window };
-    let to = m.body.first().and_then(Value::number).unwrap_or(0);
-    let r = place(to);
-    Some(match (m.interface.as_str(), m.member.as_str()) {
-        (PROPERTIES, "Get") => vec![Value::Variant(Box::new(property(&text(m, 0), &text(m, 1))?))],
-        (PROPERTIES, "GetAll") => {
-            let names = ["Name", "Description", "Parent", "ChildCount", "Locale", "AccessibleId", "ToolkitName", "Version", "AtspiVersion"];
-            let interface = text(m, 0);
-            let pair = |n: &&str| Some(Value::Pair(Box::new((*n).into()), Box::new(Value::Variant(Box::new(property(&interface, n)?)))));
-            vec![Value::List("{sv}".into(), names.iter().filter_map(pair).collect())]
-        }
-        (ACCESSIBLE, "GetChildren") => vec![Value::List("(so)".into(), children)],
-        (ACCESSIBLE, "GetChildAtIndex") => {
-            vec![children.get(to as usize).cloned().unwrap_or_else(|| Value::Struct(vec!["".into(), Value::Path(NOTHING.into())]))]
-        }
-        (ACCESSIBLE, "GetState") => {
-            const ENABLED: u32 = 1 << 8;
-            const SENSITIVE: u32 = 1 << 24;
-            const SHOWING: u32 = 1 << 25;
-            const VISIBLE: u32 = 1 << 30;
-            vec![Value::List("u".into(), vec![(ENABLED | SENSITIVE | SHOWING | VISIBLE).into(), 0u32.into()])]
-        }
-        (ACCESSIBLE, "GetRole") => vec![role.into()],
-        (ACCESSIBLE, "GetRoleName" | "GetLocalizedRoleName") => vec![role_name.into()],
-        (ACCESSIBLE, "GetIndexInParent") => vec![Value::I32(0)],
-        (ACCESSIBLE, "GetApplication") => vec![thing(ROOT)],
-        (ACCESSIBLE, "GetAttributes") => vec![Value::List("{ss}".into(), vec![])],
-        (ACCESSIBLE, "GetRelationSet") => vec![Value::List("(ua(so))".into(), vec![])],
-        (ACCESSIBLE, "GetInterfaces") => {
-            let all = if node == 0 { [ACCESSIBLE, APPLICATION] } else { [ACCESSIBLE, COMPONENT] };
-            vec![Value::List("s".into(), all.map(Value::from).to_vec())]
-        }
-        (COMPONENT, "GetExtents") if node > 0 => vec![Value::Struct([r.l, r.t, r.width(), r.height()].map(Value::I32).to_vec())],
-        (COMPONENT, "GetPosition") if node > 0 => vec![Value::I32(r.l), Value::I32(r.t)],
-        (COMPONENT, "GetSize") if node > 0 => vec![Value::I32(r.width()), Value::I32(r.height())],
-        (COMPONENT, "GetLayer") if node > 0 => vec![(if node == 1 { 7u32 } else { 3 }).into()],
-        ("org.freedesktop.DBus.Introspectable", "Introspect") => vec!["<node/>".into()],
-        ("org.freedesktop.DBus.Peer", "Ping") => vec![],
-        _ => return None,
-    })
-}
-
-/// Joins the apps that screen readers know of, and answers them for ever.
-fn tell_about_scene(window: Rect, part: Rect) {
-    let Some(mut bus) = Bus::accessibility() else { return };
-    let me = bus.name.clone();
-    bus.call_later(
-        REGISTRY,
-        ROOT,
-        "org.a11y.atspi.Socket",
-        "Embed",
-        vec![Value::Struct(vec![me.as_str().into(), Value::Path(ROOT.into())])],
-    );
-    bus.serve(|m| answer_about_scene(m, &me, window, part));
-}
-
-/// The rows from the first to the last one in which two pictures of the same size differ, if they do.
-fn changed_rows(before: &[u32], now: &[u32], width: usize) -> Option<(usize, usize)> {
-    let differs = |y: &usize| before[y * width..(y + 1) * width] != now[y * width..(y + 1) * width];
-    let rows = now.len() / width.max(1);
-    let top = (0..rows).find(differs)?;
-    let bottom = (0..rows).rev().find(differs)?;
-    Some((top, bottom + 1))
-}
-
 /// A window of the window manager without a frame, above all others, that never gets the keys.
 fn create_scene_window(x: &X, at: Rect) -> Option<u32> {
     let c = &x.conn;
@@ -1445,7 +1068,7 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
     }
     let at = x.theirs(area);
     let Some(window) = create_scene_window(x, at) else { exit(2) };
-    thread::spawn(move || tell_about_scene(at, part));
+    thread::spawn(move || atspi::tell_about_scene(at, part));
     let c = &x.conn;
     let Ok(gc) = c.generate_id() else { exit(2) };
     let _ = c.create_gc(gc, window, &CreateGCAux::new().graphics_exposures(0));
@@ -1480,7 +1103,7 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
                 Ok(None) => break,
             }
         }
-        if let Some((top, bottom)) = changed_rows(&shown, &picture, row) {
+        if let Some((top, bottom)) = super::changed_rows(&shown, &picture, row) {
             shown[top * row..bottom * row].copy_from_slice(&picture[top * row..bottom * row]);
             for first in (top..bottom).step_by(rows_at_once) {
                 let count = rows_at_once.min(bottom - first);

@@ -8,7 +8,7 @@ use snaplite_core::icons::Glyph;
 use snaplite_core::input::{Cursor, Key};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::scaling::Scaler;
-use snaplite_core::{bar, strings};
+use snaplite_core::{bar, pin, strings};
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{AtomEnum, KeyButMask, NotifyMode};
 
@@ -21,7 +21,6 @@ use crate::export::Picture;
 use crate::state::settings;
 
 const EDGE: i32 = 1;
-const MIN_SIZE: i32 = 24;
 const MIN_OPACITY: i32 = 20;
 /// Two clicks within so many milliseconds are a double click.
 const DOUBLE_CLICK: u32 = 400;
@@ -46,14 +45,6 @@ thread_local!(static OPEN: RefCell<Vec<Pin>> = const { RefCell::new(Vec::new()) 
 
 fn with<R>(window: u32, use_it: impl FnOnce(&mut Pin) -> R) -> Option<R> {
     OPEN.with(|open| open.try_borrow_mut().ok()?.iter_mut().find(|p| p.pane.window == window).map(use_it))
-}
-
-pub fn copy_of(image: &Bitmap, area: Rect) -> Bitmap {
-    let mut picture = Bitmap::new(area.width(), area.height());
-    for (y, row) in (area.t..area.b).zip(picture.chunks_exact_mut(area.width().max(1) as usize)) {
-        row.copy_from_slice(image.row(area.l, y, area.width()));
-    }
-    picture
 }
 
 /// `at` is where the picture goes on the screen.
@@ -210,18 +201,10 @@ fn zoom_by(window: u32, steps: i32, at: Point) {
     }
 }
 
-/// The zoom that is taken when so much is asked for.
-fn allowed_zoom(before: f32, wanted: f32, width: i32, height: i32) -> f32 {
-    // Back to the exact size when passing it, or the text would stay a little blurred.
-    let passes = (before < 1.0 && wanted > 1.0) || (before > 1.0 && wanted < 1.0) || (wanted - 1.0).abs() < 0.03;
-    let smallest = (MIN_SIZE as f32 / width.min(height).max(1) as f32).min(1.0);
-    if passes { 1.0 } else { wanted.clamp(smallest.max(0.1), 8.0) }
-}
-
 /// What is at a point of the screen stays there.
 fn set_zoom(window: u32, wanted: f32, at: Point) {
     with(window, |p| {
-        let zoom = allowed_zoom(p.zoom, wanted, p.base.0 as i32, p.base.1 as i32);
+        let zoom = pin::allowed_zoom(p.zoom, wanted, p.base.0 as i32, p.base.1 as i32);
         let change = zoom / std::mem::replace(&mut p.zoom, zoom);
         let kept = |at: i32, start: i32| at - ((at - start) as f32 * change) as i32;
         let (w, h) = ((p.base.0 * zoom).round() as i32, (p.base.1 * zoom).round() as i32);
@@ -286,22 +269,5 @@ fn show_menu(window: u32, at: Point) {
         CLOSE => close(window),
         CLOSE_ALL => open.into_iter().for_each(close),
         _ => {}
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn zooming_stops_at_the_exact_size_and_at_the_ends() {
-        assert_eq!(allowed_zoom(0.95, 1.045, 400, 300), 1.0);
-        assert_eq!(allowed_zoom(1.05, 0.95, 400, 300), 1.0);
-        assert_eq!(allowed_zoom(1.0, 1.02, 400, 300), 1.0);
-        assert_eq!(allowed_zoom(1.0, 1.1, 400, 300), 1.1);
-        assert_eq!(allowed_zoom(7.9, 9.0, 400, 300), 8.0);
-        assert_eq!(allowed_zoom(0.2, 0.01, 400, 300), 0.1);
-        assert_eq!(allowed_zoom(0.5, 0.2, 400, 48), 0.5); // no smaller than the mouse can hold
-        assert_eq!(allowed_zoom(1.0, 0.5, 10, 10), 1.0);
     }
 }

@@ -591,10 +591,15 @@ impl Stage {
         self.videos().pop().ok_or_else(|| "there is no video".into())
     }
 
+    /// Records a part of the scene, and waits until the first frame is in the file.
+    pub fn begin_recording(&mut self, part: Rect) -> Done {
+        self.record(part)?;
+        self.wait_for_first_frame(8.0).map(|_| ())
+    }
+
     /// Records a part of the scene for some seconds.
     pub fn film(&mut self, part: Rect, time: f32) -> Result<PathBuf, String> {
-        self.record(part)?;
-        self.wait_for_first_frame(8.0)?;
+        self.begin_recording(part)?;
         pause(seconds(time));
         self.stop_recording()
     }

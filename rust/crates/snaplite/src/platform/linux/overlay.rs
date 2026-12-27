@@ -336,8 +336,7 @@ fn perform(request: Request) {
         Request::Pin(area) => {
             remember(area);
             // Before the overlay goes, so that the picture does not disappear for a moment.
-            let picture =
-                with(|w| (w.overlay.with_stamp(area, |image| pin::copy_of(image, area)), w.on_screen(area).offset(w.screen.l, w.screen.t)));
+            let picture = with(|w| (w.overlay.with_stamp(area, |image| image.crop(area)), w.on_desktop(area)));
             if let Some((picture, at)) = picture {
                 pin::open(picture, at);
             }
@@ -345,7 +344,7 @@ fn perform(request: Request) {
         }
         Request::Scroll(area) => {
             remember(area);
-            let at = with(|w| w.on_screen(area).offset(w.screen.l, w.screen.t));
+            let at = with(|w| w.on_desktop(area));
             close_window();
             if let Some(at) = at {
                 scroll_capture::open(at);
@@ -353,7 +352,7 @@ fn perform(request: Request) {
         }
         Request::Record(area) => {
             remember(area);
-            let at = with(|w| w.on_screen(area).offset(w.screen.l, w.screen.t));
+            let at = with(|w| w.on_desktop(area));
             close_window();
             recording_control::chosen(at);
         }
@@ -426,17 +425,15 @@ fn save(area: Rect) {
 
 fn on_event(event: &Event) {
     let shift = |state: KeyButMask| u16::from(state) & u16::from(KeyButMask::SHIFT) != 0;
+    let moved = |x: i16, y: i16, state: KeyButMask| {
+        let p = Point::new(x.into(), y.into());
+        act_on_input(|o, at| o.mouse_move(at(p), shift(state)));
+    };
     match event {
         Event::Expose(e) => repaint(Rect::from_size(e.x.into(), e.y.into(), e.width.into(), e.height.into())),
         // On Wayland it is not known before where the mouse is.
-        Event::EnterNotify(e) => {
-            let p = Point::new(e.event_x.into(), e.event_y.into());
-            act_on_input(|o, at| o.mouse_move(at(p), shift(e.state)));
-        }
-        Event::MotionNotify(e) => {
-            let p = Point::new(e.event_x.into(), e.event_y.into());
-            act_on_input(|o, at| o.mouse_move(at(p), shift(e.state)));
-        }
+        Event::EnterNotify(e) => moved(e.event_x, e.event_y, e.state),
+        Event::MotionNotify(e) => moved(e.event_x, e.event_y, e.state),
         Event::ButtonPress(e) => {
             x().time.set(e.time);
             let p = Point::new(e.event_x.into(), e.event_y.into());
@@ -531,6 +528,11 @@ impl Window {
             self.screen.width(),
             self.screen.height(),
         ))
+    }
+
+    /// Where an area of the picture is on the whole desktop.
+    fn on_desktop(&self, area: Rect) -> Rect {
+        self.on_screen(area).offset(self.screen.l, self.screen.t)
     }
 
     /// Where the next letter goes, on the screen.

@@ -25,13 +25,6 @@ pub enum Update {
     Damaged,
 }
 
-impl Update {
-    /// Whether something goes on, so that a click has to wait.
-    pub fn is_working(&self) -> bool {
-        matches!(self, Self::Checking | Self::Loading(_))
-    }
-}
-
 /// Major, minor and patch.
 pub type Version = [u32; 3];
 

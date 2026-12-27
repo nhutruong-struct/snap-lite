@@ -1,5 +1,5 @@
-//! What each system adds. All of them have the same functions; README.md says what they have to do. Places are pixels from the top
-//! left corner of the main display.
+//! What each system adds. All of them have the functions of `none.rs`; README.md says what they have to do. The few below are the
+//! same on most systems, and one that differs has its own instead. Places are pixels from the top left corner of the main display.
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
@@ -35,6 +35,16 @@ pub fn desktop_answered() -> Option<std::time::Instant> {
 /// stops staying on top before such a window is to come. Nothing to do elsewhere.
 #[cfg(not(target_os = "linux"))]
 pub fn let_others_come_forward() {}
+
+/// The rows from the first to the last one in which two pictures of the same size differ, if they do: what the scene paints again.
+#[cfg(any(windows, target_os = "linux"))]
+fn changed_rows(before: &[u32], now: &[u32], width: usize) -> Option<(usize, usize)> {
+    let differs = |y: &usize| before[y * width..(y + 1) * width] != now[y * width..(y + 1) * width];
+    let rows = now.len() / width.max(1);
+    let top = (0..rows).find(differs)?;
+    let bottom = (0..rows).rev().find(differs)?;
+    Some((top, bottom + 1))
+}
 
 /// A display.
 #[derive(Clone, Copy, Debug)]

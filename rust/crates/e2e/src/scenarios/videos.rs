@@ -151,8 +151,7 @@ fn expect_pauses(video: &Video, pauses: usize, recorded: f32) -> Done {
 
 pub fn pausing(s: &mut Stage) -> Done {
     begin(s)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(1.0));
     for _ in 0..2 {
         s.shortcut(s.settings.pause_hotkey);
@@ -183,8 +182,7 @@ fn answer(s: &mut Stage, keep: bool) -> Done {
 
 pub fn discard(s: &mut Stage) -> Done {
     begin(s)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(1.0));
     s.click_recorder(RecorderButton::Discard)?;
     answer(s, true)?;
@@ -230,8 +228,7 @@ pub fn countdown(s: &mut Stage) -> Done {
 /// Records while the mouse stays in the area and does something.
 fn film_with(s: &mut Stage, at: Point, act: impl FnOnce(&mut Stage) -> Done) -> Result<Video, String> {
     begin(s)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     let to = s.on_screen(Rect::at(at));
     s.move_mouse(Point::new(to.l, to.t))?;
     pause(seconds(0.5));
@@ -310,8 +307,7 @@ pub fn system_sound(s: &mut Stage) -> Done {
     begin(s)?;
     let tone = s.folder.join("tone.wav");
     write_tone(&tone)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     let mut player = platform::play(&tone)?;
     let _ = player.wait();
     let file = s.stop_recording()?;
@@ -339,8 +335,7 @@ pub fn pin_in_video(s: &mut Stage) -> Done {
     let pin = s.wait_for_window("the pin does not show")?;
     pause(seconds(0.7));
     s.drag(middle(pin), middle(s.on_screen(TO)))?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(1.5));
     let file = s.stop_recording()?;
     let video = video::read(&file, AREA)?;
@@ -352,8 +347,7 @@ pub fn pin_in_video(s: &mut Stage) -> Done {
 
 pub fn bar_over_video(s: &mut Stage) -> Done {
     begin(s)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     // The bar is dragged into the picture by its handle.
     let bar = s.recorder_bar()?;
     let handle = Point::new(bar.l + scaled(18.0, s.display.scale), middle(bar).y);
@@ -370,8 +364,7 @@ pub fn bar_over_video(s: &mut Stage) -> Done {
 
 pub fn tray(s: &mut Stage) -> Done {
     begin(s)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(1.0));
     // Asked anew each time: where Windows hides the icon behind an arrow, that is opened again for it.
     for _ in 0..2 {
@@ -421,8 +414,7 @@ pub fn killed(s: &mut Stage) -> Done {
     } else {
         begin(s)?;
     }
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(3.0));
     platform::kill(s.recorder().ok_or("there is no recorder")?);
     let file = s.finished_video()?;
@@ -476,8 +468,7 @@ pub fn other_recorder(s: &mut Stage) -> Done {
     drop(other);
 
     // One that begins later may take the encoder away. SnapLite either goes on or says why it stops; it never hangs.
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(2.0));
     let other = OtherRecorder::start(s)?;
     let begin = Instant::now();
@@ -499,8 +490,7 @@ pub fn other_recorder(s: &mut Stage) -> Done {
     }
 
     // Stopping works at once, also while the encoder has something left that it does not give back.
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(1.0));
     let other = OtherRecorder::start(s)?;
     let begin = Instant::now();
@@ -519,8 +509,7 @@ pub fn other_recorder(s: &mut Stage) -> Done {
 
 pub fn exit(s: &mut Stage) -> Done {
     begin(s)?;
-    s.record(AREA)?;
-    s.wait_for_first_frame(8.0)?;
+    s.begin_recording(AREA)?;
     pause(seconds(2.0));
     s.quit()?;
     pause(seconds(1.0));

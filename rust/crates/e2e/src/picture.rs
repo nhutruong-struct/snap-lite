@@ -29,6 +29,15 @@ pub fn from_png(file: &[u8]) -> Result<Bitmap, String> {
     Ok(picture)
 }
 
+pub fn to_png(picture: &Bitmap) -> Result<Vec<u8>, String> {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, picture.width() as u32, picture.height() as u32);
+    encoder.set_color(png::ColorType::Rgb);
+    let bytes: Vec<u8> = picture.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
+    encoder.write_header().and_then(|mut w| w.write_image_data(&bytes)).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 pub fn crop(picture: &Bitmap, part: Rect) -> Bitmap {
     let mut cut = Bitmap::new(part.width(), part.height());
     let from = (part.t..part.b).flat_map(|y| (part.l..part.r).map(move |x| Point::new(x, y)));

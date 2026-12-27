@@ -26,16 +26,13 @@ use super::event_loop::Timer;
 
 x11rb::atom_manager! {
     pub Atoms: AtomsCookie {
-        CARDINAL,
         CLIPBOARD,
         INCR,
-        MULTIPLE,
         TARGETS,
         TIMESTAMP,
         UTF8_STRING,
         WM_DELETE_WINDOW,
         WM_PROTOCOLS,
-        WM_CLASS,
         _GTK_FRAME_EXTENTS,
         _MOTIF_WM_HINTS,
         _NET_ACTIVE_WINDOW,
@@ -58,8 +55,6 @@ x11rb::atom_manager! {
         _NET_WM_WINDOW_OPACITY,
         _NET_WM_WINDOW_TYPE,
         _NET_WM_WINDOW_TYPE_DESKTOP,
-        _NET_WM_WINDOW_TYPE_DIALOG,
-        _NET_WM_WINDOW_TYPE_DOCK,
         _NET_WM_WINDOW_TYPE_NORMAL,
         _NET_WM_WINDOW_TYPE_NOTIFICATION,
         _NET_WM_WINDOW_TYPE_UTILITY,

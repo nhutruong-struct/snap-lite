@@ -198,7 +198,7 @@ fn moment_of(t: SYSTEMTIME) -> Moment {
 }
 
 /// One of the folders that Windows has for every user, such as that for pictures.
-fn known_folder(id: &GUID) -> Option<PathBuf> {
+pub fn known_folder(id: &GUID) -> Option<PathBuf> {
     // SAFETY: the text is freed after it was copied.
     unsafe {
         let path = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;

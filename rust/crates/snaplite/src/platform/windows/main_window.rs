@@ -479,12 +479,13 @@ fn show_warning() {
 fn dialog_waits() -> bool {
     const DIALOG_CLASS: &[u16] = &[b'#' as u16, b'3' as u16, b'2' as u16, b'7' as u16, b'7' as u16, b'0' as u16];
     unsafe extern "system" fn find(hwnd: HWND, found: LPARAM) -> windows::core::BOOL {
-        // SAFETY: `found` is the place below, which lives during the call.
         let mut class = [0u16; 8];
         // SAFETY: Windows writes no more than there is room for.
         let length = unsafe { GetClassNameW(hwnd, &mut class) };
+        // SAFETY: it only asks.
         let is_dialog = unsafe { IsWindowVisible(hwnd).as_bool() } && class[..length.max(0) as usize] == *DIALOG_CLASS;
         if is_dialog {
+            // SAFETY: `found` is the place below, which lives during the call.
             unsafe { *(found.0 as *mut HWND) = hwnd };
         }
         (!is_dialog).into()

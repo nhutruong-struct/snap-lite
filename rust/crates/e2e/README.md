@@ -57,10 +57,11 @@ To add a scenario, write a function in `scenarios/`, put it into `ALL`, and name
 
 ## Write the driver for another system
 
-Copy `platform/none.rs` to `windows.rs` or `linux.rs`, name it in `platform/mod.rs`, and read `macos.rs` as the example. In this order,
-each step can be tried before the next one:
+Copy `platform/none.rs` to a file named after the system and name it in `platform/mod.rs`; `macos.rs`, `windows.rs` and `linux.rs` are
+examples. In this order, each step can be tried before the next one:
 
-1. `build`, `settings_file`, `start`, `is_running`, `ask_to_close`, `kill`, `recorder_of`, `problems`, `quiet_seconds`.
+1. `build`, `settings_file`, `desktop_shortcut`, `start`, `start_again`, `is_running`, `ask_to_close`, `kill`, `recorder_of`, `problems`,
+   `quiet_seconds`, `is_microphone_used`, and `missing` for what the system cannot do.
 2. `displays`, `photograph`, `show_scene`. `show_scene` fails by itself if the pixels are not those of the scene.
 3. Mouse, keys and the clipboard. Now `copy`, `save` and `draw_keys` have to pass.
 4. `windows`, `tray_icon`, `front_title`, `close_front_window`: now the pins, the settings and the menus.

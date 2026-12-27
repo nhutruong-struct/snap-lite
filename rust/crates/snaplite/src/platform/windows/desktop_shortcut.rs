@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IPersistFile, STGM_READ};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, IShellLinkW, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellLink};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, IShellLinkW, ShellLink};
 use windows::core::{HSTRING, Interface, Result};
 
 use super::{crash, registry};
@@ -16,13 +16,7 @@ fn file() -> Option<PathBuf> {
     if let Some(folder) = std::env::var_os("SNAPLITE_DESKTOP") {
         return Some(PathBuf::from(folder).join("SnapLite.lnk"));
     }
-    // SAFETY: the text is freed after it was copied.
-    unsafe {
-        let name = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok()?;
-        let folder: PathBuf = HSTRING::from_wide(name.as_wide()).to_os_string().into();
-        CoTaskMemFree(Some(name.0.cast()));
-        Some(folder.join("SnapLite.lnk"))
-    }
+    Some(super::known_folder(&FOLDERID_Desktop)?.join("SnapLite.lnk"))
 }
 
 pub fn exists() -> bool {

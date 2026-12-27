@@ -3,7 +3,6 @@
 
 use std::cell::{Cell, RefCell};
 
-use snaplite_core::bar;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::overlay::Monitor;
 use snaplite_core::recording::discard::{Answer, DiscardLayout};
@@ -167,9 +166,7 @@ fn paint(hwnd: HWND) {
     QUESTION.with_borrow(|question| {
         let Some(Question { layout, .. }) = question else { return };
         let Some(mut picture) = Dib::new(layout.panel.width(), layout.panel.height()) else { return };
-        let s = &mut picture.bitmap.surface();
-        s.fill(layout.panel, bar::FILL);
-        layout.paint(s, FOCUS.get(), HOVER.get());
+        layout.paint(&mut picture.bitmap.surface(), FOCUS.get(), HOVER.get());
         picture.copy_to(dc, layout.panel);
     });
     let _ = unsafe { EndPaint(hwnd, &about) };

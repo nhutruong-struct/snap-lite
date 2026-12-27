@@ -256,12 +256,7 @@ pub fn look_at(area: Rect) -> Result<Bitmap, String> {
         return capture(area, false);
     }
     let whole = kwin::screenshot(false)?;
-    let part = in_picture(area, all(), &whole).intersect(whole.bounds());
-    let mut seen = Bitmap::new(part.width(), part.height());
-    for y in 0..part.height() {
-        seen.surface().row(0, y, part.width()).copy_from_slice(whole.row(part.l, part.t + y, part.width()));
-    }
-    Ok(seen)
+    Ok(whole.crop(in_picture(area, all(), &whole).intersect(whole.bounds())))
 }
 
 /// Where a bar goes that must not be in pictures of an area: at the area, else on another monitor. In the area only when there is none.

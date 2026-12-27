@@ -27,6 +27,7 @@ pub enum Step {
     Still,
     /// It was, but only to where the picture has been already.
     Within,
+    /// Something new was joined to it.
     Grown,
     /// Nothing of the last look can be found again: it was scrolled too far at once. Scrolling back mends it.
     Lost,
@@ -216,6 +217,9 @@ impl Stitcher {
     /// floats at the bottom of the look before.
     fn grow_down(&mut self, look: &Bitmap, at: i32, top: i32, bottom: i32) -> Step {
         let end = self.height();
+        if at > end {
+            return Step::Full; // only once it is full can a look begin below it, and nothing of it is taken
+        }
         let seam = ((at + top + end - (self.height - bottom)) / 2).clamp(at, end);
         let new_end = (at + self.height).min(self.most());
         let width = self.width as usize;
@@ -434,6 +438,8 @@ mod tests {
             }
         };
         assert_eq!((last, long.height()), (Step::Full, MAX_HEIGHT));
+        // The look goes on while the user decides, for example after a cancelled dialog for saving, and may be scrolled further.
+        assert_eq!(long.add(&part(&page, y + 700, 1000)), Step::Full);
         assert_same(&long.finish(), &part(&page, 0, MAX_HEIGHT));
     }
 

@@ -69,6 +69,7 @@ use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
 use super::{Button, Display, Usage};
 use crate::feature::Feature;
+use crate::picture;
 
 /// The name that the copy of the app has. Any SnapLite that runs has it too, in some case.
 const PROGRAM: &str = "SnapLite.exe";
@@ -495,15 +496,6 @@ pub fn close_front_window() {
     let _ = unsafe { PostMessageW(Some(GetForegroundWindow()), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
-fn to_png(picture: &Bitmap) -> Result<Vec<u8>, String> {
-    let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, picture.width() as u32, picture.height() as u32);
-    encoder.set_color(png::ColorType::Rgb);
-    let bytes: Vec<u8> = picture.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
-    encoder.write_header().and_then(|mut w| w.write_image_data(&bytes)).map_err(|e| e.to_string())?;
-    Ok(file)
-}
-
 fn header(width: i32, height: i32) -> BITMAPINFO {
     let header = BITMAPINFOHEADER {
         biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -540,7 +532,7 @@ pub fn photograph(area: Rect, file: &Path) -> Result<(), String> {
         copied.map_err(|_| "Windows lets no program read the screen now".to_owned())?;
         Bitmap::from_pixels(width, height, pixels)
     };
-    fs::write(file, to_png(&picture)?).map_err(|e| e.to_string())
+    fs::write(file, picture::to_png(&picture)?).map_err(|e| e.to_string())
 }
 
 // ---- mouse and keyboard
@@ -1012,7 +1004,7 @@ pub fn text_on_clipboard() -> Option<String> {
 /// SnapLite puts only a bitmap there (`CF_DIB`); Windows makes the other kinds of picture from it.
 pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     const DIB: u32 = 8;
-    on_clipboard(format(w!("PNG"))).or_else(|| to_png(&from_dib(&on_clipboard(DIB)?)?).ok())
+    on_clipboard(format(w!("PNG"))).or_else(|| picture::to_png(&from_dib(&on_clipboard(DIB)?)?).ok())
 }
 
 /// A bitmap of 24 or 32 bits a pixel, with its rows from the bottom up or from the top down.
@@ -1053,11 +1045,11 @@ pub fn record_beside(_file: &Path) -> Result<Child, String> {
 
 // ---- the scene
 
-/// The picture that the window shows, in memory of GDI, and its context. Only the thread of the window uses them.
-static SCENE: Mutex<(isize, usize)> = Mutex::new((0, 0));
+/// The context of the picture that the window shows, in memory of GDI. Only the thread of the window uses it.
+static SCENE: Mutex<isize> = Mutex::new(0);
 
 fn scene_dc() -> HDC {
-    HDC(SCENE.lock().unwrap_or_else(|e| e.into_inner()).0 as *mut c_void)
+    HDC(*SCENE.lock().unwrap_or_else(|e| e.into_inner()) as *mut c_void)
 }
 
 unsafe extern "system" fn scene_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -1095,15 +1087,6 @@ unsafe extern "system" fn part_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         // SAFETY: everything else as usual.
         _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
     }
-}
-
-/// The rows from the first to the last one in which two pictures of the same size differ, if they do.
-fn changed_rows(before: &[u32], now: &[u32], width: usize) -> Option<(usize, usize)> {
-    let differs = |y: &usize| before[y * width..(y + 1) * width] != now[y * width..(y + 1) * width];
-    let rows = now.len() / width.max(1);
-    let top = (0..rows).find(differs)?;
-    let bottom = (0..rows).rev().find(differs)?;
-    Some((top, bottom + 1))
 }
 
 fn create_window(class: PCWSTR, title: PCWSTR, style: (u32, u32), place: Rect, parent: Option<HWND>) -> Option<HWND> {
@@ -1154,7 +1137,7 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
         let Ok(made) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else { exit(2) };
         let dc = CreateCompatibleDC(None);
         SelectObject(dc, made.into());
-        *SCENE.lock().unwrap_or_else(|e| e.into_inner()) = (dc.0 as isize, bits as usize);
+        *SCENE.lock().unwrap_or_else(|e| e.into_inner()) = dc.0 as isize;
         std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize)
     };
     let mut picture = Bitmap::new(width, height);
@@ -1197,7 +1180,7 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
             }
         }
         paint(&mut picture, frame);
-        if let Some((top, bottom)) = changed_rows(pixels, &picture, row) {
+        if let Some((top, bottom)) = super::changed_rows(pixels, &picture, row) {
             pixels[top * row..bottom * row].copy_from_slice(&picture[top * row..bottom * row]);
             // SAFETY: the context of the window is given back at once.
             unsafe {
