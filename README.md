@@ -61,7 +61,9 @@ For macOS 15 or later on Apple silicon.
    Or open the `.dmg` and drag SnapLite onto **Applications**. Then open it from there: it waits in the menu bar.
 2. Allow it under **Privacy & Security > Screen & System Audio Recording**, then let macOS open it again.
 
-To select parts of an app, allow **Accessibility** too. macOS asks about once a month whether SnapLite may go on recording the screen; that cannot be switched off.
+To select parts of an app, open **Privacy & Security > System & App Protection Override** too, click SnapLite and turn on **Control Your Entire Mac and All Apps**. If SnapLite is not in the list, add it with **+** and choose **Override System Protections**. Before macOS 27.3, the page is called **Accessibility** and has a switch for SnapLite.
+
+macOS asks about once a month whether SnapLite may go on recording the screen; that cannot be switched off.
 
 ### Linux
 

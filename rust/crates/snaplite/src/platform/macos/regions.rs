@@ -54,6 +54,11 @@ pub fn are_allowed(ask: bool) -> bool {
     }
 }
 
+/// Whether the user can allow some apps only on this macOS.
+pub fn are_allowed_by_app() -> bool {
+    all_apps().is_some()
+}
+
 /// Whether at least one app may be asked. Each app then decides for itself, and refuses with `kAXErrorAPIDisabled`.
 fn are_some_allowed() -> bool {
     // SAFETY: a call without arguments.

@@ -71,6 +71,6 @@ fn ask_for_parts() {
         return; // also puts SnapLite in the list
     }
     files::open_page(PARTS_PAGE);
-    let (title, text) = strings::parts_how_to_allow().split_once('\n').unwrap_or_default();
+    let (title, text) = strings::parts_how_to_allow(regions::are_allowed_by_app()).split_once('\n').unwrap_or_default();
     notifications::show(title, text, true, Opens::Nothing);
 }

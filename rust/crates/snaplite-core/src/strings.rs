@@ -109,8 +109,16 @@ pub fn open_video_folder() -> &'static str {
 pub fn recognize_parts() -> &'static str {
     t("Allow recognizing parts of windows…", "Cho phép nhận diện vùng trong cửa sổ…", "ウィンドウ内の領域の認識を許可…")
 }
-/// Shown while System Settings opens at the list where it is allowed. Since macOS 27.3 asking no longer puts SnapLite in that list.
-pub fn parts_how_to_allow() -> &'static str {
+/// Shown while System Settings opens at the list where it is allowed. Since macOS 27.3 (`by_app`) asking no longer puts SnapLite in
+/// that list, and an app in it may control the whole Mac or only the apps that were chosen. The names are those of that page.
+pub fn parts_how_to_allow(by_app: bool) -> &'static str {
+    if by_app {
+        return t(
+            "Recognize the parts of windows\nIn System Settings, click SnapLite and turn on “Control Your Entire Mac and All Apps”. Not in the list? Click +, add SnapLite and choose “Override System Protections”.",
+            "Nhận diện vùng trong cửa sổ\nTrong System Settings, bấm vào SnapLite rồi bật “Control Your Entire Mac and All Apps”. Chưa có trong danh sách? Bấm +, thêm SnapLite rồi chọn “Override System Protections”.",
+            "ウィンドウ内の領域の認識\nシステム設定で SnapLite をクリックし、「このMac全体とすべてのアプリを制御」をオンにしてください。一覧にない場合は + で SnapLite を追加し、「システム保護を上書き」を選んでください。",
+        );
+    }
     t(
         "Recognize the parts of windows\nTurn on SnapLite on the page that System Settings shows now. If it is not in the list, add it with +.",
         "Nhận diện vùng trong cửa sổ\nHãy bật SnapLite ở trang System Settings vừa mở. Nếu SnapLite chưa có trong danh sách, bấm + để thêm.",

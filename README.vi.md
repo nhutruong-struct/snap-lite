@@ -61,7 +61,9 @@ Cho macOS 15 trở lên trên máy Apple silicon.
    Hoặc mở tệp `.dmg` rồi kéo SnapLite vào **Applications**. Sau đó mở ứng dụng từ đó, nó chờ trên menu bar.
 2. Cấp quyền trong **Privacy & Security > Screen & System Audio Recording**, rồi để macOS mở lại ứng dụng.
 
-Muốn chọn từng phần của ứng dụng, cấp thêm quyền **Accessibility**. Khoảng mỗi tháng một lần, macOS hỏi lại có cho SnapLite ghi màn hình tiếp không; không tắt được câu hỏi này.
+Muốn chọn từng phần của ứng dụng, mở thêm **Privacy & Security > System & App Protection Override**, bấm vào SnapLite rồi bật **Control Your Entire Mac and All Apps**. Nếu SnapLite chưa có trong danh sách, bấm **+** để thêm rồi chọn **Override System Protections**. Trước macOS 27.3, trang này tên là **Accessibility** và có công tắc cho SnapLite.
+
+Khoảng mỗi tháng một lần, macOS hỏi lại có cho SnapLite ghi màn hình tiếp không; không tắt được câu hỏi này.
 
 ### Linux
 
