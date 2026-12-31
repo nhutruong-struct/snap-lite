@@ -53,6 +53,11 @@ pub struct Encoder {
     settings: fn(Load) -> String,
 }
 
+/// Seconds between pictures that need no other one, for jumping in a player. One of a page of text costs as much as seconds of it
+/// scrolling, so a still screen took mostly those with one every two seconds (`PLAN.md`, "Size of videos, measured"). The file is
+/// written in pieces of a second whatever the distance.
+const KEY_SECONDS: i32 = 5;
+
 /// The better ones first. The quality stays the same whatever moves, so text is sharp at once and a still screen needs little room.
 /// A static and not a constant: an encoder is found in it again by its address, and each use of a constant may be another copy.
 static ENCODERS: [Encoder; 6] = [
@@ -61,7 +66,7 @@ static ENCODERS: [Encoder; 6] = [
         is_hardware: true,
         is_h264: true,
         format: "NV12",
-        settings: |load| format!("rc-mode=constqp qp-const=22 bframes=0 gop-size={}", load.fps * 2),
+        settings: |load| format!("rc-mode=constqp qp-const=22 bframes=0 gop-size={}", load.fps * KEY_SECONDS),
     },
     Encoder { name: "vah264enc", is_hardware: true, is_h264: true, format: "NV12", settings: by_va },
     Encoder { name: "vah264lpenc", is_hardware: true, is_h264: true, format: "NV12", settings: by_va },
@@ -76,7 +81,7 @@ static ENCODERS: [Encoder; 6] = [
                 p if p <= 2 * FAST => "superfast",
                 _ => "ultrafast",
             };
-            let (rate, threads, distance) = (load.bitrate() / 1000 * 2, load.threads(), load.fps * 2);
+            let (rate, threads, distance) = (load.bitrate() / 1000 * 2, load.threads(), load.fps * KEY_SECONDS);
             format!(
                 "pass=qual quantizer=21 bitrate={rate} speed-preset={preset} threads={threads} key-int-max={distance} bframes=0 rc-lookahead=0 sync-lookahead=0 mb-tree=false sliced-threads=true"
             )
@@ -88,7 +93,7 @@ static ENCODERS: [Encoder; 6] = [
         is_h264: true,
         format: "I420",
         settings: |load| {
-            let (rate, threads, distance) = (load.bitrate(), load.threads(), load.fps * 2);
+            let (rate, threads, distance) = (load.bitrate(), load.threads(), load.fps * KEY_SECONDS);
             format!(
                 "usage-type=screen complexity=low rate-control=quality qp-max=30 bitrate={rate} multi-thread={threads} gop-size={distance}"
             )
@@ -108,7 +113,7 @@ static ENCODERS: [Encoder; 6] = [
 ];
 
 fn by_va(load: Load) -> String {
-    format!("rate-control=cqp qpi=21 qpp=23 b-frames=0 key-int-max={}", load.fps * 2)
+    format!("rate-control=cqp qpi=21 qpp=23 b-frames=0 key-int-max={}", load.fps * KEY_SECONDS)
 }
 
 impl Encoder {

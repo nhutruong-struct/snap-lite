@@ -38,6 +38,18 @@ pub fn start(name: &str) {
     });
 }
 
+/// Goes on with a log that a click or a shortcut started a moment ago, so that it counts from there; else starts one.
+pub fn go_on(name: &str) {
+    log(|l| {
+        if l.pending.is_empty() || l.start.elapsed().as_secs() >= 2 {
+            l.start = Instant::now();
+            let _ = writeln!(l.pending, "-- {name}");
+        } else {
+            let _ = writeln!(l.pending, "{:8.1} ms  {name}", ms(l.start));
+        }
+    });
+}
+
 /// Only remembers the time; writing here would slow down the steps being measured.
 pub fn mark(step: &str) {
     log(|l| {

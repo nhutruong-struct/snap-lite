@@ -667,6 +667,11 @@ impl Stage {
             } else {
                 self.right_click(icon)?
             }
+            // The Mac has one entry more before these until every app may be asked about the parts of its windows.
+            use crate::scenarios::windows::entry;
+            if cfg!(target_os = "macos") && down >= entry::SETTINGS {
+                return self.choose_by(Key::Up, entry::EXIT - down);
+            }
             self.choose_entry(down)
         }
     }
@@ -683,9 +688,14 @@ impl Stage {
 
     /// In a menu that has just opened.
     pub fn choose_entry(&self, down: usize) -> Done {
+        self.choose_by(Key::Down, down)
+    }
+
+    /// `Key::Up` begins at the last entry.
+    fn choose_by(&self, key: Key, steps: usize) -> Done {
         pause(seconds(0.5));
-        for _ in 0..=down {
-            platform::press_key(Key::Down, NONE);
+        for _ in 0..=steps {
+            platform::press_key(key, NONE);
             pause(Duration::from_millis(40));
         }
         platform::press_key(Key::Enter, NONE);

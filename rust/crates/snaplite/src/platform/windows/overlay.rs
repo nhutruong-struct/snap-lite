@@ -110,7 +110,7 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     if is_open() {
         return Ok(());
     }
-    trace::start("capture");
+    trace::go_on("open overlay");
     let area = screen::all();
     let mut settings = settings(|s| s.clone());
     let image = screen::capture(area, settings.capture_cursor)?;

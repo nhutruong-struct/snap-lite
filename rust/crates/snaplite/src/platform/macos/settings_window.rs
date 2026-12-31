@@ -122,10 +122,11 @@ pub fn open_start(desktop: Desktop) {
     create("SnapLite", desktop.clone(), |scale| View::start(scale, autostart::is_on(), desktop, &autostart::program()));
 }
 
-pub fn close_start() {
-    if window().is_some() && !is_open() {
-        close();
-    }
+/// Returns the number of the window, which macOS may still show for a moment.
+pub fn close_start() -> Option<u32> {
+    let window = window().filter(|_| !is_open())?;
+    close();
+    Some(window.windowNumber() as u32)
 }
 
 /// In points.

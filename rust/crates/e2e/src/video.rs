@@ -51,7 +51,7 @@ pub fn read(file: &Path, part: Rect) -> Result<Video, String> {
 
 /// Only a part of what a video shows. Both are places in the scene.
 pub fn read_part(file: &Path, shown: Rect, part: Rect) -> Result<Video, String> {
-    let about = ask(file, "v:0", "stream=codec_name,width,height,avg_frame_rate")?;
+    let about = ask(file, "v:0", "stream=codec_name,width,height,r_frame_rate")?;
     // Back to the size it had on the screen.
     let (left, top) = (part.l - shown.l, part.t - shown.t);
     let crop = format!("crop={}:{}:{left}:{top}", part.width(), part.height());

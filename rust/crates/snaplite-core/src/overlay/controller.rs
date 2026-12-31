@@ -16,7 +16,7 @@ use crate::watermark::Watermark;
 use super::buttons::{self, Button, ButtonId};
 use super::crosshair::Crosshair;
 use super::flyout::{self, Flyout};
-use super::history::History;
+use super::history::{History, MarkId};
 use super::magnifier;
 use super::painter::{self, ToolbarState};
 use super::palette::{COLORS, Palette, WIDTHS};
@@ -88,6 +88,18 @@ struct Aim {
     is_choosing: bool,
 }
 
+/// What a press means for the marks already drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grab {
+    /// On the button that deletes the chosen mark: it goes when the button is let go over it.
+    Delete,
+    /// The mark follows the mouse. `by` is how far it has come so far.
+    Move { id: MarkId, from: Point, by: Point },
+    /// Drawing has begun, but a click without a drag chooses this mark instead, or with none only lets go of the chosen one.
+    /// A text begins only when the button is let go after a drag.
+    Click { mark: Option<MarkId>, at: Point },
+}
+
 /// The enlarged pixels, if they are shown.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Lens {
@@ -97,6 +109,7 @@ struct Lens {
     scale: f32,
     hint: bool,
     copied: bool,
+    quadrant: magnifier::Quadrant,
 }
 
 pub struct Overlay {
@@ -119,6 +132,11 @@ pub struct Overlay {
     pressed: Option<ButtonId>,
     drawing: Option<Shape>,
     typing: Option<TextEditor>,
+    /// The mark that was clicked: it has a frame and a button that deletes it, and the keys move it.
+    chosen: Option<MarkId>,
+    grab: Option<Grab>,
+    /// The mouse is over the button that deletes the chosen mark.
+    over_delete: bool,
     start: Option<StartBar>,
     toolbar: Option<Toolbar>,
     record_bar: Option<RecordBar>,
@@ -166,6 +184,9 @@ impl Overlay {
             pressed: None,
             drawing: None,
             typing: None,
+            chosen: None,
+            grab: None,
+            over_delete: false,
             start: None,
             toolbar: None,
             record_bar: None,
@@ -208,16 +229,34 @@ impl Overlay {
         if self.drawing.is_some() {
             return Cursor::Cross;
         }
+        match self.grab {
+            Some(Grab::Move { .. }) => return Cursor::Move,
+            Some(Grab::Delete) => return Cursor::Hand,
+            _ => {}
+        }
         let p = self.mouse;
         if !self.is_busy() {
-            if self.popup_panel().is_some_and(|x| x.contains(p)) || self.button_at(p).is_some() {
+            if self.popup_panel().is_some_and(|x| x.contains(p)) || self.button_at(p).is_some() || self.over_delete {
                 return Cursor::Hand;
             }
             if self.is_on_bar(p) {
                 return Cursor::Arrow;
             }
         }
-        match self.zone_at(p) {
+        let zone = self.zone_at(p);
+        // What a drag would move: the chosen mark, or with no tool any mark.
+        if zone == HitZone::Inside
+            && !self.is_busy()
+            && let Some(mark) = self.mark_at(p)
+        {
+            if self.chosen == Some(mark) {
+                return Cursor::Move;
+            }
+            if self.tool.is_none() {
+                return Cursor::Hand;
+            }
+        }
+        match zone {
             HitZone::Outside if self.tool.is_none() => Cursor::Cross,
             HitZone::Outside => Cursor::Arrow,
             HitZone::Inside => match self.tool {
@@ -269,7 +308,7 @@ impl Overlay {
     }
 
     fn is_busy(&self) -> bool {
-        self.selection.is_dragging() || self.drawing.is_some()
+        self.selection.is_dragging() || self.drawing.is_some() || self.grab.is_some()
     }
 
     fn text_size(&self) -> i32 {
@@ -307,6 +346,10 @@ impl Overlay {
         if self.is_on_bar(p) {
             return;
         }
+        if self.delete_button().is_some_and(|r| r.contains(p)) {
+            self.grab = Some(Grab::Delete);
+            return;
+        }
 
         let zone = self.zone_at(p);
         if let Some(typing) = &self.typing {
@@ -317,8 +360,24 @@ impl Overlay {
         }
         self.set_tip(Label::default());
 
+        let mark = if zone == HitZone::Inside { self.mark_at(p) } else { None };
+        if let Some(id) = mark.filter(|&id| self.chosen == Some(id) || self.tool.is_none()) {
+            self.choose(Some(id));
+            self.grab = Some(Grab::Move { id, from: p, by: Point::default() });
+            return;
+        }
+        // A click on a mark chooses it, and a click elsewhere lets go of the chosen one. Both draw nothing.
+        let undecided = mark.is_some() || self.chosen.is_some();
+        self.choose(None);
         match (zone, self.tool) {
-            (HitZone::Inside, Some(tool)) => self.begin_drawing(p, tool),
+            (HitZone::Inside, Some(tool)) => {
+                if undecided {
+                    self.grab = Some(Grab::Click { mark, at: p });
+                }
+                if !(undecided && tool == ButtonId::Text) {
+                    self.begin_drawing(p, tool);
+                }
+            }
             (HitZone::Inside, None) => self.change_selection(|s| s.begin_move(p)),
             (HitZone::Border { x, y }, _) => self.change_selection(|s| s.begin_resize(p, x, y)),
             (HitZone::Outside, None) => self.change_selection(|s| s.begin_new(p)),
@@ -330,14 +389,21 @@ impl Overlay {
     /// `shift` snaps what is drawn to straight lines and squares.
     pub fn mouse_move(&mut self, p: Point, shift: bool) {
         self.mouse = p;
-        if self.selection.is_dragging() {
+        if let Some(Grab::Move { id, from, by }) = self.grab {
+            // The point that holds it stays in the selection, so that it can always be reached again.
+            let to = self.selection.rect().clamp(p);
+            let next = Point::new(to.x - from.x, to.y - from.y);
+            self.move_mark(id, next.x - by.x, next.y - by.y);
+            self.grab = Some(Grab::Move { id, from, by: next });
+        } else if self.selection.is_dragging() {
             self.change_selection(|s| s.drag_to(p));
         } else if let Some(shape) = &mut self.drawing {
             let changed = shape.drag_to(p, shift);
             self.invalidate_in_selection(changed);
-        } else {
+        } else if self.grab.is_none() {
             self.update_start();
             self.set_hover(self.button_at(p));
+            self.update_over_delete();
             if let Some(popup) = self.popup_panel() {
                 self.invalidate(popup);
             }
@@ -351,6 +417,9 @@ impl Overlay {
             if self.button_at(p) == Some(id) {
                 self.run(id);
             }
+        } else if self.grab.is_some() {
+            self.mouse_move(p, shift);
+            self.end_grab(p);
         } else if self.selection.is_dragging() {
             let target = self.target;
             self.change_selection(|s| {
@@ -362,14 +431,47 @@ impl Overlay {
             });
         } else if self.drawing.is_some() {
             self.mouse_move(p, shift);
-            if let Some(shape) = self.drawing.take() {
-                if shape.is_worth_keeping() {
-                    self.keep(shape);
-                } else {
-                    self.invalidate_in_selection(shape.bounds());
-                }
+            self.end_drawing();
+        }
+    }
+
+    fn end_drawing(&mut self) {
+        if let Some(shape) = self.drawing.take() {
+            if shape.is_worth_keeping() {
+                self.keep(shape);
+            } else {
+                self.invalidate_in_selection(shape.bounds());
             }
         }
+    }
+
+    fn end_grab(&mut self, p: Point) {
+        match self.grab.take() {
+            Some(Grab::Delete) => {
+                if self.delete_button().is_some_and(|r| r.contains(p)) {
+                    self.delete_chosen();
+                }
+            }
+            Some(Grab::Move { id, by, .. }) => {
+                self.history.moved(id, by.x, by.y, false);
+                self.repaint(Rect::default());
+            }
+            Some(Grab::Click { mark, at }) => {
+                let slop = scaled(3.0, self.scale);
+                if (p.x - at.x).abs() <= slop && (p.y - at.y).abs() <= slop {
+                    if let Some(shape) = self.drawing.take() {
+                        self.invalidate_in_selection(shape.bounds());
+                    }
+                    self.choose(mark);
+                } else if self.drawing.is_some() {
+                    self.end_drawing();
+                } else if let Some(tool) = self.tool {
+                    self.begin_drawing(at, tool); // a text, where the button went down
+                }
+            }
+            None => {}
+        }
+        self.update_over_delete();
     }
 
     fn keep(&mut self, shape: Shape) {
@@ -386,12 +488,16 @@ impl Overlay {
             return self.requests.push(Request::Close);
         }
         self.commit_text();
+        self.choose(None);
         self.tool = None;
         self.change_selection(Selection::clear);
     }
 
     /// The mouse was taken away mid-drag, for example by a dialog of the system.
     pub fn cancel_drag(&mut self) {
+        if let Some(Grab::Move { id, by, .. }) = self.grab.take() {
+            self.move_mark(id, -by.x, -by.y);
+        }
         if self.selection.is_dragging() {
             self.change_selection(Selection::end_drag);
         }
@@ -461,6 +567,8 @@ impl Overlay {
                 self.close_popup();
             } else if self.typing.is_some() {
                 self.commit_text();
+            } else if self.chosen.is_some() {
+                self.choose(None);
             } else {
                 self.requests.push(Request::Close);
             }
@@ -477,6 +585,13 @@ impl Overlay {
         }
         if self.typing.is_some() {
             return self.text_key(key);
+        }
+        if self.chosen.is_some() {
+            match key {
+                Key::Delete | Key::Backspace => return self.done(Self::delete_chosen),
+                Key::Left | Key::Right | Key::Up | Key::Down => return self.done(|o| o.nudge_chosen(key, held.shift)),
+                _ => {}
+            }
         }
 
         let chosen = self.selection.exists();
@@ -748,14 +863,121 @@ impl Overlay {
         if let Some(typing) = self.typing.take() {
             self.invalidate_in_selection(typing.bounds());
         } else {
+            self.invalidate_chosen();
             let changed = self.history.undo(&mut self.image);
-            self.repaint(changed);
+            self.after_history(changed);
         }
     }
 
     fn redo(&mut self) {
+        self.invalidate_chosen();
         let changed = self.history.redo(&mut self.image);
+        self.after_history(changed);
+    }
+
+    /// The chosen mark may have moved or gone.
+    fn after_history(&mut self, changed: Rect) {
+        if self.chosen.is_some_and(|id| self.history.bounds_of(id).is_empty()) {
+            self.chosen = None;
+        }
+        self.invalidate_chosen();
         self.repaint(changed);
+        self.update_over_delete();
+    }
+
+    // ---- marks that were drawn before
+
+    /// The topmost mark at a point of the selection.
+    fn mark_at(&self, p: Point) -> Option<MarkId> {
+        if self.setup.is_some() || !self.selection.rect().contains(p) {
+            return None;
+        }
+        self.history.mark_at(p, scaled(4.0, self.scale) as f32)
+    }
+
+    fn choose(&mut self, id: Option<MarkId>) {
+        if id != self.chosen {
+            self.invalidate_chosen();
+            self.chosen = id;
+            self.invalidate_chosen();
+            self.update_over_delete();
+        }
+    }
+
+    /// The frame around the chosen mark, and its button to delete it at the top right corner, inside the picture.
+    fn chosen_parts(&self) -> Option<(Rect, Rect)> {
+        let bounds = self.history.bounds_of(self.chosen?);
+        if bounds.is_empty() {
+            return None;
+        }
+        let frame = bounds.inflate(scaled(3.0, self.scale));
+        let (size, image) = (scaled(18.0, self.scale), self.image.bounds());
+        let button = Rect::from_size(frame.r - size / 2, frame.t - size / 2, size, size);
+        let button =
+            button.offset((image.r - button.r).min(0).max(image.l - button.l), (image.b - button.b).min(0).max(image.t - button.t));
+        Some((frame, button))
+    }
+
+    fn delete_button(&self) -> Option<Rect> {
+        self.chosen_parts().map(|(_, button)| button)
+    }
+
+    fn invalidate_chosen(&mut self) {
+        if let Some((frame, button)) = self.chosen_parts() {
+            self.invalidate_outline(frame, painter::mark_frame_width(self.scale));
+            self.invalidate(button);
+        }
+    }
+
+    fn update_over_delete(&mut self) {
+        let over = !self.is_busy() && self.delete_button().is_some_and(|r| r.contains(self.mouse));
+        if over != self.over_delete {
+            self.over_delete = over;
+            if let Some(button) = self.delete_button() {
+                self.invalidate(button);
+            }
+            self.update_tip();
+        }
+    }
+
+    fn delete_chosen(&mut self) {
+        if let Some(id) = self.chosen {
+            self.invalidate_chosen();
+            self.chosen = None;
+            let changed = self.history.delete(&mut self.image, id);
+            self.repaint(changed);
+            self.update_over_delete();
+        }
+    }
+
+    /// Repaints where the mark was and where it is, with its frame if it is chosen.
+    fn move_mark(&mut self, id: MarkId, dx: i32, dy: i32) {
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        self.invalidate_chosen();
+        for changed in self.history.move_by(&mut self.image, id, dx, dy) {
+            self.invalidate(changed);
+        }
+        self.invalidate_chosen();
+    }
+
+    /// By a pixel, or by ten with Shift; never out of the selection, where it could not be clicked again.
+    fn nudge_chosen(&mut self, key: Key, far: bool) {
+        let Some(id) = self.chosen else { return };
+        let step = if far { 10 } else { 1 };
+        let (dx, dy) = match key {
+            Key::Left => (-step, 0),
+            Key::Right => (step, 0),
+            Key::Up => (0, -step),
+            _ => (0, step),
+        };
+        if self.history.bounds_of(id).offset(dx, dy).intersects(self.selection.rect()) {
+            self.move_mark(id, dx, dy);
+            self.history.moved(id, dx, dy, true);
+            self.repaint(Rect::default());
+            self.update_over_delete();
+        }
     }
 
     fn repaint(&mut self, area: Rect) {
@@ -896,6 +1118,7 @@ impl Overlay {
         change(&mut self.selection);
         let after = self.selection.rect();
         if before != after {
+            self.choose(None);
             self.invalidate_frame(before);
         }
         if before != after || self.selection.is_dragging() {
@@ -1047,7 +1270,16 @@ impl Overlay {
             Some(aim) if self.magnify => {
                 let hint = aim.is_choosing && self.setup.is_none();
                 let copied = aim.is_choosing && self.copied_at.is_some();
-                Lens { rect: magnifier::place(mouse, aim.monitor, aim.scale, hint), at: mouse, scale: aim.scale, hint, copied }
+                // Before the first point the area is usually dragged down and to the right; after it, the selection is there.
+                let avoid = if aim.is_choosing {
+                    Rect { l: mouse.x, t: mouse.y, ..aim.monitor }
+                } else {
+                    self.selection.rect().inflate(painter::frame_reach(aim.scale))
+                };
+                // Only a drag keeps it where it is. Before that it would stay below for good once the mouse was near the top.
+                let was = (!aim.is_choosing && !self.lens.rect.is_empty()).then_some(self.lens.quadrant);
+                let (rect, quadrant) = magnifier::place(mouse, aim.monitor, aim.scale, hint, avoid, was);
+                Lens { rect, at: mouse, scale: aim.scale, hint, copied, quadrant }
             }
             _ => Lens::default(),
         };
@@ -1132,6 +1364,9 @@ impl Overlay {
         if let (Some(id), Some(bar), None) = (self.hover, self.bar_panel(), self.popup_panel()) {
             tip.text = self.tip_for(id);
             tip.rect = painter::tip_rect(&tip.text, buttons::rect_of(self.buttons(), id), bar, self.monitor, self.scale);
+        } else if let Some(button) = self.delete_button().filter(|_| self.over_delete) {
+            tip.text = strings::delete_mark().into();
+            tip.rect = painter::tip_rect(&tip.text, button, button, self.monitor, self.scale);
         }
         self.set_tip(tip);
     }
@@ -1213,15 +1448,19 @@ impl Overlay {
     }
 
     fn invalidate_frame(&mut self, sel: Rect) {
-        if sel.is_empty() {
+        let d = painter::frame_reach(self.scale);
+        self.invalidate_outline(sel.inflate(d), 2 * d);
+    }
+
+    /// The four sides of a rectangle, as far in as given.
+    fn invalidate_outline(&mut self, r: Rect, width: i32) {
+        if r.is_empty() {
             return;
         }
-        let d = painter::frame_reach(self.scale);
-        let outer = sel.inflate(d);
-        self.invalidate(Rect { b: sel.t + d, ..outer });
-        self.invalidate(Rect { t: sel.b - d, ..outer });
-        self.invalidate(Rect { r: sel.l + d, ..outer });
-        self.invalidate(Rect { l: sel.r - d, ..outer });
+        self.invalidate(Rect { b: r.t + width, ..r });
+        self.invalidate(Rect { t: r.b - width, ..r });
+        self.invalidate(Rect { r: r.l + width, ..r });
+        self.invalidate(Rect { l: r.r - width, ..r });
     }
 
     /// Paints everything visible inside the surface's area.
@@ -1264,6 +1503,10 @@ impl Overlay {
             }
         }
         painter::frame(s, sel, self.image.bounds(), scale);
+        if let Some((frame, button)) = self.chosen_parts() {
+            painter::mark_frame(s, frame, scale);
+            painter::delete_button(s, button, self.over_delete, scale);
+        }
         painter::label(s, &self.label.text, self.label.rect, scale);
         if let Some(ui) = &self.toolbar {
             let state = ToolbarState {

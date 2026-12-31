@@ -1,7 +1,7 @@
 //! What apps tell about the parts of their windows, through what macOS has for screen readers and the like. The user has to allow
 //! it; until then only whole windows can be picked.
 
-use std::ffi::c_void;
+use std::ffi::{CStr, c_void};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null_mut};
@@ -21,6 +21,7 @@ type Element = CFRetained<CFType>;
 unsafe extern "C" {
     static kAXTrustedCheckOptionPrompt: &'static CFString;
     fn AXIsProcessTrustedWithOptions(options: Option<&CFDictionary>) -> u8;
+    fn AXIsProcessTrusted() -> u8;
     fn AXUIElementCreateSystemWide() -> Option<NonNull<CFType>>;
     fn AXUIElementCreateApplication(process: i32) -> Option<NonNull<CFType>>;
     fn AXUIElementSetMessagingTimeout(element: &CFType, seconds: f32) -> i32;
@@ -35,13 +36,42 @@ unsafe extern "C" {
 const POINT: u32 = 1;
 const SIZE: u32 = 2;
 
-/// Whether SnapLite may ask apps about their windows. macOS can tell the user how to allow it, and shows where.
+/// Whether SnapLite may ask every app about its windows. With `ask`, macOS can ask the user to allow it.
+///
+/// Since macOS 27.3 the user may allow some apps only, and the plain answer is yes as soon as one of them is allowed. So this asks
+/// about all apps where macOS knows the question; asking that way is also the only one that still brings up its dialog.
 pub fn are_allowed(ask: bool) -> bool {
-    // SAFETY: the name is one of the system, and the value is of the kind that belongs to it.
+    // SAFETY: the names are those of the system, and each value is of the kind that belongs to it.
     unsafe {
-        let options = CFDictionary::<CFString, CFType>::from_slices(&[kAXTrustedCheckOptionPrompt], &[CFBoolean::new(ask).as_ref()]);
+        let ask = CFBoolean::new(ask);
+        let options = match all_apps() {
+            Some((key, all)) => {
+                CFDictionary::<CFString, CFType>::from_slices(&[kAXTrustedCheckOptionPrompt, key], &[ask.as_ref(), all.as_ref()])
+            }
+            None => CFDictionary::<CFString, CFType>::from_slices(&[kAXTrustedCheckOptionPrompt], &[ask.as_ref()]),
+        };
         AXIsProcessTrustedWithOptions(Some(options.as_opaque())) != 0
     }
+}
+
+/// Whether the user can allow some apps only on this macOS.
+pub fn are_allowed_by_app() -> bool {
+    all_apps().is_some()
+}
+
+/// Whether at least one app may be asked. Each app then decides for itself, and refuses with `kAXErrorAPIDisabled`.
+fn are_some_allowed() -> bool {
+    // SAFETY: a call without arguments.
+    unsafe { AXIsProcessTrusted() != 0 }
+}
+
+/// `kAXTrustedCheckOptionTargetBundleIdentifier` and `kAXTrustedCheckTargetAllApplications`, which only macOS 27.3 and later have.
+fn all_apps() -> Option<(&'static CFString, &'static CFString)> {
+    let find = |name: &CStr| {
+        // SAFETY: the name ends with a zero. What is found is a constant `CFStringRef` that lives as long as the process.
+        unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()).cast::<*const CFString>().as_ref()?.as_ref() }
+    };
+    Some((find(c"kAXTrustedCheckOptionTargetBundleIdentifier")?, find(c"kAXTrustedCheckTargetAllApplications")?))
 }
 
 /// SAFETY: `ask` has to write an object that the caller owns, or nothing.
@@ -88,7 +118,7 @@ pub struct Accessibility {
 impl Accessibility {
     /// On the thread of the search. `displays` are those in the picture.
     pub fn new(displays: Displays) -> Option<Self> {
-        if !are_allowed(false) {
+        if !are_some_allowed() {
             return None;
         }
         // SAFETY: asked of what stands for all apps, this holds for each of them.

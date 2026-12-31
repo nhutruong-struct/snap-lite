@@ -23,9 +23,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_NOREPEA
 use windows::Win32::UI::Shell::NIN_BALLOONUSERCLICK;
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, DispatchMessageW, EnumThreadWindows, GetClassNameW, GetMessageW, IsWindowVisible, KillTimer,
-    MB_ICONERROR, MB_ICONWARNING, MB_TOPMOST, MSG, PostMessageW, PostQuitMessage, RegisterWindowMessageW, SetForegroundWindow, SetTimer,
-    SetWindowTextW, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_HOTKEY, WM_KEYUP, WM_LBUTTONUP,
-    WM_RBUTTONUP, WM_TIMER,
+    MB_ICONERROR, MB_ICONWARNING, MB_TOPMOST, MSG, PostMessageW, PostQuitMessage, RegisterWindowMessageW, SPI_GETSELECTIONFADE,
+    SPI_GETUIEFFECTS, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetTimer, SetWindowTextW, SystemParametersInfoW,
+    TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_HOTKEY, WM_KEYUP, WM_LBUTTONUP, WM_RBUTTONUP,
+    WM_TIMER,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -62,8 +63,11 @@ const RECORD_TIMER: usize = 5;
 const LATER_TIMER: usize = 6;
 const TRAY_TIMER: usize = 7;
 
-/// Long enough for a menu or a window to fade out, or it would be in the picture.
+/// Long enough for the chosen entry of a menu to fade out, or it would be in the picture. Windows does that only while its effect
+/// for it is on.
 const FADE_TIME: u32 = 250;
+/// Until a window that is gone is no longer on the screen: two refreshes at 60 Hz.
+const FRAME_MS: u32 = 34;
 /// Seconds to open a menu or arrange windows before the screen is captured.
 const LATER_SECONDS: i32 = 5;
 
@@ -175,15 +179,21 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
 
 fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
     match msg {
-        WM_HOTKEY => match wp.0 as i32 {
-            REGION => capture_region(),
-            SCREEN => capture_screen(settings(|s| s.include_taskbar)),
-            RECORD => record(),
-            PAUSE => control::toggle_pause(),
-            _ => return false,
-        },
+        WM_HOTKEY => {
+            trace::start(&format!("shortcut {}", wp.0));
+            match wp.0 as i32 {
+                REGION => capture_region(),
+                SCREEN => capture_screen(settings(|s| s.include_taskbar)),
+                RECORD => record(),
+                PAUSE => control::toggle_pause(),
+                _ => return false,
+            }
+        }
         WM_TIMER => {
             let _ = unsafe { KillTimer(Some(hwnd), wp.0) };
+            if wp.0 != TRAY_TIMER {
+                trace::go_on("waited");
+            }
             match wp.0 {
                 REGION_TIMER | LATER_TIMER => capture_region(),
                 SCREEN_TIMER => capture_screen(true),
@@ -271,8 +281,20 @@ fn start_timer(id: usize, ms: u32) {
 
 /// The first capture of a new user, from the start window.
 pub fn try_capture() {
-    settings_window::close_start(true);
-    start_timer(REGION_TIMER, FADE_TIME);
+    trace::start("start window: capture");
+    settings_window::close_start(true); // without fading out
+    start_timer(REGION_TIMER, FRAME_MS);
+}
+
+/// How long the menu that was just closed may still be seen.
+fn menu_time() -> u32 {
+    let is_on = |what| {
+        let mut on = windows::core::BOOL::from(false);
+        // SAFETY: there is room for the answer.
+        let asked = unsafe { SystemParametersInfoW(what, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+        asked.is_err() || on.as_bool()
+    };
+    if is_on(SPI_GETUIEFFECTS) && is_on(SPI_GETSELECTIONFADE) { FADE_TIME } else { FRAME_MS }
 }
 
 fn capture_region() {
@@ -601,13 +623,17 @@ fn show_menu() {
     menu.add(EXIT, strings::exit(), Some(Glyph::Exit), false);
     menu.set_default(AREA);
 
-    match menu.show(handle()) {
-        AREA => start_timer(REGION_TIMER, FADE_TIME),
+    let chosen = menu.show(handle());
+    if [AREA, SCREEN_WITH_TASKBAR, SCREEN_WITHOUT, RECORDING].contains(&chosen) {
+        trace::start(&format!("menu: chose {chosen}"));
+    }
+    match chosen {
+        AREA => start_timer(REGION_TIMER, menu_time()),
         LATER => capture_later(),
-        SCREEN_WITH_TASKBAR => start_timer(SCREEN_TIMER, FADE_TIME),
-        SCREEN_WITHOUT => start_timer(NO_TASKBAR_TIMER, FADE_TIME),
+        SCREEN_WITH_TASKBAR => start_timer(SCREEN_TIMER, menu_time()),
+        SCREEN_WITHOUT => start_timer(NO_TASKBAR_TIMER, menu_time()),
         RECORDING if control::is_recording() => control::toggle(),
-        RECORDING => start_timer(RECORD_TIMER, FADE_TIME),
+        RECORDING => start_timer(RECORD_TIMER, menu_time()),
         PAUSING => control::toggle_pause(),
         FOLDER => explorer::open_folder(&s.save_folder),
         VIDEO_FOLDER => explorer::open_folder(&s.video_folder),

@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::sync::mpsc::{self, Sender};
+use std::thread::LocalKey;
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -22,14 +23,14 @@ use objc2_core_video::{
     CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_32BGRA,
 };
 use objc2_foundation::{NSArray, NSError, NSNumber, NSString};
-use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
+use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration};
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::overlay::{AppWindow, Monitor};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::strings;
 
 use super::{event_loop, main_thread};
-use crate::error_log;
+use crate::{error_log, trace};
 
 /// How long macOS has for an answer.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -223,6 +224,9 @@ pub fn windows(displays: &Displays, area: Rect) -> Vec<AppWindow> {
         // SAFETY: the names are those of the system.
         let (layer, alpha, id) =
             unsafe { (number(window, kCGWindowLayer) as i64, number(window, kCGWindowAlpha), number(window, kCGWindowNumber)) };
+        if LEFT_OUT.with_borrow(|left_out| left_out.contains(&(id as u32))) {
+            return None;
+        }
         let bounds = displays.pixels_of(place_of(window)?).offset(-area.l, -area.t);
         let is_of_app = (0..DOCK).contains(&layer) || layer == OPEN_MENU;
         let is_seen = alpha > 0.0 && bounds.width() >= 8 && bounds.height() >= 8;
@@ -237,6 +241,25 @@ pub fn owner_of(window: AppWindow) -> Option<(i32, CGRect)> {
     let window = all.first()?;
     // SAFETY: the name is one of the system.
     Some((unsafe { number(window, kCGWindowOwnerPID) } as i32, place_of(window)?))
+}
+
+/// The numbers of the windows of SnapLite that are on the screen now, such as the menu of its icon.
+pub fn own_windows() -> Vec<u32> {
+    let own = std::process::id() as f64;
+    let all = told_of(CGWindowListOption::OptionOnScreenOnly, kCGNullWindowID);
+    // SAFETY: the names are those of the system.
+    let (owner, id) = unsafe { (kCGWindowOwnerPID, kCGWindowNumber) };
+    all.iter().filter(|w| number(w, owner) == own).map(|w| number(w, id) as u32).collect()
+}
+
+/// Whether macOS shows none of these windows any more: once a menu has faded out, it is not in a picture.
+pub fn are_gone(windows: &[u32]) -> bool {
+    windows.is_empty() || {
+        let all = told_of(CGWindowListOption::OptionOnScreenOnly, kCGNullWindowID);
+        // SAFETY: the name is one of the system.
+        let id = unsafe { kCGWindowNumber };
+        !all.iter().any(|w| windows.contains(&(number(w, id) as u32)))
+    }
 }
 
 fn number(window: &CFDictionary<CFString, CFType>, name: &CFString) -> f64 {
@@ -262,9 +285,17 @@ unsafe impl<T> Send for Sent<T> {}
 struct Ready {
     displays: Displays,
     filters: Vec<Retained<SCContentFilter>>,
+    /// The windows that the filters leave out.
+    left_out: Vec<u32>,
 }
 
-thread_local!(static READY: RefCell<Option<Ready>> = const { RefCell::new(None) });
+thread_local! {
+    static READY: RefCell<Option<Ready>> = const { RefCell::new(None) };
+    /// The same without the menu of the icon, made while it is open: then a picture can be taken while it still fades out.
+    static WITHOUT_MENU: RefCell<Option<Ready>> = const { RefCell::new(None) };
+    /// Windows of SnapLite that are on their way out: left out of the next picture and of its windows.
+    static LEFT_OUT: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
 
 fn reason(error: *mut NSError) -> String {
     // SAFETY: it is null or an error that lives as long as this call.
@@ -296,74 +327,179 @@ pub fn display_in(content: &SCShareableContent, id: u32) -> Option<Retained<SCDi
 }
 
 impl Ready {
-    fn new(displays: Displays, content: &SCShareableContent) -> Option<Self> {
+    /// `left_out` are numbers of windows; those that are not in `content` stay in the picture.
+    fn new(displays: Displays, content: &SCShareableContent, left_out: &[u32]) -> Option<Self> {
+        // SAFETY: only reads.
+        let windows: Vec<_> = unsafe { content.windows().iter().filter(|w| left_out.contains(&w.windowID())).collect() };
+        // SAFETY: as above.
+        let left_out = windows.iter().map(|w| unsafe { w.windowID() }).collect();
+        let windows = NSArray::from_retained_slice(&windows);
         let filter = |display: &Display| {
             let shown = display_in(content, display.id)?;
-            // SAFETY: nothing is left out, so there is nothing that could be wrong.
-            Some(unsafe {
-                SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &shown, &NSArray::<SCWindow>::new())
-            })
+            // SAFETY: the windows and the display come from the same answer.
+            Some(unsafe { SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &shown, &windows) })
         };
         let filters: Option<Vec<_>> = displays.0.iter().map(filter).collect();
-        Some(Self { filters: filters?, displays })
+        Some(Self { filters: filters?, displays, left_out })
     }
 }
 
-/// Gets ready for the next picture without waiting for it.
+/// Gets ready for the next picture without waiting for it. macOS may have forgotten what it said long ago, or after sleep.
 pub fn prepare() {
     ask(|content| {
         let Ok(content) = content else { return };
         event_loop::post(move || {
             let content = content; // all of it, not only what is inside
-            READY.set(Ready::new(Displays::now(), &content.0));
+            READY.set(Ready::new(Displays::now(), &content.0, &[]));
         });
     });
 }
 
+/// The same, for a picture without these windows of SnapLite, which are on the screen now: those of an open menu.
+pub fn prepare_without(menu: Vec<u32>) {
+    ask(move |content| {
+        let Ok(content) = content else { return };
+        let menu = menu.clone();
+        event_loop::post(move || {
+            let content = content;
+            WITHOUT_MENU.set(Ready::new(Displays::now(), &content.0, &menu));
+        });
+    });
+}
+
+/// Whether the next picture can leave out these windows, then does so; also the list of windows does. False when it is not ready
+/// for that, or the displays are other ones. An empty list is always left out.
+pub fn leave_out(windows: Vec<u32>) -> bool {
+    let is_ready = windows.is_empty()
+        || WITHOUT_MENU
+            .with_borrow(|w| w.as_ref().is_some_and(|w| windows.iter().all(|id| w.left_out.contains(id)) && w.displays == Displays::now()));
+    LEFT_OUT.set(if is_ready { windows } else { Vec::new() });
+    is_ready
+}
+
+/// What `leave_out` said is over: everything is in the pictures again.
+pub fn leave_nothing_out() {
+    LEFT_OUT.set(Vec::new());
+    WITHOUT_MENU.set(None);
+}
+
 /// A picture of all displays, in the area around them.
 pub fn capture(displays: &Displays, with_pointer: bool) -> Result<Bitmap, String> {
-    let is_ready = READY.with_borrow(|r| r.as_ref().is_some_and(|r| r.displays == *displays));
-    if is_ready && let Ok(image) = take_picture(with_pointer) {
+    let (image, mut rest) = capture_first(displays, with_pointer, None)?;
+    rest.finish();
+    Ok(image)
+}
+
+/// The same, but only the display `first` is in it when this returns: macOS takes one display after the other, each in 40 to 90 ms,
+/// and the overlay can be shown on the display with the mouse meanwhile. The others come in `Rest`; `then` is called on the main
+/// thread whenever one of them has come.
+pub fn capture_first(displays: &Displays, with_pointer: bool, first: Option<(usize, fn())>) -> Result<(Bitmap, Rest), String> {
+    let left_out = LEFT_OUT.with_borrow(Clone::clone);
+    let ready = if left_out.is_empty() { &READY } else { &WITHOUT_MENU };
+    let is_ready = ready.with_borrow(|r| r.as_ref().is_some_and(|r| r.displays == *displays));
+    if is_ready && let Ok(image) = take_picture(ready, with_pointer, first) {
         return Ok(image);
     }
+    trace::mark("asking anew");
     // Anew: the displays may have changed, or macOS has forgotten what it said before.
     let failed = |why: String| {
         error_log::log(&format!("picture of the screen: {why}"));
         strings::screen_unreadable().to_owned()
     };
-    let ready = Ready::new(displays.clone(), &*content().map_err(failed)?);
-    READY.set(Some(ready.ok_or("a display is missing").map_err(|why| failed(why.into()))?));
-    take_picture(with_pointer).map_err(failed)
+    let new = Ready::new(displays.clone(), &*content().map_err(failed)?, &left_out);
+    ready.set(Some(new.ok_or("a display is missing").map_err(|why| failed(why.into()))?));
+    take_picture(ready, with_pointer, first).map_err(failed)
 }
 
 type Taken = Result<Sent<CFRetained<CMSampleBuffer>>, String>;
 
-fn take_picture(with_pointer: bool) -> Result<Bitmap, String> {
-    READY.with_borrow(|ready| {
-        let Ready { displays, filters } = ready.as_ref().ok_or("not ready")?;
-        // All at once, or a window on two displays would not fit together.
-        let answers: Vec<_> = displays
-            .0
-            .iter()
-            .zip(filters)
-            .map(|(display, filter)| {
-                let (sender, answer) = mpsc::channel();
-                start_picture(display, display.pixels, filter, with_pointer, sender);
-                answer
-            })
-            .collect();
-        let area = displays.bounds();
-        let mut image = large_bitmap(area.width(), area.height());
-        for (display, answer) in displays.0.iter().zip(answers) {
-            let picture = answer.recv_timeout(PATIENCE).map_err(|e| e.to_string())??;
-            copy(&picture.0, display.pixels.offset(-area.l, -area.t), &mut image).ok_or("an empty picture")?;
+/// The displays of a picture that are still to come, and where they go. Only for the main thread, while the picture lives.
+pub struct Rest {
+    /// The pixels of the picture, which the overlay owns by then.
+    start: *mut u32,
+    width: i32,
+    height: i32,
+    /// The number of the display, its place in the picture, and its answer.
+    waiting: Vec<(usize, Rect, mpsc::Receiver<Taken>)>,
+}
+
+impl Rest {
+    fn none() -> Self {
+        Self { start: std::ptr::null_mut(), width: 0, height: 0, waiting: Vec::new() }
+    }
+
+    /// Whether the picture of this display is still to come.
+    pub fn waits_for(&self, display: usize) -> bool {
+        self.waiting.iter().any(|w| w.0 == display)
+    }
+
+    /// Puts what has come into the picture. Returns the numbers of those displays.
+    pub fn take_arrived(&mut self) -> Vec<usize> {
+        self.take(|answer| answer.try_recv().ok())
+    }
+
+    /// Waits for all of them, as a picture that is saved or copied has to be whole.
+    pub fn finish(&mut self) -> Vec<usize> {
+        self.take(|answer| Some(answer.recv_timeout(PATIENCE).unwrap_or_else(|e| Err(e.to_string()))))
+    }
+
+    fn take(&mut self, answer: impl Fn(&mpsc::Receiver<Taken>) -> Option<Taken>) -> Vec<usize> {
+        let mut done = Vec::new();
+        for (number, place, picture) in std::mem::take(&mut self.waiting) {
+            let Some(picture) = answer(&picture) else {
+                self.waiting.push((number, place, picture));
+                continue;
+            };
+            // SAFETY: the overlay that owns these pixels outlives this, and holds no part of them while the main thread is here.
+            let mut image = unsafe { Bitmap::from_system(self.start, self.width, self.height, Box::new(())) };
+            // A display that cannot be had stays black; the others are still of use.
+            if let Err(why) = picture.and_then(|p| copy(&p.0, place, &mut image).ok_or("an empty picture".into())) {
+                error_log::log(&format!("picture of a display: {why}"));
+            }
+            done.push(number);
         }
-        Ok(image)
+        done
+    }
+}
+
+fn take_picture(
+    ready: &'static LocalKey<RefCell<Option<Ready>>>,
+    with_pointer: bool,
+    first: Option<(usize, fn())>,
+) -> Result<(Bitmap, Rest), String> {
+    ready.with_borrow(|ready| {
+        let Ready { displays, filters, .. } = ready.as_ref().ok_or("not ready")?;
+        let area = displays.bounds();
+        let place = |d: &Display| d.pixels.offset(-area.l, -area.t);
+        let ask = |i: usize, then: Option<fn()>| {
+            let (sender, answer) = mpsc::channel();
+            start_picture(&displays.0[i], displays.0[i].pixels, &filters[i], with_pointer, sender, then);
+            (i, place(&displays.0[i]), answer)
+        };
+        let (mut image, start) = large_bitmap(area.width(), area.height());
+        let first = first.filter(|f| displays.0.len() > 1 && f.0 < displays.0.len() && !start.is_null());
+        let Some((first, then)) = first else {
+            // All at once, so that a window on two displays fits together as well as macOS allows.
+            let answers: Vec<_> = (0..displays.0.len()).map(|i| ask(i, None)).collect();
+            for (_, place, answer) in answers {
+                let picture = answer.recv_timeout(PATIENCE).map_err(|e| e.to_string())??;
+                copy(&picture.0, place, &mut image).ok_or("an empty picture")?;
+            }
+            return Ok((image, Rest::none()));
+        };
+        let (_, place, answer) = ask(first, None);
+        let picture = answer.recv_timeout(PATIENCE).map_err(|e| e.to_string())??;
+        copy(&picture.0, place, &mut image).ok_or("an empty picture")?;
+        trace::mark("the display with the mouse");
+        // Only now: macOS would take them before the first one anyway.
+        let waiting = (0..displays.0.len()).filter(|&i| i != first).map(|i| ask(i, Some(then))).collect();
+        Ok((image, Rest { start, width: area.width(), height: area.height(), waiting }))
     })
 }
 
 /// A black one, in memory that goes back to macOS as soon as it is dropped. `malloc` keeps what was freed last, whatever its size.
-fn large_bitmap(width: i32, height: i32) -> Bitmap {
+/// Also where its pixels begin, or null for memory of `malloc`.
+fn large_bitmap(width: i32, height: i32) -> (Bitmap, *mut u32) {
     struct Pages(*mut libc::c_void, usize);
     impl Drop for Pages {
         fn drop(&mut self) {
@@ -377,18 +513,22 @@ fn large_bitmap(width: i32, height: i32) -> Bitmap {
         let how = (libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON);
         let start = libc::mmap(std::ptr::null_mut(), bytes, how.0, how.1, -1, 0);
         if start == libc::MAP_FAILED {
-            return Bitmap::new(width, height);
+            return (Bitmap::new(width, height), std::ptr::null_mut());
         }
-        Bitmap::from_system(start.cast(), width, height, Box::new(Pages(start, bytes)))
+        (Bitmap::from_system(start.cast(), width, height, Box::new(Pages(start, bytes))), start.cast())
     }
 }
 
 /// Of an area of a display, in pixels.
-fn start_picture(display: &Display, area: Rect, filter: &SCContentFilter, with_pointer: bool, to: Sender<Taken>) {
+/// `then` is called on the main thread once it has come.
+fn start_picture(display: &Display, area: Rect, filter: &SCContentFilter, with_pointer: bool, to: Sender<Taken>, then: Option<fn()>) {
     let done = RcBlock::new(move |picture: *mut CMSampleBuffer, error: *mut NSError| {
         // SAFETY: it is null or lives as long as this call.
         let picture = unsafe { picture.as_ref() }.map(|p| Sent(p.retain().into())).ok_or_else(|| reason(error));
         let _ = to.send(picture);
+        if let Some(then) = then {
+            event_loop::post(then);
+        }
     });
     // SAFETY: all values are of the kinds that macOS wants.
     unsafe {
@@ -432,9 +572,9 @@ impl Watch {
 
     pub fn take(&self) -> Result<Bitmap, String> {
         let (sender, answer) = mpsc::channel();
-        start_picture(&self.display, self.area, &self.filter, false, sender);
+        start_picture(&self.display, self.area, &self.filter, false, sender, None);
         let picture = answer.recv_timeout(PATIENCE).map_err(|e| e.to_string())??;
-        let mut image = large_bitmap(self.area.width(), self.area.height());
+        let (mut image, _) = large_bitmap(self.area.width(), self.area.height());
         let all = image.bounds();
         copy(&picture.0, all, &mut image).ok_or("an empty picture")?;
         Ok(image)

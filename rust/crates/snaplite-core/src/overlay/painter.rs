@@ -17,11 +17,12 @@ use super::start_bar::StartBar;
 use super::toolbar::Toolbar;
 
 fn handle_size(scale: f32) -> i32 {
-    scaled(5.0, scale) * 2 + 1
+    scaled(4.0, scale) * 2 + 1
 }
 
+/// One pixel of the monitor up to 150 %, so that it stays sharp.
 fn thickness(scale: f32) -> i32 {
-    scaled(2.0, scale).max(2)
+    (scale as i32).max(1)
 }
 
 /// How far the frame and its handles reach to both sides of the edge of the selection.
@@ -29,11 +30,11 @@ pub fn frame_reach(scale: f32) -> i32 {
     handle_size(scale) / 2 + thickness(scale) + 2
 }
 
-/// A line just outside the selection, with round handles in the corners and, where there is room, between them.
+/// A dashed line just outside the selection, with round handles in the corners and, where there is room, between them.
 pub fn frame(s: &mut Surface, sel: Rect, image: Rect, scale: f32) {
     let t = thickness(scale);
     let f = sel.inflate(t).intersect(image);
-    border(s, f, t);
+    border(s, f, t, scale);
 
     let size = handle_size(scale);
     let (wide, high) = (f.width() > 5 * size, f.height() > 5 * size);
@@ -44,25 +45,72 @@ pub fn frame(s: &mut Surface, sel: Rect, image: Rect, scale: f32) {
     let mut g = Canvas::new(s, Align::Edges);
     for (x, y, shown) in handles {
         if shown && g.shows(Rect::at(Point::new(x, y)).inflate(size)) {
-            let d = size as f32 - 1.5 * scale;
+            let d = size as f32 - scale;
             let (x, y) = (x as f32 - d / 2.0, y as f32 - d / 2.0);
             g.fill_ellipse(bar::WHITE, x, y, d, d);
-            g.ellipse(bar::ACCENT, 1.5 * scale, x, y, d, d);
+            g.ellipse(bar::ACCENT, 1.25 * scale, x, y, d, d);
         }
     }
 }
 
 /// Border just inside the window or region that a click would select.
 pub fn target(s: &mut Surface, r: Rect, scale: f32) {
-    border(s, r, scaled(3.0, scale).max(2));
+    border(s, r, thickness(scale), scale);
 }
 
-/// A line of the given width along the inside of all four sides.
-fn border(s: &mut Surface, r: Rect, width: i32) {
-    for side in [Rect { b: r.t + width, ..r }, Rect { t: r.b - width, ..r }, Rect { r: r.l + width, ..r }, Rect { l: r.r - width, ..r }] {
-        s.fill(side, bar::ACCENT);
+/// How far the frame of a mark that was clicked reaches into the rectangle it is drawn along.
+pub fn mark_frame_width(scale: f32) -> i32 {
+    thickness(scale)
+}
+
+/// Along the inside of a rectangle around a mark that was clicked: white dashes with dark ones between them, lighter than the
+/// frame of the selection.
+pub fn mark_frame(s: &mut Surface, r: Rect, scale: f32) {
+    dashed(s, r, thickness(scale), scale, bar::WHITE);
+}
+
+/// The round button that deletes the mark that was clicked, red under the mouse.
+pub fn delete_button(s: &mut Surface, r: Rect, hover: bool, scale: f32) {
+    let mut g = Canvas::new(s, Align::Edges);
+    if !g.shows(r) {
+        return;
+    }
+    let (x, y, d) = (r.l as f32, r.t as f32, r.width() as f32);
+    g.fill_ellipse(bar::WHITE, x, y, d, d);
+    let edge = scale.max(1.0);
+    g.fill_ellipse(if hover { bar::RED_FILL } else { bar::FILL }, x + edge, y + edge, d - 2.0 * edge, d - 2.0 * edge);
+    let (cx, cy, arm) = (x + d / 2.0, y + d / 2.0, d * 0.17);
+    for side in [-1.0, 1.0] {
+        g.lines(bar::WHITE, 1.5 * scale, &[PointF::new(cx - arm, cy - side * arm), PointF::new(cx + arm, cy + side * arm)]);
     }
 }
+
+/// Dashes in the accent colour, dark ones between them, so that one of the two is seen on any picture.
+fn border(s: &mut Surface, r: Rect, width: i32, scale: f32) {
+    dashed(s, r, width, scale, bar::ACCENT);
+}
+
+/// A dashed line of the given width along the inside of all four sides, with dark dashes between those of the colour. The dashes
+/// keep to a grid of the image, so they stand still while an edge moves.
+fn dashed(s: &mut Surface, r: Rect, width: i32, scale: f32, color: u32) {
+    let dash = scaled(4.0, scale).max(2);
+    let sides = [Rect { b: r.t + width, ..r }, Rect { t: r.b - width, ..r }, Rect { r: r.l + width, ..r }, Rect { l: r.r - width, ..r }];
+    for (i, side) in sides.into_iter().enumerate() {
+        let seen = side.intersect(s.area());
+        if seen.is_empty() {
+            continue;
+        }
+        s.fill(seen, BETWEEN_DASHES);
+        let is_flat = i < 2;
+        let (from, to) = if is_flat { (seen.l, seen.r) } else { (seen.t, seen.b) };
+        for d in (from - from.rem_euclid(2 * dash)..to).step_by(2 * dash as usize) {
+            let part = if is_flat { Rect { l: d, r: d + dash, ..seen } } else { Rect { t: d, b: d + dash, ..seen } };
+            s.fill(part.intersect(seen), color);
+        }
+    }
+}
+
+const BETWEEN_DASHES: u32 = bar::FILL;
 
 fn shows(s: &Surface, panel: Rect, scale: f32) -> bool {
     panel.inflate(bar::reach(scale)).intersects(s.area())

@@ -46,7 +46,7 @@ rust/crates/
 | Shapes filled by an own rasteriser of exact areas; only the outlines come from `tiny-skia-path` | A picture gets the same drawing on every system, which one set of tests can check. It writes straight into the pixels that the systems use, without a second picture for masks. |
 | The overlay calls nobody | Its owner tells it what the user did, then fetches what to repaint, which pointer to show and what was asked for (copy, save, pin, …). So tests need no stand-in for a system, and messages that arrive in the middle of a call cannot find it half-changed. |
 | Text by each system | Right Vietnamese and Japanese glyphs without shipping code for text. |
-| PNG and JPG by Rust crates | Same files everywhere. PNG is 2 to 7 times as fast as with GDI+ (level 5 with `zlib-rs`, all rows with the Paeth filter). |
+| PNG and JPG by Rust crates | Same files everywhere. PNG is 2 to 7 times as fast as with GDI+ (level 5 with `zlib-rs`). Which pixels are kept never changes, how they are written does: a palette of 1, 2, 4 or 8 bits for up to 256 colours (3 to 5 times smaller for flat interfaces), 8 bit grey, else colours. Text and flat colours get no filter, which is 14 to 23% smaller than Paeth at the same time; a picture whose neighbours are mostly equal is told from a photo by compressing a few strips both ways, everything else keeps Paeth. A JPG has optimized Huffman tables: the same pixels in 1.6 to 8.5% fewer bytes, in a third more time. Tried and left: filters per row (1% for a tenth more time), levels 7 to 9 (twice to ten times the time for 1 to 14%), progressive JPG (larger than baseline with optimized tables), 4:4:4 (a third more bytes). |
 | Dim the background while painting, band by band | Avoids a second, darkened copy of the screen (54 MB at 5120×2626). |
 | Draw shapes straight into the picture and undo from saved pixels | Repainting does not slow down as shapes are added. |
 | Pick windows by their position and crop the captured screen | What lights up is exactly what is saved. Asking each window to draw itself would leave out what covers it, but some apps then come out black. |
@@ -97,6 +97,10 @@ Sources: GNOME has [no layer-shell](https://wayland.app/protocols/wlr-layer-shel
 - **On Windows the settings window is made of real controls** that are painted over (owner draw), so the Tab key, arrow keys and screen readers work as in every other window. On macOS and Linux SnapLite draws it (`settings_view.rs`) from the same layout (`settings_layout.rs`). Five pages with a list at the left keep every page short enough to need no scrolling. A chosen appearance or language is shown at once; closing the window without saving takes it back.
 - **The date and time are part of the picture, not of the editing.** They are drawn last, over the drawings, on a dark plate that can be read on any background, at one of six places at the edge. The overlay shows them in the selection before it is copied. The time is that of the capture. They get smaller in a small picture and are left out where they could not be read. Off at first; the date is written as the language of the app does.
 - **The magnifier is painted from the captured picture**, so the colour it names is the one that will be saved. It is part of the dirty-rectangle painting: moving the mouse repaints only where it was and where it is.
+- **The magnifier keeps out of the way.** It is above and to the right of the mouse at first: that is free before the first point, as the area is usually dragged down and to the right from there, and it stays free while that is done. Where the area or the edge of the monitor is in the way, it goes to another quadrant around the mouse. During a drag it stays there for as long as that is free, so that it does not jump to and fro while the drag is nearly straight. Where no place is free, as in a corner that the area is dragged into, it covers as little of the area as it can, never the mouse (`magnifier::place`).
+- **Thin lines of whole pixels.** The frame of the area, and of what a click would select, is dashed: the accent colour with dark dashes between, so that one of the two shows on any picture. It is one pixel of the monitor wide up to 150 % and two at 200 %; the lines through the mouse and the plus are one pixel up to 300 %. Whole pixels stay sharp. The dashes keep to a grid of the image, so they stand still while an edge moves.
+- **What was drawn can be chosen, moved and deleted.** A click on a mark chooses it, whatever tool is on; the topmost under the mouse wins, a box or an ellipse without a fill only at its line. A drag that begins on a mark draws, as people start arrows on boxes, except on the chosen mark, which it moves, and without a tool, where it moves any mark at once. While a mark is chosen, a click elsewhere only lets go of it, so that it stamps no number by mistake. The chosen mark has a light frame and a button that deletes it; Delete and Backspace do the same, the arrow keys move it by a pixel, with Shift by ten, Esc lets go. Frame and button are drawn on the screen only, never into the picture.
+- **Marks stay pixels in the picture, and the picture as captured is kept where they changed it** (`history.rs`), in squares of 64 pixels. Moving, deleting and undo put those back where a mark was and draw again, from the bottom up, the marks that lie there, so that the marks below and above it, the highlighter and the pixelated parts look as if drawn in that order. Only where the mark was and is is drawn again, and of a large box only its sides: on a picture of 5120 × 2880, a box of 1600 × 1200 follows the mouse in 0.7 ms on average, with everything repainted (release build, on a Mac). What is kept is never more than one picture; beyond 256 MB the lowest marks become part of the picture and can no longer be undone. A deleted number of the step tool leaves the others as they are; the next one follows the highest that is left.
 - **A pinned picture is a window with its own copy of the pixels.** To Windows all of it is a title bar, so dragging it, also to another monitor, comes for free. When the last one closes, the memory goes back.
 - **Opening the exe always shows something.** A tray app that starts silently looks as if it had not started: Windows 11 puts new tray icons behind the `^` arrow, an app cannot take its own out of there, and notifications are swallowed by Do Not Disturb. So a start by hand opens a small window that says that SnapLite runs, which keys to press, where its icon is and that nothing has to be installed. It is one more page of the settings window, shown alone. What is chosen in it counts at once. It can be turned off; opening the exe while it runs shows it all the same.
 - **Starting with the computer stays silent.** On Windows and Linux the entry for it carries `--autostart`; entries of older versions get it the first time a newer exe runs.
@@ -262,7 +266,7 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 | **`settings.ini` keeps its names**: `Win` is `⌘`, `Alt` is `⌥` | One format. Only what is shown changes |
 | **Video by `VTCompressionSession`, sound by `AudioConverter`, file by the shared `Mp4Writer`**, not `AVAssetWriter` | What was recorded still plays when the recorder is killed. Apple [names QuickTime files for that](https://developer.apple.com/documentation/avfoundation/avassetwriter/moviefragmentinterval) and does not say it of MP4; and [the class that takes pictures there](https://developer.apple.com/documentation/avfoundation/avassetwriterinputpixelbufferadaptor) is deprecated in macOS 27 |
 | **`SCStream` puts the newest picture aside, and `session.rs` takes it at every slot of the frame rate**, as with PipeWire on Linux | macOS sends a picture only when something changed. The clock, pauses and missed slots are solved and tested that way |
-| **The pointer comes from ScreenCaptureKit; rings, click sounds and the time from SnapLite** | They look as on the other systems. Copying a frame to draw on it costs little on Apple silicon |
+| **The pointer, rings, click sounds and the time come from SnapLite.** ScreenCaptureKit leaves the pointer out, and draws it only when macOS does not say what it looks like | ScreenCaptureKit draws the pointer when the display is refreshed. From a display of 120 Hz, at 60 fps and with a mouse that tells its place 125 times a second, its steps in the video were uneven, and every move of the mouse alone made a new picture of the whole area (see *Recording, measured*). As on Windows, the place is read every 4 ms on a thread of its own, and the pointer is painted into each frame where it was at the moment of that frame. Rings are painted under it. Only what was painted is painted again on a picture of SnapLite's own, never the whole picture |
 | **Videos of an area on two displays show the one with more of it** | A stream has one display |
 
 ### What bites
@@ -286,7 +290,8 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 - **Letters are shortcuts while nothing is typed.** Then keep them away from the input method, or Telex and Japanese swallow them. While typing, everything goes through `interpretKeyEvents:`.
 - Tools such as OpenKey and EVKey correct a word by sending backspaces and then a key event that carries a text of its own. Take the text of such an event, never the letter of its key code.
 - Letters for shortcuts come from `charactersIgnoringModifiers`; if that is not a Latin letter, from the key code.
-- The menu of the icon fades out. Wait as `FADE_TIME` in `linux/app.rs` does before a capture.
+- **The menu of the icon sends its choice only once it has faded out**, 231 to 239 ms after the click on macOS 27 (14 captures, from the log of the system), and `menuDidClose:` comes only then too. While it is open it keeps the events to itself: a local event monitor hears nothing. So `tray.rs` looks at `NSEvent.pressedMouseButtons` every 10 ms while the menu is open, and remembers the entry under the mouse while the button is held, as the menu lets go of it on release. On release over an entry that captures it calls `cancelTrackingWithoutAnimation` and begins at once. The picture leaves the windows of the menu, which are SnapLite's own, out (`screen::prepare_without`, made when the mouse first comes to such an entry). Open the overlay only on the next turn of the loop, never inside the action of the menu: AppKit then gives the keys back to the window that had them, and Escape no longer reaches the overlay.
+- **Asking for Accessibility shows nothing** once SnapLite is in the list or the user said no: `AXIsProcessTrustedWithOptions` with the prompt is dropped (`phase=recentlyDenied` in the log of `universalAccessAuthWarn`). Since macOS 27.3 it is dropped even the first time (`phase=notEntitled`, then SnapLite lands in `axAuthWarnRecentlyDeniedApplications` of `com.apple.universalaccess`, which `tccutil reset` leaves alone), and SnapLite no longer appears in the list by itself: the page is now called System & App Protection Override, and the user adds SnapLite with +, then picks the whole Mac or some apps. `AXIsProcessTrusted` says yes as soon as one app is allowed; `regions::are_allowed` asks with `kAXTrustedCheckOptionTargetBundleIdentifier` set to `kAXTrustedCheckTargetAllApplications` (27.3 and later, looked up with `dlsym`), which is also the only way left that may still bring up the dialog of macOS. It does not once the user chose some apps (`srcReason=enrolledPerTarget`). So always open the page (the anchor `Privacy_Accessibility` still leads there on 27.3), and say what to do there: click SnapLite and turn on "Control Your Entire Mac and All Apps", or add it with + and choose "Override System Protections". The page called Accessibility is another one since then, only for screen readers and the like. macOS posts `com.apple.accessibility.api` when the list changes; `app.rs` asks again 500 ms later and updates the start window, and the menu asks each time it opens. Checked on 27.3: the new answer came 0.6 s after a change, without a restart.
 
 **Pictures and videos**
 
@@ -295,7 +300,7 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 - `SCStreamErrorCode.UserStopped` means that the user pressed Stop in the menu bar of the system. Save the video as usual; it is no error.
 - Do not raise `queueDepth` above 8, and give pictures back quickly: a stream without free ones stands still.
 - What `Mp4Writer::describe` wants: for H.264 the content of `avcC`, which is among the extensions of the format description of the first encoded frame; for AAC two bytes, `11 90` for the usual profile with 48 kHz and two channels. The cookie of `AudioConverter` is not that, but a box around it.
-- While another program records the screen, as the recorder of macOS does, the hardware encoder gives SnapLite nothing back, or a picture a second, until that program ends. Without a picture after half a second, the encoder on the processor takes over; it keeps some 15 pictures inside, so it needs copies. Later in a file that is impossible, so the recording ends after 5 seconds and says why. Never wait for `CompleteFrames` without a limit. Test: `other_recorder`.
+- While another program records the screen, as the recorder of macOS does, the hardware encoder gives SnapLite nothing back, or a picture a second, until that program ends. So what it gives back is kept out of the file until it has done 8 pictures, or all it got within a second. When it has been full for half a second before that, the encoder on the processor takes over and begins anew from the first picture; it keeps some 15 pictures inside, so it needs copies. Later in a file that is impossible, so the recording ends after 5 seconds and says why. Never wait for `CompleteFrames` without a limit. Test: `other_recorder`.
 - The encoder for AAC puts silence in front, about 44 ms. Leave it out, or the sound comes late. Test: a click with ring and click sound, looked at frame by frame.
 - Sound of the computer comes with one buffer per channel, the mixer wants them interleaved. The microphone may have another rate or one channel only.
 - Pictures from a Retina display need their resolution in the file (`pHYs`, 144 dpi) and on the clipboard, or other apps show them twice as large.
@@ -309,9 +314,66 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 - Asked for exactly as many pictures as the video has, ScreenCaptureKit leaves some out. It is asked for 120 a second.
 - The list of sound buffers has to have exactly the size that macOS names; more room is an error (-12737).
 - Without the marks of BT.709 on every picture, VideoToolbox converts the colours, and players on other systems show them too dark.
-- On a display with 120 Hz an even movement of 60 pictures a second is still not always even in the video: up to a third of the frames of one recording at 60 fps showed the picture before or after. At 60 Hz it is even.
+- On a display with 120 Hz an even movement of 60 pictures a second is still not always even in the video: up to a third of the frames of one recording at 60 fps showed the picture before or after. At 60 Hz it is even. The pointer is not affected since SnapLite paints it.
+- **What the pointer looks like** comes from `NSCursor.currentSystem`, which is deprecated and, says Apple, will always be nil in a later version. Then ScreenCaptureKit draws the pointer again. It costs about 0.3 ms, with pictures in four sizes, so it is asked every 25 ms while the mouse moves and every 100 ms otherwise. The size made larger in Accessibility is `mouseDriverCursorSize` of `com.apple.universalaccess`.
+- **macOS hides the pointer while typing**, and does not tell other apps. SnapLite hides it after a key that writes until the mouse moves or a button is pressed, by `CGEventSourceSecondsSinceLastEventType`, which needs no permission. Shortcuts with Command or Control, arrows, Esc and the like leave it, and so does the key that began the recording.
+- **The hardware encoder has steps of quality**: from 0.717 to 0.73 it writes the same file, at 0.715 text has 1 dB less. With `DataRateLimits` it gives up the quality as a whole, so text was blurred even below the limit. With `AllowFrameReordering` the files were larger, and `Mp4Writer` writes no `ctts`.
 
 Browsers made from Chromium tell about the inside of a page only 2.5 s after the first question of every capture, because they are asked with `AXEnhancedUserInterface`, which is taken back when the overlay closes. Not tried: Safari and Firefox.
+
+### Recording, measured
+
+On an M1 Pro with macOS 27.3, without capturing the screen: what is recorded is made by the program (`recording/bench.rs`, run with `cargo test --release -p snaplite bench -- --ignored --nocapture --test-threads 1`).
+
+**Pointer.** A hand moves at 1.5 px/ms. The mouse tells its places 1 ms late (±0.5 ms) and they are read every 4 to 5.5 ms; the video has 60 fps. The numbers are how much the steps of the pointer from frame to frame differ from their mean (the largest and smallest step against the mean in brackets). For ScreenCaptureKit the pointer is where the mouse was at the last refresh of a 120 Hz display before the frame (test `places_of_a_local_mouse_become_even_steps_at_60_frames_a_second`).
+
+| Mouse tells its place | ScreenCaptureKit (before) | SnapLite (now) |
+|---|---|---|
+| 1000 times a second | 3.2% (1.12) | 0.8% (1.03, 0.97) |
+| 125 times a second | 7.5% (1.48) | 4.3% (1.12, 0.88) |
+| 90 times a second | 33.2% (1.40) | 3.2% (1.10, 0.90) |
+| 60 times a second | 1.8% (1.08) | 5.1% (1.11, 0.89) |
+
+When, as measured once, a third of the frames take the picture of the refresh before or after, the steps of the pointer of ScreenCaptureKit differ by 25–46%, and some are 0: it stands still. The pointer is at the mean of its way over 32 ms, 4 ms ahead of the last place heard of, so it is 20 ms behind the mouse, as late as the pictures. Of the lengths tried, these gave the most even steps; 100 ms, as on Windows, would put it 83 ms behind.
+
+A real recording of 2000×1280 at 60 fps on a display of 60 Hz, with a pointer that goes round at 1.5 px/ms and tells its place 125 times a second, for 12 s: the steps differ from those around them by 37% in 2.0.1 and by 7% now. The file has 193 KB before and 120 KB now, and the recorder takes 9% of a core before and 20% now. Its memory stays the same all the time.
+
+**Work for each frame**, 3024×1964 at 60 fps for 10 s, a pointer of 48×72 px. Share of one core; "service" is `VTEncoderXPCService`.
+
+| | Slots skipped | Painting a frame | Recording thread | Process | Service |
+|---|---|---|---|---|---|
+| Pointer of ScreenCaptureKit, a new picture every 3rd frame (before) | 0–10 of 600 | 0.01 ms | 0.7–0.8% | 4.5–4.7% | 2.3–2.4% |
+| Pointer painted on a copy of the whole picture | 0–3 | 1.2–2.6 ms | 6.1–8.6% | 9.7–12.6% | – |
+| Pointer painted, only what changed painted again (now) | 0 | 0.47–0.66 ms | 3.2–3.7% | 7.3–8.3% | 2.1–2.7% |
+| Still screen, the pointer moving (now) | 0–1 | 0.07–0.10 ms | 0.9–1.0% | 4.2–4.8% | – |
+| Still screen, no pointer (now): only the first frame encoded | – | – | – | 0.4% | 0.2% |
+
+A frame that would be the same as the one before is not encoded: that one stays longer, but every second gets one of its own, and the last one is written at the end. When ScreenCaptureKit draws the pointer, every move of the mouse is a change for it, so it sends a new picture of the whole area, up to 120 a second (not measured here); now a moving pointer alone makes no new picture.
+
+### Size of videos, measured
+
+1080p at 30 fps by the hardware encoder, quality 0.72, each frame compared with what was given, as in *Sharpness, measured*: brightness in dB, SSIM of 8×8 blocks. The scenes are those of Windows: text still, scrolling 16 px a frame and replaced by a dark page (4 s), a photo panning 4 px a frame with grain (3 s), a still screen (4 s).
+
+| Scene | Key frame every 2 s (before) | Every 5 s (now) | Signal to noise, before → now | Worst frame | SSIM |
+|---|---|---|---|---|---|
+| Text | 2237 KB, 4.58 Mbit/s | 1690 KB, 3.46 Mbit/s (−24%) | 43.94 → 43.83 | 41.58 → 41.58 | 0.9985 → 0.9984 |
+| Photo | 9374 KB, 25.6 Mbit/s | 9304 KB, 25.4 Mbit/s (−1%) | 38.98 → 38.97 | 38.88 → 38.88 | 0.8895 → 0.8892 |
+| Still screen | 1112 KB, 2.28 Mbit/s | 562 KB, 1.15 Mbit/s (−49%) | 44.50 → 44.51 | 43.09 → 43.09 | 0.9987 → 0.9987 |
+
+A key frame of text at 1080p has about 550 KB, a frame that changed nothing about 190 bytes. A key frame every 10 s made the same files as every 5 s in these scenes; 5 s keeps seeking quick. The pieces of the file are a second long whatever the key frames, so a killed recorder still leaves all but the last second.
+
+Tried and not kept, text / photo / still screen:
+
+| Setting | Text | Photo | Still | Why not |
+|---|---|---|---|---|
+| Quality 0.70 to 0.715 | 1588 KB, 42.83 dB | 5983 KB, 38.40 dB | 532 KB, 43.50 dB | 1 dB less on text |
+| Quality 0.68 | 1991 KB, 41.92 dB | 3809 KB, 38.16 dB | – | 2 dB less on text |
+| Quality 0.75 | 2359 KB, 44.90 dB | 12913 KB | – | 39% larger photo for 1 dB |
+| Quality 0.80 | 2739 KB, 47.55 dB | 24700 KB | – | |
+| B-frames (`AllowFrameReordering`) | 2889 KB | 9508 KB | 1689 KB | larger, and needs `ctts` |
+| A limit of bytes each second (`DataRateLimits`), the higher of two tried | 2127 KB, worst 36.21 dB | 3042 KB, 38.07 dB | – | text blurred after a page changed |
+
+Linux asks its H.264 encoders for a key frame every 5 s as well. Windows keeps its encoder as it was: there Media Foundation cuts the pieces of the file, and a piece may wait for a key frame; that could not be tried here. GIFs stay as they were: one changed rectangle per frame and colour tables as small as its colours. Two rectangles for two distant changes made a frame 6 times smaller (333 against 1971 bytes), but browsers show a frame of several pictures at 100 ms.
 
 ## Linux
 
@@ -377,6 +439,18 @@ The cycles are the better measure: Windows samples the share of a core at its cl
 | PNG of a picture | 234 ms, 1,515,469 bytes | 49 ms, 1,101,692 bytes |
 | JPG at 90 of the same two | 37 and 49 ms | 68 and 63 ms |
 
+Measured on 2026-12-31 on an Apple silicon Mac, best of 7 in a release build, pictures drawn by CoreText and a system wallpaper. Before and after the palette, the choice of filter and the optimized Huffman tables:
+
+| Picture | PNG before | PNG after | JPG at 90 before | JPG at 90 after |
+|---|---|---|---|---|
+| Flat interface 1920×1080, 6 colours | 9,444 B, 2.5 ms | 3,608 B, 7.5 ms | 105,859 B, 8.0 ms | 56,605 B, 9.2 ms |
+| Text on white 2560×1440, 478 colours | 511,794 B, 16.6 ms | 394,556 B, 16.9 ms | 584,862 B, 16.9 ms | 543,831 B, 23.4 ms |
+| Grey text on white 2560×1440 | 512,352 B, 16.5 ms | 208,249 B, 12.8 ms | 578,900 B, 16.7 ms | 532,412 B, 23.0 ms |
+| Light text on dark 3840×2160 | 757,081 B, 26.1 ms | 649,467 B, 24.7 ms | 754,625 B, 35.1 ms | 690,814 B, 44.8 ms |
+| Text and a photo 2560×1440 | 2,107,662 B, 60.0 ms | the same | 716,937 B, 18.6 ms | 686,428 B, 27.1 ms |
+| Photo 3840×2160 | 11,949,511 B, 380 ms | the same | 1,435,980 B, 43.1 ms | 1,413,178 B, 62.7 ms |
+| Screen 5120×2880 | 11,536,684 B, 393 ms | the same | 2,235,087 B, 71.8 ms | 2,168,694 B, 100.3 ms |
+
 From the key press to the visible overlay it took 143–196 ms with 1.0.0 at 5120×2626 over Remote Desktop, of which the capture call of Windows takes 126–167 ms.
 
 ### macOS
@@ -388,12 +462,15 @@ Measured on 2026-12-25 on an Apple silicon Mac with macOS 27.3.1 and two display
 | Program | ≤ 5 MB | 1.4 MB | `wc -c` of the release build |
 | Memory while waiting | ≤ 20 MB | 13 MB after start at login; 25 to 31 MB once a window or an overlay was open | `footprint SnapLite` |
 | CPU while waiting | 0 | 10 ms in 20 s, in which `footprint` stopped it twice | `ps -o time` before and after 20 s |
-| Shortcut to overlay | ≤ 150 ms | 114 to 140 ms, 173 to 202 ms for the first after the start | `trace.rs`, "overlay visible" |
+| Shortcut to overlay | ≤ 150 ms | 96 to 143 ms; 190 ms after 20 s of rest, 211 to 220 ms for the first after the start (2026-12-31, two displays of 4096×2304 and 3024×1964; 2.0.1 took 147 to 299 ms there) | `trace.rs`, "overlay visible" |
+| Click in the menu to overlay | ≤ 250 ms | 94 to 169 ms from the release of the button, plus up to 10 ms until it is seen (2026-12-31, 5 captures); 2.0.1: 600 to 730 ms, as it waited for the menu to fade and then 250 ms more | `trace.rs`, "menu: clicked" to "overlay visible"; the log of the system for 2.0.1 |
 | Repaint while dragging | ≤ 4 ms | 4.2 to 4.5 ms on average, the first full paints included; 15 ms at most | `trace.rs` |
 | Frames lost, 1080p at 30 fps, 30 s | ≤ 1% | 0 of 902 | `trace.rs`, "slots skipped" |
 | CPU of the recorder, 1080p30 with sound | – | 2.4 s in 30 s, 8% of a core; 61 MB | `ps -o time` |
 
 The first capture and the repaints miss their targets by a little. Both were measured on two displays with 15 million pixels.
+
+**Capturing.** ScreenCaptureKit takes one display after the other, even when asked for all at once: 38 to 44 ms a display while it is warm, both together 68 to 107 ms. After some 15 s of rest each call costs 80 to 90 ms more, even for 16×16 pixels, and a small capture beforehand does not change that. So `overlay.rs` asks for the display with the mouse first, shows the overlay there, and puts the others in as their pictures come (`screen::capture_first`), 30 to 110 ms later. The first key or click waits for all of them, as it may draw on the picture or save it.
 
 `trace.rs` writes to the file that `SNAPLITE_TRACE` names: `open --env SNAPLITE_TRACE=/tmp/snaplite.txt SnapLite.app`.
 
@@ -411,7 +488,7 @@ Measured on 2026-12-25 in a container, without a graphics card.
 ## Working on it
 
 - **Tests:** `cargo test` in `rust/`. From a Mac the other two systems can be checked too, because checking does not link: `cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings`, and the same for `x86_64-unknown-linux-gnu`.
-- **CI** (`.github/workflows/rust.yml`) is started by hand, once before a merge.
+- **CI** (`.github/workflows/rust.yml`) is started by hand, once before a merge. Give every run a name of its own that says what it checks, the number of the pull request first: `gh workflow run rust.yml --ref <branch> -f name="PR 18: faster captures"`. It does not start without one.
 - **End-to-end test:** before a release, `cargo run -p snaplite-e2e` on each system. It takes the mouse and the keyboard and tries every feature, see [its README](rust/crates/e2e/README.md). A feature without a scenario fails `cargo test`. CI cannot run it: it needs a desktop that nobody uses.
 - **On a Mac always run the `.app`,** with `tools/macos/run.sh`, never `cargo run`: macOS gives permissions to a signed app, and a program started from a terminal asks in the name of the terminal. Sign every build with the same "Apple Development" certificate, or the permissions are lost each time.
 - **Packages:** `build.ps1` for Windows, `tools/linux-packages.py`, and `tools/macos-package.py --notarize`. The last one needs a certificate "Developer ID Application" and the credentials for Apple, stored once in the keychain with `xcrun notarytool store-credentials`; they never go into the repository or into logs.
@@ -448,7 +525,7 @@ Not tried yet:
   - Pasting into Notes, Pages, a browser and a chat: right size, right colours
   - Saving into Pictures, and into Desktop, for which macOS asks once
   - Without permission for the screen, and after it was taken away while SnapLite runs
-  - The pointer moves evenly; a pin is in the video. The bar, its hint and the question are not
+  - The pointer moves evenly, also on a display of 120 Hz, has the right look and size (also when made larger in Accessibility) and is gone while typing; a pin is in the video. The bar, its hint and the question are not
   - Both sounds at once; without permission for the microphone; headphones that come and go. Each of them alone works
   - Sound and picture together at the end of ten minutes too. After 30 s they are, within 15 ms
   - The endings by Stop in the menu bar of the system and by a display that goes away
@@ -475,6 +552,7 @@ These are of the app on Windows, and most of them of all three.
 - Areas larger than 4096×2304 are reduced to fit. Over Remote Desktop the screen is composed about 30 times a second, so 60 fps repeats every other picture there; only the pointer moves in every frame.
 - The computer's sound, the microphone and click sounds are mixed into one track.
 - The pointer is drawn as often as the screen is refreshed, no smoother, on a monitor with another scale than the main one and when it has been made larger in the Windows settings.
+- On macOS a pointer that moves by itself, such as the one for waiting, stands still in the video. After a key that writes, the pointer is left out until the mouse moves or a button is pressed, also in apps that keep showing it.
 - Click sounds are looked for every 10 ms, click rings every 4 ms; a click shorter than that can be missed. Clicks in a window that runs as administrator may not be seen.
 - A GIF has 256 colours at most in each part, so photos and films show bands, and their files are very large.
 - A pinned picture is not updated, and it is in later captures and recordings like any other window.

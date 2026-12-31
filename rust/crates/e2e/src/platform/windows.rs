@@ -71,8 +71,10 @@ use super::{Button, Display, Usage};
 use crate::feature::Feature;
 use crate::picture;
 
-/// The name that the copy of the app has. Any SnapLite that runs has it too, in some case.
+/// The name that the copy of the app has.
 const PROGRAM: &str = "SnapLite.exe";
+/// The class of the window that owns the icon, which nobody sees.
+const MAIN_CLASS: PCWSTR = w!("SnapLite.Main");
 
 /// Before the first window and the first place: otherwise all places are wrong where a display is not at 100 %.
 fn ready() {
@@ -146,7 +148,8 @@ pub fn problems() -> Vec<String> {
     if input_desktop().is_none_or(|name| !name.eq_ignore_ascii_case("Default")) {
         all.push("the screen is locked, or Windows asks something on a desktop of its own".into());
     }
-    if processes().iter().any(|(_, _, name)| is_snaplite(name)) {
+    // By its window too: the file may have any name, and that of a release has the version in it.
+    if processes().iter().any(|(_, _, name)| is_snaplite(name)) || find_window(MAIN_CLASS, None).is_some() {
         all.push("SnapLite runs already; exit it from the menu of its icon first".into());
     }
     all
@@ -699,9 +702,10 @@ pub fn type_text(text: &str) {
 
 // ---- the icon in the taskbar
 
-/// The window that owns the icon, which nobody sees.
 fn main_window(process: u32) -> Option<HWND> {
-    all_windows_of(process).into_iter().find(|&hwnd| class_of(hwnd) == "SnapLite.Main")
+    // SAFETY: a text of the program, with its end.
+    let class = unsafe { MAIN_CLASS.to_string() }.ok()?;
+    all_windows_of(process).into_iter().find(|&hwnd| class_of(hwnd) == class)
 }
 
 fn icon_place(process: u32) -> Option<Rect> {
