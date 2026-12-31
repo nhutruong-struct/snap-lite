@@ -46,7 +46,7 @@ rust/crates/
 | Shapes filled by an own rasteriser of exact areas; only the outlines come from `tiny-skia-path` | A picture gets the same drawing on every system, which one set of tests can check. It writes straight into the pixels that the systems use, without a second picture for masks. |
 | The overlay calls nobody | Its owner tells it what the user did, then fetches what to repaint, which pointer to show and what was asked for (copy, save, pin, …). So tests need no stand-in for a system, and messages that arrive in the middle of a call cannot find it half-changed. |
 | Text by each system | Right Vietnamese and Japanese glyphs without shipping code for text. |
-| PNG and JPG by Rust crates | Same files everywhere. PNG is 2 to 7 times as fast as with GDI+ (level 5 with `zlib-rs`, all rows with the Paeth filter). |
+| PNG and JPG by Rust crates | Same files everywhere. PNG is 2 to 7 times as fast as with GDI+ (level 5 with `zlib-rs`). Which pixels are kept never changes, how they are written does: a palette of 1, 2, 4 or 8 bits for up to 256 colours (3 to 5 times smaller for flat interfaces), 8 bit grey, else colours. Text and flat colours get no filter, which is 14 to 23% smaller than Paeth at the same time; a picture whose neighbours are mostly equal is told from a photo by compressing a few strips both ways, everything else keeps Paeth. A JPG has optimized Huffman tables: the same pixels in 1.6 to 8.5% fewer bytes, in a third more time. Tried and left: filters per row (1% for a tenth more time), levels 7 to 9 (twice to ten times the time for 1 to 14%), progressive JPG (larger than baseline with optimized tables), 4:4:4 (a third more bytes). |
 | Dim the background while painting, band by band | Avoids a second, darkened copy of the screen (54 MB at 5120×2626). |
 | Draw shapes straight into the picture and undo from saved pixels | Repainting does not slow down as shapes are added. |
 | Pick windows by their position and crop the captured screen | What lights up is exactly what is saved. Asking each window to draw itself would leave out what covers it, but some apps then come out black. |
@@ -380,6 +380,18 @@ The cycles are the better measure: Windows samples the share of a core at its cl
 | PNG of windows full of text | 190 ms, 412,956 bytes | 27 ms, 442,431 bytes |
 | PNG of a picture | 234 ms, 1,515,469 bytes | 49 ms, 1,101,692 bytes |
 | JPG at 90 of the same two | 37 and 49 ms | 68 and 63 ms |
+
+Measured on 2026-12-31 on an Apple silicon Mac, best of 7 in a release build, pictures drawn by CoreText and a system wallpaper. Before and after the palette, the choice of filter and the optimized Huffman tables:
+
+| Picture | PNG before | PNG after | JPG at 90 before | JPG at 90 after |
+|---|---|---|---|---|
+| Flat interface 1920×1080, 6 colours | 9,444 B, 2.5 ms | 3,608 B, 7.5 ms | 105,859 B, 8.0 ms | 56,605 B, 9.2 ms |
+| Text on white 2560×1440, 478 colours | 511,794 B, 16.6 ms | 394,556 B, 16.9 ms | 584,862 B, 16.9 ms | 543,831 B, 23.4 ms |
+| Grey text on white 2560×1440 | 512,352 B, 16.5 ms | 208,249 B, 12.8 ms | 578,900 B, 16.7 ms | 532,412 B, 23.0 ms |
+| Light text on dark 3840×2160 | 757,081 B, 26.1 ms | 649,467 B, 24.7 ms | 754,625 B, 35.1 ms | 690,814 B, 44.8 ms |
+| Text and a photo 2560×1440 | 2,107,662 B, 60.0 ms | the same | 716,937 B, 18.6 ms | 686,428 B, 27.1 ms |
+| Photo 3840×2160 | 11,949,511 B, 380 ms | the same | 1,435,980 B, 43.1 ms | 1,413,178 B, 62.7 ms |
+| Screen 5120×2880 | 11,536,684 B, 393 ms | the same | 2,235,087 B, 71.8 ms | 2,168,694 B, 100.3 ms |
 
 From the key press to the visible overlay it took 143–196 ms with 1.0.0 at 5120×2626 over Remote Desktop, of which the capture call of Windows takes 126–167 ms.
 

@@ -1,5 +1,6 @@
 //! Pictures as files: their names, and writing them.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -100,26 +101,20 @@ fn write(picture: &Picture, path: &Path, format: ImageFormat, jpeg_quality: i32)
 pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_quality: i32) -> io::Result<()> {
     match format {
         ImageFormat::Png => {
-            let mut encoder = png::Encoder::new(to, picture.width, picture.height);
-            encoder.set_color(png::ColorType::Rgb);
-            encoder.set_depth(png::BitDepth::Eight);
-            // Several times as fast as GDI+, for files of about the same size: 27 instead of 190 ms for windows full of text on a
-            // 4K screen, 49 instead of 234 ms for pictures. Higher levels and trying out filters hardly make them smaller.
-            encoder.set_deflate_compression(png::DeflateCompression::Level(5));
-            encoder.set_filter(png::Filter::Paeth);
-            if let Some(dpi) = picture.dpi {
-                let per_meter = (dpi as f64 / 0.0254).round() as u32;
-                encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: per_meter, yppu: per_meter, unit: png::Unit::Meter }));
+            if picture.width == 0 || picture.height == 0 {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "a picture has at least one pixel"));
             }
-            let mut writer = encoder.write_header()?;
-            writer.write_image_data(&picture.rgb)?;
-            writer.finish()?;
+            let layout = Layout::of(&picture.rgb, picture.width as usize);
+            let filter = layout.filter(picture.width);
+            layout.write(to, picture.width, &layout.data, filter, DEFLATE_LEVEL, picture.dpi)?;
         }
         ImageFormat::Jpg => {
             let too_large = |_| io::Error::new(io::ErrorKind::InvalidInput, "a JPG has at most 65535 × 65535 pixels");
             let (width, height) = (picture.width.try_into().map_err(too_large)?, picture.height.try_into().map_err(too_large)?);
             let mut encoder = jpeg_encoder::Encoder::new(to, jpeg_quality as u8);
             encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_2_2); // a JPG is chosen to be small
+            // The same pixels in 2 to 7% fewer bytes (half as many for flat colours), for a third more time: a few ms for a window.
+            encoder.set_optimized_huffman_tables(true);
             if let Some(dpi) = picture.dpi {
                 encoder.set_density(jpeg_encoder::PixelDensity::dpi(dpi));
             }
@@ -127,6 +122,161 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
         }
     }
     Ok(())
+}
+
+/// Level 5 of `zlib-rs`: the next ones take twice the time for a percent or two.
+const DEFLATE_LEVEL: u8 = 5;
+
+/// How a picture is written: a palette, grey or colours, and the bytes of its rows in that form.
+struct Layout<'a> {
+    color: png::ColorType,
+    depth: png::BitDepth,
+    palette: Option<Vec<u8>>,
+    /// Bytes of a row, with the bits of the numbers of colours packed into them.
+    row_bytes: usize,
+    /// Bytes from a pixel to the one before it.
+    step: usize,
+    data: Cow<'a, [u8]>,
+}
+
+impl<'a> Layout<'a> {
+    /// A palette of as few bits as the colours need when there are at most 256 of them, 8 bit grey when they are all grey,
+    /// colours otherwise. Always the same pixels.
+    fn of(rgb: &'a [u8], width: usize) -> Self {
+        let Some((colours, numbers)) = palette(rgb) else {
+            return Self {
+                color: png::ColorType::Rgb,
+                depth: png::BitDepth::Eight,
+                palette: None,
+                row_bytes: width * 3,
+                step: 3,
+                data: rgb.into(),
+            };
+        };
+        if colours.len() > 16 && colours.iter().all(|c| c[0] == c[1] && c[1] == c[2]) {
+            let data: Vec<u8> = numbers.iter().map(|&n| colours[n as usize][0]).collect();
+            return Self {
+                color: png::ColorType::Grayscale,
+                depth: png::BitDepth::Eight,
+                palette: None,
+                row_bytes: width,
+                step: 1,
+                data: data.into(),
+            };
+        }
+        let (bits, depth) = match colours.len() {
+            0..=2 => (1, png::BitDepth::One),
+            3..=4 => (2, png::BitDepth::Two),
+            5..=16 => (4, png::BitDepth::Four),
+            _ => (8, png::BitDepth::Eight),
+        };
+        let per_byte = 8 / bits;
+        let row_bytes = width.div_ceil(per_byte);
+        let data = if bits == 8 {
+            numbers
+        } else {
+            let mut packed = vec![0; row_bytes * (numbers.len() / width)];
+            for (row, to) in numbers.chunks_exact(width).zip(packed.chunks_exact_mut(row_bytes)) {
+                for (x, &number) in row.iter().enumerate() {
+                    to[x / per_byte] |= number << (8 - bits * (x % per_byte + 1));
+                }
+            }
+            packed
+        };
+        Self { color: png::ColorType::Indexed, depth, palette: Some(colours.concat()), row_bytes, step: 1, data: data.into() }
+    }
+
+    fn write(&self, to: &mut impl Write, width: u32, rows: &[u8], filter: png::Filter, level: u8, dpi: Option<u16>) -> io::Result<()> {
+        let mut encoder = png::Encoder::new(to, width, (rows.len() / self.row_bytes) as u32);
+        encoder.set_color(self.color);
+        encoder.set_depth(self.depth);
+        if let Some(palette) = &self.palette {
+            encoder.set_palette(palette.as_slice());
+        }
+        encoder.set_deflate_compression(png::DeflateCompression::Level(level));
+        encoder.set_filter(filter);
+        if let Some(dpi) = dpi {
+            let per_meter = (dpi as f64 / 0.0254).round() as u32;
+            encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: per_meter, yppu: per_meter, unit: png::Unit::Meter }));
+        }
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(rows)?;
+        writer.finish()?;
+        Ok(())
+    }
+
+    /// Text and flat colours are smaller without a filter: a row is then the same bytes as the one before, which the compressor
+    /// finds better than their differences. Photos need Paeth. Pictures with many equal neighbours, which is what both have in
+    /// common, are told apart by compressing a few strips of rows both ways at the fastest level; everything else, including a
+    /// mix of both, takes no time for it and keeps Paeth.
+    fn filter(&self, width: u32) -> png::Filter {
+        const STRIP: usize = 16;
+        const STRIPS: usize = 8;
+        const FLAT: f64 = 0.8;
+        let rows = self.data.len() / self.row_bytes;
+        let (mut same, mut all) = (0, 0);
+        for row in self.data.chunks_exact(self.row_bytes).step_by(8) {
+            same += row.iter().zip(&row[self.step..]).filter(|(a, b)| a == b).count();
+            all += row.len() - self.step;
+        }
+        if (same as f64) < all as f64 * FLAT {
+            return png::Filter::Paeth;
+        }
+        let strips = (rows / STRIP).clamp(1, STRIPS);
+        let size = |filter| {
+            let mut counted = Count(0);
+            for i in 0..strips {
+                let y = if strips == 1 { 0 } else { (rows - STRIP) * i / (strips - 1) };
+                let end = (y + STRIP).min(rows);
+                let _ = self.write(&mut counted, width, &self.data[y * self.row_bytes..end * self.row_bytes], filter, 1, None);
+            }
+            counted.0
+        };
+        if size(png::Filter::NoFilter) <= size(png::Filter::Paeth) { png::Filter::NoFilter } else { png::Filter::Paeth }
+    }
+}
+
+/// The colours of the pixels in the order they come, and which of them each pixel has; none if there are more than 256.
+fn palette(rgb: &[u8]) -> Option<(Vec<[u8; 3]>, Vec<u8>)> {
+    // A table of 1024 places for at most 256 colours. A colour is kept with a bit set above it, so that 0 is a free place.
+    let mut keys = [0u32; 1024];
+    let mut numbers = [0u8; 1024];
+    let mut colours = Vec::new();
+    let mut each = Vec::with_capacity(rgb.len() / 3);
+    let (mut last, mut last_number) = (u32::MAX, 0);
+    for pixel in rgb.as_chunks::<3>().0 {
+        let key = 1 << 24 | u32::from_be_bytes([0, pixel[0], pixel[1], pixel[2]]);
+        if key != last {
+            let mut place = (key.wrapping_mul(0x9E37_79B1) >> 22) as usize;
+            while keys[place] != key {
+                if keys[place] != 0 {
+                    place = (place + 1) & 1023;
+                } else if colours.len() == 256 {
+                    return None;
+                } else {
+                    (keys[place], numbers[place]) = (key, colours.len() as u8);
+                    colours.push(*pixel);
+                }
+            }
+            (last, last_number) = (key, numbers[place]);
+        }
+        each.push(last_number);
+    }
+    Some((colours, each))
+}
+
+/// Counts bytes instead of keeping them.
+struct Count(usize);
+
+impl Write for Count {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -212,6 +362,90 @@ mod tests {
         {
             assert_eq!(format_of(Path::new(name), ImageFormat::Jpg), expected);
         }
+    }
+
+    /// A picture of `width` × `height` made of the colours that `colour` gives for each place.
+    fn made(width: i32, height: i32, colour: impl Fn(i32, i32) -> [u8; 3]) -> Picture {
+        let mut bitmap = Bitmap::new(width, height);
+        for (i, pixel) in bitmap.iter_mut().enumerate() {
+            let [r, g, b] = colour(i as i32 % width, i as i32 / width);
+            *pixel = u32::from_be_bytes([0xFF, r, g, b]);
+        }
+        Picture::new(&bitmap, bitmap.bounds())
+    }
+
+    /// The type and depth that a PNG was written with, after checking that a decoder gives all the pixels back.
+    fn round_trip(picture: &Picture) -> (png::ColorType, png::BitDepth, usize) {
+        let mut bytes = Vec::new();
+        encode(picture, &mut bytes, ImageFormat::Png, 100).unwrap();
+        let mut decoder = png::Decoder::new(io::Cursor::new(&bytes));
+        decoder.set_transformations(png::Transformations::EXPAND);
+        let mut reader = decoder.read_info().unwrap();
+        let (color, depth) = {
+            let info = reader.info();
+            (info.color_type, info.bit_depth)
+        };
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let frame = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!((frame.width, frame.height), (picture.width, picture.height));
+        let rgb: Vec<u8> = match frame.color_type {
+            png::ColorType::Rgb => pixels[..frame.buffer_size()].to_vec(),
+            png::ColorType::Grayscale => pixels[..frame.buffer_size()].iter().flat_map(|&g| [g; 3]).collect(),
+            other => panic!("{other:?} is not what a decoder gives for a picture without alpha"),
+        };
+        assert!(rgb == picture.rgb, "{color:?} {depth:?} is not the picture");
+        (color, depth, bytes.len())
+    }
+
+    #[test]
+    fn every_kind_of_png_has_the_pixels_of_the_picture() {
+        use png::{BitDepth::*, ColorType::*};
+        // Widths that are not a multiple of the pixels in a byte, to see that rows are packed one by one.
+        let two = made(37, 29, |x, y| if (x * 3 + y) % 5 < 2 { [255, 255, 255] } else { [10, 20, 200] });
+        let four = made(37, 29, |x, y| [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255]][((x + 2 * y) % 4) as usize]);
+        let sixteen = made(37, 29, |x, _| [(x % 16) as u8 * 16, 0, 7]);
+        let many = made(61, 29, |x, y| [(x * 4) as u8, (y % 4) as u8 * 60, 99]); // 244 colours, none of them grey
+        let grey = made(61, 29, |x, y| [(x * 3 + y * 7) as u8; 3]);
+        let few_greys = made(37, 29, |x, _| [[0; 3], [255; 3], [128; 3]][(x % 3) as usize]);
+        let colours = made(97, 83, |x, y| [(x * x + y) as u8, ((x * 7) ^ (y * 3)) as u8, (x + y * y) as u8]);
+        let one = made(1, 1, |_, _| [1, 2, 3]);
+        assert_eq!(round_trip(&one).0, Indexed);
+        assert_eq!(round_trip(&two).0, Indexed);
+        assert_eq!(round_trip(&two).1, One);
+        assert_eq!(round_trip(&four).1, Two);
+        assert_eq!(round_trip(&sixteen).1, Four);
+        assert_eq!(round_trip(&few_greys).1, Two);
+        assert_eq!((round_trip(&many).0, round_trip(&many).1), (Indexed, Eight));
+        assert_eq!((round_trip(&grey).0, round_trip(&grey).1), (Grayscale, Eight));
+        assert_eq!((round_trip(&colours).0, round_trip(&colours).1), (Rgb, Eight));
+    }
+
+    #[test]
+    fn the_filter_that_a_picture_gets_does_not_change_its_pixels() {
+        // Text on a flat colour: runs of equal bytes, so that the strips are tried; and a photo, which is not.
+        let text = made(700, 400, |x, y| if (x / 3 + y / 9) % 7 == 0 && x % 11 < 6 { [(x % 90) as u8, 20, 30] } else { [250, 250, 250] });
+        let photo = made(300, 200, |x, y| [(x * 5 + y * 3 + (x * y) % 17) as u8, (x * 2 + y * 7) as u8, (x * y / 3) as u8]);
+        let sizes = [&text, &photo].map(|p| round_trip(p).2);
+        assert!(sizes[0] < text.rgb.len() / 20, "{sizes:?}");
+        // A palette of a few colours gets the same.
+        let flat = made(700, 400, |x, y| if (x / 50 + y / 40) % 2 == 0 { [255, 255, 255] } else { [0, 120, 215] });
+        assert_eq!(round_trip(&flat).0, png::ColorType::Indexed);
+    }
+
+    #[test]
+    fn a_picture_without_pixels_is_an_error() {
+        let picture = Picture { width: 0, height: 5, rgb: Vec::new(), dpi: None };
+        assert!(encode(&picture, &mut Vec::new(), ImageFormat::Png, 90).is_err());
+    }
+
+    #[test]
+    fn a_palette_picture_says_how_large_it_was_too() {
+        let image = Bitmap::new(4, 4); // one colour
+        let mut bytes = Vec::new();
+        encode(&Picture::new(&image, image.bounds()).with_scale(2.0), &mut bytes, ImageFormat::Png, 90).unwrap();
+        let reader = png::Decoder::new(io::Cursor::new(bytes)).read_info().unwrap();
+        assert_eq!(reader.info().color_type, png::ColorType::Indexed);
+        assert_eq!(reader.info().pixel_dims.map(|d| (d.xppu, d.yppu)), Some((5669, 5669)));
     }
 
     #[test]
