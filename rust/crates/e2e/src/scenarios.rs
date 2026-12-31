@@ -4,7 +4,7 @@
 mod pictures;
 mod pins;
 mod videos;
-mod windows;
+pub mod windows;
 
 use crate::feature::Feature;
 use crate::stage::{Done, Stage};

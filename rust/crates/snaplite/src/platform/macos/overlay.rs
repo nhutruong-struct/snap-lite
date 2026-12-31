@@ -23,7 +23,7 @@ use super::clipboard::{self, Content};
 use super::event_loop::{self, Timer};
 use super::keys::Press;
 use super::regions::Accessibility;
-use super::screen::{self, Displays};
+use super::screen::{self, Displays, Rest};
 use super::view::{self, At, Mouse, Owner, Panel, Typing, View};
 use super::{app, dialog, files, local_time, pin, scroll_capture, trim_memory};
 use crate::export::Picture;
@@ -64,6 +64,8 @@ struct Window {
     /// Showing the overlay comes first; looking for regions would only slow that down.
     first_request: Option<(AppWindow, Point)>,
     is_shown: bool,
+    /// The displays whose picture is still to come. Their panels are shown once it is there.
+    rest: Rest,
 }
 
 thread_local! {
@@ -92,11 +94,13 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     if is_open() {
         return Ok(());
     }
-    trace::start("capture");
+    trace::go_on("open overlay");
     let displays = Displays::now();
     let area = displays.bounds();
     let mut settings = settings(|s| s.clone());
-    let image = screen::capture(&displays, settings.capture_cursor)?;
+    let mouse = screen::mouse(&displays);
+    let first = displays.0.iter().position(|d| d.pixels.contains(mouse)).map(|i| (i, rest_came as fn()));
+    let (image, rest) = screen::capture_first(&displays, settings.capture_cursor, first)?;
     trace::mark("captured");
     let windows = screen::windows(&displays, area);
     trace::mark(&format!("{} windows found", windows.len()));
@@ -128,13 +132,17 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
         panel.setHasShadow(false);
         Part { panel, view, place }
     };
+    trace::mark("overlay made");
     let parts: Vec<Part> = displays.0.iter().map(|d| cover(d.pixels)).collect();
-    let mouse = screen::mouse(&displays);
-    let panels: Vec<_> = parts.iter().map(|p| (p.panel.clone(), p.place.offset(area.l, area.t).contains(mouse))).collect();
+    trace::mark("panels made");
+    // Those of the other displays come once their pictures are there.
+    let panels = parts.iter().enumerate().filter(|(i, _)| !rest.waits_for(*i));
+    let panels: Vec<_> = panels.map(|(_, p)| (p.panel.clone(), p.place.offset(area.l, area.t).contains(mouse))).collect();
     let number = COUNT.get() + 1;
     COUNT.set(number);
     let (finder, first_request) = (None, None);
-    CURRENT.set(Some(Window { purpose, displays, screen: area, overlay, parts, number, finder, first_request, is_shown: false }));
+    let window = Window { purpose, displays, screen: area, overlay, parts, number, finder, first_request, is_shown: false, rest };
+    CURRENT.set(Some(window));
     IS_OPEN.set(true);
     // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
     act_on_input(|o, screen| o.mouse_move(Point::new(mouse.x - screen.l, mouse.y - screen.t), false));
@@ -158,6 +166,30 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     show_cursor();
     blink();
     Ok(())
+}
+
+/// The picture of another display has come.
+fn rest_came() {
+    show_displays(with(|w| w.rest.take_arrived()).unwrap_or_default());
+}
+
+/// Before anything the user does: it may draw on the picture, save or copy it, which needs all of it.
+fn finish_picture() {
+    show_displays(with(|w| w.rest.finish()).unwrap_or_default());
+}
+
+fn show_displays(numbers: Vec<usize>) {
+    let parts = with(|w| numbers.iter().filter_map(|&i| w.parts.get(i)).map(|p| (p.panel.clone(), p.view.clone(), p.place)).collect());
+    let parts: Vec<_> = parts.unwrap_or_default();
+    for (panel, view, place) in &parts {
+        view.repaint(Rect::from_size(0, 0, place.width(), place.height()));
+        panel.orderFrontRegardless();
+        panel.displayIfNeeded();
+    }
+    if !parts.is_empty() {
+        CATransaction::flush();
+        trace::mark("another display visible");
+    }
 }
 
 fn blink() {
@@ -402,6 +434,9 @@ impl Owner for Shown {
     fn mouse(&self, what: Mouse, at: At) {
         // Not in pixels of the view: while dragging, events go to the panel where the button went down.
         let Some(pixel) = with(|w| w.displays.pixel_at(at.screen)) else { return };
+        if !matches!(what, Mouse::Move | Mouse::Left) {
+            finish_picture();
+        }
         act_on_input(|o, screen| {
             let p = Point::new(pixel.x - screen.l, pixel.y - screen.t);
             match what {
@@ -420,6 +455,7 @@ impl Owner for Shown {
         if press.is_repeated && !Overlay::repeats(key, press.held.command) {
             return false;
         }
+        finish_picture();
         act_on_input(|o, _| o.key_down(key, press.held)) == Some(true)
     }
 

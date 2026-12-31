@@ -107,7 +107,15 @@ pub fn open_video_folder() -> &'static str {
 }
 // Only on macOS, where the user has to allow both of these.
 pub fn recognize_parts() -> &'static str {
-    t("Recognize the parts of windows…", "Nhận diện vùng trong cửa sổ…", "ウィンドウ内の領域を認識…")
+    t("Allow recognizing parts of windows…", "Cho phép nhận diện vùng trong cửa sổ…", "ウィンドウ内の領域の認識を許可…")
+}
+/// Shown while System Settings opens at the list where it is allowed. Since macOS 27.3 asking no longer puts SnapLite in that list.
+pub fn parts_how_to_allow() -> &'static str {
+    t(
+        "Recognize the parts of windows\nTurn on SnapLite on the page that System Settings shows now. If it is not in the list, add it with +.",
+        "Nhận diện vùng trong cửa sổ\nHãy bật SnapLite ở trang System Settings vừa mở. Nếu SnapLite chưa có trong danh sách, bấm + để thêm.",
+        "ウィンドウ内の領域の認識\nいま開いたシステム設定のページで SnapLite をオンにしてください。一覧にない場合は + で追加してください。",
+    )
 }
 pub fn parts_not_allowed() -> &'static str {
     t("Parts of windows are not recognized yet", "Chưa nhận diện được vùng trong cửa sổ", "ウィンドウ内の領域はまだ認識できません")

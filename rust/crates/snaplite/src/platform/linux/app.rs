@@ -212,7 +212,13 @@ pub fn try_capture() {
 }
 
 fn after_fading(work: fn()) {
-    LATER_TIMER.with(|t| t.start(FADE_TIME, work));
+    trace::start("after a click: waiting for the menu or the window to fade out");
+    LATER_TIMER.with(|t| {
+        t.start(FADE_TIME, move || {
+            trace::go_on("waited");
+            work();
+        })
+    });
 }
 
 fn capture_region() {
@@ -326,6 +332,7 @@ fn report_saved() {
 // ---- shortcuts
 
 fn on_shortcut(shortcut: Shortcut) {
+    trace::start(&format!("shortcut: {shortcut:?}"));
     match shortcut {
         Shortcut::Region => capture_region(),
         Shortcut::Screen => capture_screen(settings(|s| s.include_taskbar)),

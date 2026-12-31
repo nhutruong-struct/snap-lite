@@ -1,17 +1,18 @@
 //! The icon in the menu bar. A click opens its menu; while recording it stops, and a right click opens the menu.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
-use objc2::{MainThreadOnly, define_class, msg_send, sel};
+use objc2::{MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuDelegate, NSMenuItem, NSSquareStatusItemLength,
+    NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuDelegate, NSMenuItem, NSSquareStatusItemLength,
     NSStatusBar, NSStatusItem,
 };
 use objc2_foundation::{NSObjectProtocol, NSString};
 use snaplite_core::icons::Glyph;
 
+use super::event_loop::Timer;
 use super::{app, main_thread, menu};
 
 /// The height of an icon in the menu bar with the space around it, in points. What is drawn takes about 16 of them, as much as
@@ -31,7 +32,29 @@ define_class!(
         /// The menu is about to open.
         #[unsafe(method(menuNeedsUpdate:))]
         fn fill(&self, menu: &NSMenu) {
+            app::on_menu_opening();
             menu::fill(menu, &app::menu(), self, sel!(choose:));
+        }
+
+        #[unsafe(method(menu:willHighlightItem:))]
+        fn highlight(&self, _: &NSMenu, entry: Option<&NSMenuItem>) {
+            app::on_menu_highlight(entry.filter(|e| e.isEnabled()).map_or(0, |e| e.tag()));
+        }
+
+        /// macOS sends a choice only once the menu has faded out, a quarter of a second after the click, and the menu keeps the
+        /// events to itself meanwhile. So the mouse button is looked at while the menu is open.
+        #[unsafe(method(menuWillOpen:))]
+        fn opened(&self, menu: &NSMenu) {
+            OPEN.set(Some(menu.retain()));
+            WAS_DOWN.set(NSEvent::pressedMouseButtons() & 1 != 0);
+            PRESSED_ON.set(0);
+            watch_clicks();
+        }
+
+        #[unsafe(method(menuDidClose:))]
+        fn closed(&self, _: &NSMenu) {
+            OPEN.take();
+            WATCH.with(Timer::stop);
         }
     }
 
@@ -60,7 +83,37 @@ struct Tray {
     _target: Retained<Target>,
 }
 
-thread_local!(static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) });
+thread_local! {
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+    /// The menu while it is open.
+    static OPEN: RefCell<Option<Retained<NSMenu>>> = const { RefCell::new(None) };
+    static WATCH: Timer = const { Timer::new() };
+    static WAS_DOWN: Cell<bool> = const { Cell::new(false) };
+    /// The entry under the mouse when the button was last seen down.
+    static PRESSED_ON: Cell<isize> = const { Cell::new(0) };
+}
+
+/// How often the mouse button is looked at while the menu is open, in milliseconds.
+const LOOK_MS: u32 = 10;
+
+/// Once the button goes up on an entry that captures, the menu is closed without fading, and the capture begins.
+fn watch_clicks() {
+    WATCH.with(|t| {
+        t.start(LOOK_MS, || {
+            let Some(menu) = OPEN.with_borrow(Clone::clone) else { return };
+            let is_down = NSEvent::pressedMouseButtons() & 1 != 0;
+            let is_up_now = WAS_DOWN.replace(is_down) && !is_down;
+            // What is under the mouse while the button is held: once it goes up, the menu lets go of the entry by itself.
+            let entry = menu.highlightedItem().filter(|e| e.isEnabled()).map_or(0, |e| e.tag());
+            let held = if is_down { PRESSED_ON.replace(entry) } else { PRESSED_ON.get() };
+            if is_up_now && app::on_menu_click(if held != 0 { held } else { entry }) {
+                menu.cancelTrackingWithoutAnimation();
+                return;
+            }
+            watch_clicks();
+        });
+    });
+}
 
 fn create() -> Tray {
     let thread = main_thread();

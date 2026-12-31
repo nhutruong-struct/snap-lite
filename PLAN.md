@@ -290,7 +290,8 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 - **Letters are shortcuts while nothing is typed.** Then keep them away from the input method, or Telex and Japanese swallow them. While typing, everything goes through `interpretKeyEvents:`.
 - Tools such as OpenKey and EVKey correct a word by sending backspaces and then a key event that carries a text of its own. Take the text of such an event, never the letter of its key code.
 - Letters for shortcuts come from `charactersIgnoringModifiers`; if that is not a Latin letter, from the key code.
-- The menu of the icon fades out. Wait as `FADE_TIME` in `linux/app.rs` does before a capture.
+- **The menu of the icon sends its choice only once it has faded out**, 231 to 239 ms after the click on macOS 27 (14 captures, from the log of the system), and `menuDidClose:` comes only then too. While it is open it keeps the events to itself: a local event monitor hears nothing. So `tray.rs` looks at `NSEvent.pressedMouseButtons` every 10 ms while the menu is open, and remembers the entry under the mouse while the button is held, as the menu lets go of it on release. On release over an entry that captures it calls `cancelTrackingWithoutAnimation` and begins at once. The picture leaves the windows of the menu, which are SnapLite's own, out (`screen::prepare_without`, made when the mouse first comes to such an entry). Open the overlay only on the next turn of the loop, never inside the action of the menu: AppKit then gives the keys back to the window that had them, and Escape no longer reaches the overlay.
+- **Asking for Accessibility shows nothing** once SnapLite is in the list or the user said no: `AXIsProcessTrustedWithOptions` with the prompt is dropped (`phase=recentlyDenied` in the log of `universalAccessAuthWarn`). Since macOS 27.3 it is dropped even the first time (`phase=notEntitled`, then SnapLite lands in `axAuthWarnRecentlyDeniedApplications` of `com.apple.universalaccess`, which `tccutil reset` leaves alone), and SnapLite no longer appears in the list by itself: the page is now called System & App Protection Override, and the user adds SnapLite with +, then picks the whole Mac or some apps. `AXIsProcessTrusted` says yes as soon as one app is allowed; `regions::are_allowed` asks with `kAXTrustedCheckOptionTargetBundleIdentifier` set to `kAXTrustedCheckTargetAllApplications` (27.3 and later, looked up with `dlsym`), which is also the only way left that may still bring up the dialog of macOS. It does not once the user chose some apps (`srcReason=enrolledPerTarget`). So always open the page (the anchor `Privacy_Accessibility` still leads there on 27.3), and say to switch SnapLite on or add it with +. macOS posts `com.apple.accessibility.api` when the list changes; `app.rs` asks again 500 ms later and updates the start window, and the menu asks each time it opens. Checked on 27.3: the new answer came 0.6 s after a change, without a restart.
 
 **Pictures and videos**
 
@@ -461,12 +462,15 @@ Measured on 2026-12-25 on an Apple silicon Mac with macOS 27.3.1 and two display
 | Program | ≤ 5 MB | 1.4 MB | `wc -c` of the release build |
 | Memory while waiting | ≤ 20 MB | 13 MB after start at login; 25 to 31 MB once a window or an overlay was open | `footprint SnapLite` |
 | CPU while waiting | 0 | 10 ms in 20 s, in which `footprint` stopped it twice | `ps -o time` before and after 20 s |
-| Shortcut to overlay | ≤ 150 ms | 114 to 140 ms, 173 to 202 ms for the first after the start | `trace.rs`, "overlay visible" |
+| Shortcut to overlay | ≤ 150 ms | 96 to 143 ms; 190 ms after 20 s of rest, 211 to 220 ms for the first after the start (2026-12-31, two displays of 4096×2304 and 3024×1964; 2.0.1 took 147 to 299 ms there) | `trace.rs`, "overlay visible" |
+| Click in the menu to overlay | ≤ 250 ms | 94 to 169 ms from the release of the button, plus up to 10 ms until it is seen (2026-12-31, 5 captures); 2.0.1: 600 to 730 ms, as it waited for the menu to fade and then 250 ms more | `trace.rs`, "menu: clicked" to "overlay visible"; the log of the system for 2.0.1 |
 | Repaint while dragging | ≤ 4 ms | 4.2 to 4.5 ms on average, the first full paints included; 15 ms at most | `trace.rs` |
 | Frames lost, 1080p at 30 fps, 30 s | ≤ 1% | 0 of 902 | `trace.rs`, "slots skipped" |
 | CPU of the recorder, 1080p30 with sound | – | 2.4 s in 30 s, 8% of a core; 61 MB | `ps -o time` |
 
 The first capture and the repaints miss their targets by a little. Both were measured on two displays with 15 million pixels.
+
+**Capturing.** ScreenCaptureKit takes one display after the other, even when asked for all at once: 38 to 44 ms a display while it is warm, both together 68 to 107 ms. After some 15 s of rest each call costs 80 to 90 ms more, even for 16×16 pixels, and a small capture beforehand does not change that. So `overlay.rs` asks for the display with the mouse first, shows the overlay there, and puts the others in as their pictures come (`screen::capture_first`), 30 to 110 ms later. The first key or click waits for all of them, as it may draw on the picture or save it.
 
 `trace.rs` writes to the file that `SNAPLITE_TRACE` names: `open --env SNAPLITE_TRACE=/tmp/snaplite.txt SnapLite.app`.
 

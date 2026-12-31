@@ -6,8 +6,8 @@ use std::thread::{self, JoinHandle};
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, ProtocolObject};
-use objc2::{MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSApplication, NSApplicationDelegate};
+use objc2::{MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSWorkspace, NSWorkspaceDidWakeNotification};
 use objc2_foundation::{NSNotification, NSObjectProtocol};
 use snaplite_core::app::hotkey::Hotkey;
 use snaplite_core::app::settings::ImageFormat;
@@ -31,12 +31,18 @@ use super::{
     scroll_capture, settings_window, single_instance, tray, trim_memory,
 };
 use crate::export::{self, Picture};
-use crate::settings_layout::{Desktop, Page};
+use crate::settings_layout::{Desktop, Page, Permission};
 use crate::state::{self, settings};
 use crate::{error_log, recording_control as control, trace, update};
 
-/// Long enough for a menu or a window to fade out, or it would be in the picture.
-const FADE_TIME: u32 = 250;
+/// How often to look whether a menu or a window that SnapLite closed is still on the screen, and for how long at most. It would be
+/// in the picture.
+const LOOK_MS: u32 = 10;
+const LOOKS: u32 = 50;
+/// Once it is gone, until the display surely shows that.
+const FRAME_MS: u32 = 17;
+/// From the news that the list of Accessibility changed until macOS answers the new way.
+const PERMISSION_DELAY: u32 = 500;
 /// Seconds to open a menu or arrange windows before the screen is captured.
 const LATER_SECONDS: i32 = 5;
 
@@ -66,7 +72,34 @@ thread_local! {
     /// The shortcuts that cannot be had, or an empty text.
     static TAKEN: RefCell<String> = const { RefCell::new(String::new()) };
     static LATER_TIMER: Timer = const { Timer::new() };
+    static PERMISSION_TIMER: Timer = const { Timer::new() };
     static IS_CAPTURING: Cell<bool> = const { Cell::new(false) };
+    static MENU: RefCell<OpenMenu> = const { RefCell::new(OpenMenu::new()) };
+}
+
+/// What is known of the menu of the icon while it is open and right after.
+struct OpenMenu {
+    /// The windows of SnapLite before it opened. Those that came since are its own.
+    before: Vec<u32>,
+    /// Whether a picture without it is being prepared.
+    is_prepared: bool,
+    /// What was begun on the click, before macOS sent the choice.
+    early: Option<isize>,
+    /// Whether macOS has sent the choice.
+    has_chosen: bool,
+}
+
+impl OpenMenu {
+    const fn new() -> Self {
+        Self { before: Vec::new(), is_prepared: false, early: None, has_chosen: false }
+    }
+
+    /// Its windows that are on the screen now.
+    fn windows(&self) -> Vec<u32> {
+        let mut all = screen::own_windows();
+        all.retain(|w| !self.before.contains(w));
+        all
+    }
 }
 
 define_class!(
@@ -116,6 +149,18 @@ define_class!(
             show_start_window();
         }
 
+        /// After sleep macOS may have forgotten what it said about the screen; asking anew would make the next capture late.
+        #[unsafe(method(didWake:))]
+        fn did_wake(&self, _: &NSNotification) {
+            get_ready();
+        }
+
+        /// Recognizing parts of windows was allowed or taken back in System Settings.
+        #[unsafe(method(accessibilityChanged:))]
+        fn accessibility_changed(&self, _: &NSNotification) {
+            PERMISSION_TIMER.with(|t| t.start(PERMISSION_DELAY, || settings_window::refresh(desktop())));
+        }
+
         /// A newer copy takes over.
         #[unsafe(method(exitForOther:))]
         fn exit_for_other(&self, _: &NSNotification) {
@@ -137,6 +182,12 @@ pub fn run() {
     let app = NSApplication::sharedApplication(thread);
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     single_instance::listen(&delegate);
+    permission::listen(&delegate);
+    // SAFETY: the delegate has this method, and lives as long as the program.
+    unsafe {
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        center.addObserver_selector_name_object(&delegate, sel!(didWake:), Some(NSWorkspaceDidWakeNotification), None);
+    }
     app.run();
 }
 
@@ -227,12 +278,29 @@ pub fn on_settings_saved() {
 
 /// The first capture of a new user, from the start window.
 pub fn try_capture() {
-    settings_window::close_start();
-    after_fading(capture_region);
+    trace::start("start window: capture");
+    let window = settings_window::close_start();
+    once_gone(window.into_iter().collect(), capture_region);
 }
 
-fn after_fading(work: fn()) {
-    LATER_TIMER.with(|t| t.start(FADE_TIME, work));
+/// Does `work` as soon as macOS no longer shows these windows, or at once if the picture can leave them out. Nothing waits for a fixed
+/// time: a menu of the icon has faded out by the time its choice arrives.
+fn once_gone(windows: Vec<u32>, work: fn()) {
+    LATER_TIMER.with(Timer::stop);
+    if screen::leave_out(windows.clone()) {
+        trace::mark(if windows.is_empty() { "nothing to wait for" } else { "the menu is left out" });
+        work();
+        return screen::leave_nothing_out();
+    }
+    look(windows, work, 1);
+}
+
+fn look(windows: Vec<u32>, work: fn(), times: u32) {
+    if screen::are_gone(&windows) || times > LOOKS {
+        trace::mark(&format!("gone after {times} looks"));
+        return LATER_TIMER.with(|t| t.start(FRAME_MS, work));
+    }
+    LATER_TIMER.with(|t| t.start(LOOK_MS, move || look(windows, work, times + 1)));
 }
 
 /// Returns false, and has macOS ask the user, when it does not show SnapLite the screen.
@@ -358,6 +426,7 @@ fn report_saved() {
 // ---- shortcuts
 
 fn on_shortcut(shortcut: Shortcut) {
+    trace::start(&format!("shortcut: {shortcut:?}"));
     match shortcut {
         Shortcut::Region => capture_region(),
         Shortcut::Screen => capture_screen(settings(|s| s.include_taskbar)),
@@ -448,6 +517,60 @@ pub fn on_stop_click() {
     }
 }
 
+/// Right before the menu of the icon opens.
+pub fn on_menu_opening() {
+    MENU.set(OpenMenu { before: screen::own_windows(), ..OpenMenu::new() });
+    screen::leave_nothing_out();
+    // macOS may have forgotten what it said long ago, or before the Mac slept.
+    if !overlay::is_open() && permission::sees_screen() {
+        screen::prepare();
+    }
+}
+
+/// Entries that capture at once.
+fn captures(id: isize) -> bool {
+    [AREA, SCREEN_WITH_TASKBAR, SCREEN_WITHOUT].contains(&id)
+}
+
+/// The mouse came to an entry, or left them all (0). The menu is on the screen by now.
+pub fn on_menu_highlight(id: isize) {
+    let menu = MENU.with_borrow_mut(|m| {
+        let is_first = captures(id) && !std::mem::replace(&mut m.is_prepared, true);
+        is_first.then(|| m.windows())
+    });
+    if let Some(menu) = menu.filter(|m| !m.is_empty())
+        && permission::sees_screen()
+    {
+        screen::prepare_without(menu);
+    }
+}
+
+/// A click or Return on an entry of the open menu. AppKit would let the menu fade out for a quarter of a second and send the
+/// choice only then. Returns whether the capture begins now; the caller then closes the menu without fading.
+pub fn on_menu_click(id: isize) -> bool {
+    let menu = MENU.with_borrow_mut(|m| {
+        let is_now = captures(id) && !m.has_chosen && !overlay::is_open();
+        is_now.then(|| {
+            m.early = Some(id);
+            m.windows()
+        })
+    });
+    let Some(menu) = menu else { return false };
+    trace::start(&format!("menu: clicked {id}"));
+    // Once AppKit is done with the menu, which gives the keys back to the window that had them.
+    event_loop::post(move || start_capture(id, menu));
+    true
+}
+
+fn start_capture(id: isize, menu: Vec<u32>) {
+    match id {
+        AREA => once_gone(menu, capture_region),
+        SCREEN_WITH_TASKBAR => once_gone(menu, || capture_screen(true)),
+        SCREEN_WITHOUT => once_gone(menu, || capture_screen(false)),
+        _ => {}
+    }
+}
+
 pub fn menu() -> Vec<Entry> {
     let s = settings(|s| s.clone());
     let entry = |id, text: &str, icon, key: Hotkey| Entry::new(id, text, Some(icon)).key(key);
@@ -489,20 +612,26 @@ pub fn menu() -> Vec<Entry> {
 
 /// An entry of the menu was clicked.
 pub fn choose(id: isize) {
-    if overlay::is_open() {
-        return;
+    if captures(id) || id == RECORDING {
+        trace::go_on(&format!("menu: chose {id}"));
     }
+    let (early, menu) = MENU.with_borrow_mut(|m| {
+        m.has_chosen = true;
+        (m.early.take(), m.windows())
+    });
+    if early == Some(id) || overlay::is_open() {
+        return; // it began on the click
+    }
+    // Not yet: when AppKit is done with the choice it gives the keys back to the window that had them, and the overlay had none.
     match id {
-        AREA => after_fading(capture_region),
+        AREA | SCREEN_WITH_TASKBAR | SCREEN_WITHOUT => event_loop::post(move || start_capture(id, menu)),
         LATER => capture_later(),
-        SCREEN_WITH_TASKBAR => after_fading(|| capture_screen(true)),
-        SCREEN_WITHOUT => after_fading(|| capture_screen(false)),
         RECORDING if control::is_recording() => control::toggle(),
-        RECORDING => after_fading(record),
+        RECORDING => event_loop::post(move || once_gone(menu, record)),
         PAUSING => control::toggle_pause(),
         FOLDER => files::open_folder(&settings(|s| s.save_folder.clone())),
         VIDEO_FOLDER => files::open_folder(&settings(|s| s.video_folder.clone())),
-        PARTS => _ = regions::are_allowed(true),
+        PARTS => permission::ask(Permission::Parts),
         SETTINGS => open_settings(Page::Pictures),
         ABOUT => open_settings(Page::About),
         EXIT => exit(),
