@@ -354,6 +354,9 @@ pub fn undo() -> &'static str {
         t("Undo (Ctrl+Z)", "Hoàn tác (Ctrl+Z)", "元に戻す (Ctrl+Z)")
     }
 }
+pub fn delete_mark() -> &'static str {
+    if MAC { t("Delete (⌫)", "Xóa (⌫)", "削除 (⌫)") } else { t("Delete (Del)", "Xóa (Del)", "削除 (Del)") }
+}
 pub fn redo() -> &'static str {
     if MAC {
         t("Redo (⇧⌘Z)", "Làm lại (⇧⌘Z)", "やり直し (⇧⌘Z)")

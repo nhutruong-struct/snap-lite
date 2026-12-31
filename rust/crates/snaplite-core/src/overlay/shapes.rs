@@ -94,6 +94,24 @@ impl Shape {
         }
     }
 
+    /// The same pixels as [`Self::bounds`], in a few rectangles: the four sides of a large box, whose middle it does not touch.
+    pub fn parts(&self) -> Vec<Rect> {
+        let r = self.bounds();
+        if let Self::Stretched { form: Form::Box, width, .. } = self {
+            let side = 2 * ((width / 2.0) as i32 + 3);
+            if r.width() > 4 * side && r.height() > 4 * side {
+                let middle = Rect { t: r.t + side, b: r.b - side, ..r };
+                return vec![
+                    Rect { b: r.t + side, ..r },
+                    Rect { t: r.b - side, ..r },
+                    Rect { r: r.l + side, ..middle },
+                    Rect { l: r.r - side, ..middle },
+                ];
+            }
+        }
+        vec![r]
+    }
+
     /// Follows the mouse while the button is down. Returns the area that has to be repainted.
     ///
     /// `constrain` snaps lines to 45° and makes boxes square.
@@ -126,6 +144,56 @@ impl Shape {
         match self {
             Self::Stretched { from, to, .. } => (to.x - from.x).abs() > 2 || (to.y - from.y).abs() > 2,
             _ => true,
+        }
+    }
+
+    /// Moves all of it.
+    pub fn offset(&mut self, dx: i32, dy: i32) {
+        let by = |p: &mut Point| *p = Point::new(p.x + dx, p.y + dy);
+        match self {
+            Self::Stroke { points, .. } => points.iter_mut().for_each(by),
+            Self::Stretched { from, to, .. } => {
+                by(from);
+                by(to);
+            }
+            Self::Step { center, .. } | Self::Mark { center, .. } => by(center),
+            Self::Text { position, .. } => by(position),
+        }
+    }
+
+    /// Whether a point is on what is drawn, or within `tolerance` of it. A box or an ellipse is hit at its line, not in the
+    /// empty middle; what is filled, anywhere.
+    pub fn hit(&self, p: Point, tolerance: f32) -> bool {
+        let q = PointF::from(p);
+        match self {
+            Self::Stroke { points, width, .. } => {
+                let reach = width / 2.0 + tolerance;
+                match points.as_slice() {
+                    [one] => distance(q, PointF::from(*one)) <= reach,
+                    _ => points.windows(2).any(|pair| to_segment(q, pair[0].into(), pair[1].into()) <= reach),
+                }
+            }
+            Self::Stretched { form, from, to, width, .. } => {
+                let (a, b, reach) = (PointF::from(*from), PointF::from(*to), width / 2.0 + tolerance);
+                let (l, t) = (a.x.min(b.x), a.y.min(b.y));
+                let (w, h) = ((b.x - a.x).abs(), (b.y - a.y).abs());
+                match form {
+                    Form::Line => to_segment(q, a, b) <= reach,
+                    Form::Arrow => to_segment(q, a, b) <= reach || in_triangle(q, &arrow_head(*from, *to, *width), tolerance),
+                    Form::Box => to_box(q, l, t, w, h) <= reach,
+                    Form::Ellipse => to_ellipse(q, l + w / 2.0, t + h / 2.0, w / 2.0, h / 2.0) <= reach,
+                    Form::Pixelate { .. } => Rect::spanning(*from, *to).inflate(tolerance as i32).contains(p),
+                }
+            }
+            Self::Step { center, radius, .. } => distance(q, PointF::from(*center)) <= radius + ring_width(*radius) / 2.0 + tolerance,
+            Self::Mark { center, size, .. } => {
+                let reach = size + tolerance;
+                (p.x - center.x).abs() as f32 <= reach && (p.y - center.y).abs() as f32 <= reach
+            }
+            Self::Text { position, text, size, .. } => {
+                let (w, h) = text::measure(text, Font::typed(*size));
+                Rect::from_size(position.x, position.y, w, h).inflate(tolerance as i32).contains(p)
+            }
         }
     }
 
@@ -203,15 +271,61 @@ fn draw_stretched(s: &mut Surface, form: Form, from: Point, to: Point, color: u3
         Form::Arrow if length >= 1.0 => {
             let (ux, uy) = (dx / length, dy / length);
             let head = head_length(width).min(length);
-            let half = head * 0.45;
             let (bx, by) = (to.x as f32 - ux * head, to.y as f32 - uy * head);
             if length > head {
                 g.lines(color, width, &[from.into(), PointF::new(bx + ux * head * 0.3, by + uy * head * 0.3)]);
             }
-            g.fill_polygon(color, &[to.into(), PointF::new(bx - uy * half, by + ux * half), PointF::new(bx + uy * half, by - ux * half)]);
+            g.fill_polygon(color, &arrow_head(from, to, width));
         }
         _ => g.lines(color, width, &[from.into(), to.into()]),
     }
+}
+
+/// The tip, then the two corners at the back.
+fn arrow_head(from: Point, to: Point, width: f32) -> [PointF; 3] {
+    let (dx, dy) = ((to.x - from.x) as f32, (to.y - from.y) as f32);
+    let length = dx.hypot(dy).max(1.0);
+    let (ux, uy) = (dx / length, dy / length);
+    let head = head_length(width).min(length);
+    let half = head * 0.45;
+    let (bx, by) = (to.x as f32 - ux * head, to.y as f32 - uy * head);
+    [to.into(), PointF::new(bx - uy * half, by + ux * half), PointF::new(bx + uy * half, by - ux * half)]
+}
+
+fn distance(a: PointF, b: PointF) -> f32 {
+    (a.x - b.x).hypot(a.y - b.y)
+}
+
+fn to_segment(p: PointF, a: PointF, b: PointF) -> f32 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length = dx * dx + dy * dy;
+    let along = if length == 0.0 { 0.0 } else { (((p.x - a.x) * dx + (p.y - a.y) * dy) / length).clamp(0.0, 1.0) };
+    distance(p, PointF::new(a.x + along * dx, a.y + along * dy))
+}
+
+/// To the outline of a rectangle, from inside as from outside.
+fn to_box(p: PointF, l: f32, t: f32, w: f32, h: f32) -> f32 {
+    let (r, b) = (l + w, t + h);
+    let corners = [PointF::new(l, t), PointF::new(r, t), PointF::new(r, b), PointF::new(l, b)];
+    (0..4).map(|i| to_segment(p, corners[i], corners[(i + 1) % 4])).fold(f32::MAX, f32::min)
+}
+
+/// To the outline of an ellipse, as a polygon of many sides: off by less than two pixels on the largest screens.
+fn to_ellipse(p: PointF, cx: f32, cy: f32, rx: f32, ry: f32) -> f32 {
+    const SIDES: usize = 96;
+    let at = |i: usize| {
+        let (sin, cos) = (i as f32 * std::f32::consts::TAU / SIDES as f32).sin_cos();
+        PointF::new(cx + rx * cos, cy + ry * sin)
+    };
+    (0..SIDES).map(|i| to_segment(p, at(i), at(i + 1))).fold(f32::MAX, f32::min)
+}
+
+fn in_triangle(p: PointF, corners: &[PointF; 3], tolerance: f32) -> bool {
+    let side = |a: PointF, b: PointF| (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    let [a, b, c] = *corners;
+    let signs = [side(a, b), side(b, c), side(c, a)];
+    let inside = signs.iter().all(|&s| s >= 0.0) || signs.iter().all(|&s| s <= 0.0);
+    inside || (0..3).any(|i| to_segment(p, corners[i], corners[(i + 1) % 3]) <= tolerance)
 }
 
 fn ring_width(radius: f32) -> f32 {
@@ -320,6 +434,54 @@ mod tests {
                     .filter(|(_, p)| **p != PAPER)
                     .fold(Rect::default(), |all, (i, _)| all.union(Rect::at(Point::new(i as i32 % 1100, i as i32 / 1100))));
                 assert!(!touched.is_empty() && shape.bounds().contains_rect(touched), "{touched:?} is outside of {shape:?}");
+                let parts = shape.parts();
+                let outside = picture.iter().enumerate().find(|(i, p)| {
+                    let at = Point::new(*i as i32 % 1100, *i as i32 / 1100);
+                    **p != PAPER && !parts.iter().any(|r| r.contains(at))
+                });
+                assert!(outside.is_none(), "{outside:?} is in none of {parts:?} of {shape:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_mark_is_hit_on_what_is_drawn_and_a_little_around_it() {
+        let stretched = |form: Form, to: Point| {
+            let mut shape = Shape::stretched(form, Point::new(100, 100), COLOR, 4.0);
+            shape.drag_to(to, false);
+            shape
+        };
+        const COLOR: u32 = 0xFFFF_0000;
+        let mut stroke = Shape::stroke(Point::new(100, 100), COLOR, 4.0);
+        stroke.drag_to(Point::new(200, 100), false);
+        stroke.drag_to(Point::new(200, 200), false);
+        let text = Shape::Text { position: Point::new(100, 100), text: "Note".into(), color: COLOR, size: 30 };
+        let (w, h) = text::measure("Note", Font::typed(30));
+        let cases = [
+            (stretched(Form::Line, Point::new(300, 100)), vec![(200, 100), (200, 106), (300, 101)], vec![(200, 110), (310, 100)]),
+            (stretched(Form::Box, Point::new(300, 200)), vec![(100, 150), (200, 205), (299, 199)], vec![(200, 150), (90, 150), (200, 212)]),
+            (
+                stretched(Form::Ellipse, Point::new(300, 200)),
+                vec![(100, 150), (200, 100), (300, 152)],
+                vec![(200, 150), (110, 110), (200, 90)],
+            ),
+            (stretched(Form::Arrow, Point::new(300, 100)), vec![(150, 100), (295, 105), (285, 108)], vec![(150, 110), (310, 100)]),
+            (stretched(Form::Pixelate { block: 10 }, Point::new(300, 200)), vec![(200, 150), (100, 100), (303, 203)], vec![(310, 150)]),
+            (stroke, vec![(150, 103), (200, 150), (100, 100)], vec![(150, 150), (210, 100)]),
+            (
+                Shape::Step { center: Point::new(100, 100), number: 1, color: COLOR, radius: 20.0 },
+                vec![(100, 100), (118, 110)],
+                vec![(125, 125)],
+            ),
+            (Shape::Mark { center: Point::new(100, 100), sign: Sign::Tick, size: 20.0 }, vec![(100, 100), (80, 120)], vec![(130, 100)]),
+            (text, vec![(100, 100), (100 + w - 1, 100 + h - 1)], vec![(100 + w + 8, 100), (100, 90)]),
+        ];
+        for (shape, on, off) in cases {
+            for (x, y) in on {
+                assert!(shape.hit(Point::new(x, y), 4.0), "({x}, {y}) is on {shape:?}");
+            }
+            for (x, y) in off {
+                assert!(!shape.hit(Point::new(x, y), 4.0), "({x}, {y}) is not on {shape:?}");
             }
         }
     }

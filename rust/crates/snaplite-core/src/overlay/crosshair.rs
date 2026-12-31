@@ -1,4 +1,4 @@
-//! Two thin dashed lines through the mouse, across the whole monitor, to line up the edges of a selection with what is on the
+//! Two fine dashed lines through the mouse, across the whole monitor, to line up the edges of a selection with what is on the
 //! screen, and a plus where they meet. The plus takes the place of the pointer of the system, which looks different everywhere and
 //! would not keep up with the lines.
 
@@ -25,8 +25,9 @@ impl Crosshair {
         !self.monitor.is_empty()
     }
 
+    /// One pixel of the monitor up to 300 %: fine, but still a whole pixel, so it stays sharp.
     fn thin(&self) -> i32 {
-        (self.scale as i32).max(1)
+        scaled(0.5, self.scale).max(1)
     }
 
     /// The one from the left to the right, and the one from the top to the bottom.

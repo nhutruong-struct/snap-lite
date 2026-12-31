@@ -42,6 +42,7 @@ pub const ALL: &[Scenario] = &[
     case("draw_buttons", "every tool by its button", pictures::draw_with_buttons),
     case("change_tool", "one tool after another by keys, also with a program for typing Vietnamese", pictures::change_tool),
     case("undo", "undo and redo by keys and by buttons", pictures::undo),
+    case("marks", "a drawing chosen, moved and deleted by mouse and keys", pictures::marks),
     case("palette", "another colour and width, kept for the next time", pictures::palette),
     case("text", "typing, several lines, correcting and pasting", pictures::text),
     case("change_area", "moving and resizing the area by mouse and keys", pictures::change_area),

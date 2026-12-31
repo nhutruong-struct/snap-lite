@@ -268,6 +268,29 @@ pub fn undo(s: &mut Stage) -> Done {
     Ok(())
 }
 
+/// A box dragged to another place without a tool, a line chosen with a click while its tool is on and deleted by its key. The
+/// frame and the button of what is chosen are in no copy.
+pub fn marks(s: &mut Stage) -> Done {
+    begin(s)?;
+    s.capture(BOARD)?;
+    let (from, to) = (s.on_screen(field(0).inflate(-60)), field(2).inflate(-60));
+    s.letter('R')?;
+    s.drag(Point::new(from.l, from.t), Point::new(from.r - 1, from.b - 1))?;
+    s.letter('R')?; // no tool: a drag on the box moves it at once
+    let (side, there) = (Point::new(from.l, middle(from).y), s.on_screen(to));
+    s.drag(side, Point::new(side.x + there.l - from.l, side.y + there.t - from.t))?;
+    s.letter('L')?;
+    let line = s.on_screen(field(4).inflate(-60));
+    s.drag(Point::new(line.l, middle(line).y), Point::new(line.r - 1, middle(line).y))?;
+    s.click(middle(line))?;
+    s.key(Key::Delete, NONE)?;
+    let picture = s.copy()?;
+    s.wait_until_overlay_closed()?;
+    let moved = to.inflate(12);
+    picture::expect_scene(&picture, BOARD, &[moved], EXACT)?;
+    expect(picture::count_colored(&picture, BOARD, moved, s.settings.style.color) > 500, "the box is not where it was dragged to")
+}
+
 pub fn palette(s: &mut Stage) -> Done {
     const COLOR: usize = 3;
     const MARKER: usize = 5;
@@ -488,8 +511,8 @@ pub fn color(s: &mut Stage) -> Done {
 pub fn magnifier(s: &mut Stage) -> Done {
     s.show_scene()?;
     let at = Point::new(300, 300);
-    // Where it is shown: beside the mouse.
-    let beside = Rect::from_size(at.x + 60, at.y + 60, 160, 100);
+    // Where it is shown: beside the mouse and above it, out of the way of an area that is dragged down.
+    let beside = Rect::from_size(at.x + 60, at.y - 160, 160, 100);
     for on in [true, false] {
         s.settings.magnifier = on;
         s.start()?;

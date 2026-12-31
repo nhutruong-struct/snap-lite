@@ -991,3 +991,421 @@ fn a_long_picture_is_offered_where_the_screen_can_be_looked_at_again_and_again()
     assert_eq!(s.requests(), []);
     assert!(!s.o.buttons().iter().any(|b| b.id == ButtonId::Scroll));
 }
+
+// ---- the magnifier keeps out of the way
+
+fn lens_covers(s: &Session) -> Rect {
+    s.o.lens.rect.intersect(s.o.selection().inflate(painter::frame_reach(1.0)))
+}
+
+#[test]
+fn before_the_first_point_the_magnifier_is_not_where_the_area_will_be_dragged() {
+    let mut s = Session::new();
+    for x in (0..1280).step_by(40) {
+        for y in (0..800).step_by(40) {
+            s.o.mouse_move(at(x, y), false);
+            let lens = s.o.lens.rect;
+            // Over the start bar there is none; in the top left corner there is no other room.
+            if lens.is_empty() || (x < 300 && y < 200) {
+                continue;
+            }
+            assert!(s.monitor.contains_rect(lens), "({x}, {y}): {lens:?}");
+            assert!(!lens.intersects(Rect { l: x, t: y, ..s.monitor }), "({x}, {y}): {lens:?} is below and to the right");
+        }
+    }
+    let mut s = Session::new();
+    s.o.mouse_move(at(640, 400), false);
+    assert_eq!(s.o.lens.quadrant, magnifier::Quadrant::TopRight);
+}
+
+#[test]
+fn while_dragging_the_magnifier_never_covers_the_area_in_any_direction_or_at_an_edge() {
+    // Down and right, down and left, up and left, up and right; then along the edges, where one of the places is cut off.
+    let free = [(900, 650), (300, 650), (300, 150), (900, 150), (1275, 450), (5, 450), (700, 795), (300, 5), (1000, 795), (1275, 300)];
+    // Into a corner, where every place covers some of the area: there it only has to stay on the monitor and off the mouse.
+    let corners = [(1275, 795), (5, 795), (5, 5), (1275, 5)];
+    for (x, y) in free.into_iter().chain(corners) {
+        let mut s = Session::new();
+        s.o.mouse_down(at(640, 400));
+        for i in 1..=12 {
+            let mouse = at(640 + (x - 640) * i / 12, 400 + (y - 400) * i / 12);
+            s.o.mouse_move(mouse, false);
+            let lens = s.o.lens.rect;
+            assert!(s.monitor.contains_rect(lens), "to ({x}, {y}): {lens:?}");
+            assert!(!lens.intersects(Rect::at(mouse).inflate(5)), "to ({x}, {y}): {lens:?} hides the mouse at {mouse:?}");
+            if free.contains(&(x, y)) {
+                assert!(lens_covers(&s).is_empty(), "to ({x}, {y}): {lens:?} covers {:?}", s.o.selection());
+            }
+        }
+    }
+}
+
+#[test]
+fn the_magnifier_does_not_jump_to_and_fro_while_a_drag_is_nearly_straight() {
+    let mut s = Session::new();
+    s.o.mouse_down(at(640, 200));
+    let mut places = vec![];
+    // Down and to the left, a little more and a little less than the gap to the magnifier.
+    for (i, dx) in [3, 30, 8, 35, 2, 25, 10, 40, 5].into_iter().enumerate() {
+        s.o.mouse_move(at(640 - dx, 400 + i as i32 * 10), false);
+        assert!(lens_covers(&s).is_empty());
+        if places.last() != Some(&s.o.lens.quadrant) {
+            places.push(s.o.lens.quadrant);
+        }
+    }
+    assert_eq!(places, [magnifier::Quadrant::TopRight, magnifier::Quadrant::TopLeft]);
+}
+
+#[test]
+fn the_magnifier_keeps_off_a_selection_whose_edges_are_dragged() {
+    for (x, y, to) in
+        [(300, 400, at(250, 420)), (900, 400, at(950, 380)), (600, 200, at(620, 150)), (600, 600, at(580, 650)), (300, 200, at(330, 240))]
+    {
+        let mut s = Session::new();
+        s.drag(300, 200, 899, 599);
+        s.o.mouse_down(at(x, y));
+        s.o.mouse_move(to, false);
+        assert!(!s.o.lens.rect.is_empty(), "({x}, {y})");
+        assert!(lens_covers(&s).is_empty(), "({x}, {y}): {:?} covers {:?}", s.o.lens.rect, s.o.selection());
+    }
+}
+
+// ---- marks that were drawn can be chosen, moved and deleted
+
+/// The picture with these marks drawn from scratch, one after the other.
+fn from_scratch(shapes: Vec<Shape>) -> Vec<u32> {
+    let mut fresh = Session::new();
+    let mut history = History::default();
+    shapes.into_iter().for_each(|shape| _ = history.apply(&mut fresh.o.image, shape));
+    fresh.pixels()
+}
+
+fn as_drawn(s: &Session) -> bool {
+    s.pixels() == from_scratch(s.o.history.shapes())
+}
+
+/// An area with a box, a highlighter over it, a part hidden over both, an arrow and two numbers.
+fn with_marks() -> Session {
+    let mut s = Session::new();
+    s.drag(40, 60, 1200, 700);
+    s.pick(ButtonId::Box);
+    s.drag(200, 150, 500, 400);
+    s.pick(ButtonId::Marker);
+    s.drag(150, 300, 700, 320);
+    s.pick(ButtonId::Pixelate);
+    s.drag(450, 350, 650, 450);
+    s.pick(ButtonId::Arrow);
+    s.drag(600, 200, 800, 500);
+    s.pick(ButtonId::Step);
+    s.drag(300, 550, 300, 550);
+    s.drag(400, 550, 400, 550);
+    s.o.set_tool(None);
+    assert_eq!(s.o.history.shapes().len(), 6);
+    s
+}
+
+fn steps(s: &Session) -> Vec<i32> {
+    s.o.history.shapes().iter().filter_map(|m| if let Shape::Step { number, .. } = m { Some(*number) } else { None }).collect()
+}
+
+#[test]
+fn a_mark_moves_under_and_over_others_as_if_it_had_been_drawn_there() {
+    let mut s = with_marks();
+    let before = s.pixels();
+    assert!(as_drawn(&s));
+    // The box, by its left side, under the highlighter and what is hidden.
+    let was = s.o.history.shapes()[0].bounds();
+    s.drag(201, 250, 261, 280);
+    assert_eq!(s.o.history.shapes()[0].bounds(), was.offset(60, 30));
+    assert!(as_drawn(&s));
+    let moved = s.pixels();
+    s.command('Z');
+    assert!(s.pixels() == before);
+    s.command('Y');
+    assert!(s.pixels() == moved);
+
+    // What is hidden, onto the arrow and back over the box.
+    s.drag(560, 380, 660, 420);
+    assert!(as_drawn(&s));
+    s.drag(660, 420, 500, 300);
+    assert!(as_drawn(&s));
+    s.command('Z');
+    s.command('Z');
+    assert!(s.pixels() == moved);
+}
+
+#[test]
+fn a_mark_is_deleted_with_its_button_or_a_key_and_comes_back_with_undo() {
+    let mut s = with_marks();
+    let all = s.pixels();
+    let pixelate = s.o.history.mark_at(at(550, 420), 0.0);
+    s.drag(550, 420, 550, 420);
+    assert_eq!(s.o.chosen, pixelate);
+    s.key(Key::Delete);
+    assert_eq!((s.o.chosen, s.o.history.shapes().len()), (None, 5));
+    assert!(as_drawn(&s));
+    s.command('Z');
+    assert!(s.pixels() == all);
+    s.command('Y');
+    assert!(as_drawn(&s) && s.o.history.shapes().len() == 5);
+
+    // Backspace deletes too; the numbers that are left stay as they are, and the next one is after the highest.
+    s.drag(300, 550, 300, 550);
+    s.key(Key::Backspace);
+    assert_eq!(steps(&s), [2]);
+    s.keys("N");
+    s.drag(700, 600, 700, 600);
+    assert_eq!(steps(&s), [2, 3]);
+
+    // The button deletes when it is let go over it, not elsewhere.
+    s.o.set_tool(None);
+    s.drag(700, 600, 700, 600);
+    let button = s.o.delete_button().unwrap();
+    let on = at(button.l + button.width() / 2, button.t + button.height() / 2);
+    s.o.mouse_move(on, false);
+    assert!(s.o.over_delete);
+    assert_eq!(s.o.cursor(), Cursor::Hand);
+    assert_eq!(s.o.tip.text, strings::delete_mark());
+    s.o.mouse_down(on);
+    s.o.mouse_up(at(1000, 650), false);
+    assert_eq!(steps(&s), [2, 3]);
+    s.o.mouse_move(on, false);
+    s.o.mouse_down(on);
+    s.o.mouse_up(on, false);
+    assert_eq!(steps(&s), [2]);
+    assert!(s.o.chosen.is_none() && as_drawn(&s));
+}
+
+#[test]
+fn with_a_tool_a_click_on_a_mark_chooses_it_and_a_drag_from_it_draws() {
+    let mut s = Session::new();
+    s.drag(40, 60, 1200, 700);
+    s.pick(ButtonId::Step);
+    s.drag(300, 300, 300, 300);
+    s.drag(305, 302, 305, 302);
+    assert_eq!(steps(&s), [1]);
+    assert!(s.o.chosen.is_some());
+    // While one is chosen a click elsewhere only lets go of it; the next one stamps.
+    s.drag(600, 300, 600, 300);
+    assert_eq!((steps(&s), s.o.chosen), (vec![1], None));
+    s.drag(600, 300, 600, 300);
+    assert_eq!(steps(&s), [1, 2]);
+
+    // An arrow that starts on a box is drawn, the box stays.
+    s.pick(ButtonId::Box);
+    s.drag(100, 400, 300, 550);
+    s.pick(ButtonId::Arrow);
+    s.drag(100, 450, 500, 650);
+    assert_eq!(s.o.history.shapes().len(), 4);
+    assert!(s.o.chosen.is_none());
+    // Where both are, the arrow is on top; once chosen it moves, though a tool is on.
+    s.drag(300, 550, 300, 550);
+    assert_eq!(s.o.chosen, s.o.history.mark_at(at(500, 650), 0.0));
+    assert_eq!(s.o.cursor(), Cursor::Move);
+    let arrow = s.o.history.shapes()[3].bounds();
+    s.drag(300, 550, 330, 520);
+    assert_eq!(s.o.history.shapes()[3].bounds(), arrow.offset(30, -30));
+    assert_eq!(s.o.history.shapes().len(), 4);
+    assert!(as_drawn(&s));
+
+    // A text is begun by a click as before, and on a mark only after a drag.
+    s.pick(ButtonId::Text);
+    s.drag(600, 300, 600, 300);
+    assert!(!s.o.is_typing() && s.o.chosen.is_some());
+    s.drag(800, 300, 800, 300);
+    assert!(!s.o.is_typing() && s.o.chosen.is_none());
+    s.drag(800, 300, 800, 300);
+    assert!(s.o.is_typing());
+    s.key(Key::Escape);
+    s.drag(600, 300, 610, 310);
+    assert!(s.o.is_typing());
+}
+
+#[test]
+fn without_a_tool_a_mark_is_moved_at_once_and_the_pointer_says_so() {
+    let mut s = with_marks();
+    s.o.mouse_move(at(800, 650), false);
+    assert_eq!(s.o.cursor(), Cursor::Move); // the selection
+    s.o.mouse_move(at(201, 250), false);
+    assert_eq!(s.o.cursor(), Cursor::Hand);
+    s.o.mouse_move(at(350, 250), false);
+    assert_eq!(s.o.cursor(), Cursor::Move); // in the empty middle of the box is the selection again
+    let sel = s.o.selection();
+    s.drag(201, 250, 221, 250);
+    assert_eq!(s.o.selection(), sel);
+    assert!(s.o.chosen.is_some());
+    s.o.mouse_move(at(221, 250), false);
+    assert_eq!(s.o.cursor(), Cursor::Move);
+    s.keys("R");
+    s.o.mouse_move(at(221, 250), false);
+    assert_eq!(s.o.cursor(), Cursor::Move); // chosen: it moves
+    s.o.mouse_move(at(605, 210), false);
+    assert_eq!(s.o.cursor(), Cursor::Cross); // not chosen: a drag draws
+    // A mark is not dragged out of the selection, where it could not be clicked again.
+    s.o.set_tool(None);
+    s.drag(221, 250, -500, 250);
+    assert!(s.o.history.shapes()[0].bounds().intersects(sel));
+}
+
+#[test]
+fn keys_move_and_delete_the_chosen_mark_but_belong_to_a_text_while_typing() {
+    let mut s = with_marks();
+    let was = s.o.history.shapes()[0].bounds();
+    s.drag(201, 250, 201, 250);
+    s.key(Key::Right);
+    s.key(Key::Right);
+    s.o.key_down(Key::Down, Held::SHIFT);
+    assert_eq!(s.o.history.shapes()[0].bounds(), was.offset(2, 10));
+    assert_eq!(s.o.selection(), Rect::new(40, 60, 1201, 701));
+    assert!(as_drawn(&s));
+    s.command('Z'); // all of it at once
+    assert_eq!(s.o.history.shapes()[0].bounds(), was);
+    assert!(s.o.chosen.is_some());
+    // Esc lets go of it, the next one closes.
+    s.key(Key::Escape);
+    assert!(s.o.chosen.is_none() && s.requests().is_empty());
+    s.key(Key::Right);
+    assert_eq!(s.o.selection(), Rect::new(41, 60, 1202, 701));
+    s.key(Key::Left);
+    s.key(Key::Escape);
+    assert_eq!(s.requests(), [Request::Close]);
+
+    let mut s = with_marks();
+    s.drag(201, 250, 201, 250);
+    s.keys("T");
+    s.drag(900, 600, 900, 600); // lets go of the box
+    s.drag(900, 600, 900, 600);
+    assert!(s.o.is_typing() && s.o.chosen.is_none());
+    s.o.type_text("ab");
+    s.key(Key::Backspace);
+    assert_eq!(s.o.typed().unwrap().0, "a");
+    assert_eq!(s.o.history.shapes().len(), 6);
+}
+
+#[test]
+fn copies_never_have_the_frame_or_the_button_of_a_chosen_mark() {
+    let options =
+        Options { watermark: Watermark::new("© ABC"), stamp: Some(Stamp::new(StampPlace::TopRight, TIME)), ..Options::default() };
+    let mut s = with_marks();
+    let mut plain = Session::with(1.0, options);
+    s.o.watermark = Watermark::new("© ABC");
+    s.o.stamp = plain.o.stamp.take();
+    let area = s.o.selection();
+    let copied = |s: &mut Session| s.o.with_stamp(area, |image| image.crop(area).to_vec());
+    let unchosen = copied(&mut s);
+    s.drag(201, 250, 201, 250);
+    let (frame, button) = s.o.chosen_parts().unwrap();
+    let seen = s.render();
+    assert!(
+        seen.at(at(frame.l, frame.t + 2)) != s.pixel(frame.l, frame.t + 2)
+            || seen.at(at(frame.l, frame.t + 6)) != s.pixel(frame.l, frame.t + 6)
+    );
+    assert_ne!(
+        seen.at(at(button.l + button.width() / 2, button.t + button.height() / 2)),
+        s.pixel(button.l + button.width() / 2, button.t + button.height() / 2)
+    );
+    assert!(copied(&mut s) == unchosen);
+    assert!(as_drawn(&s));
+    s.command('C');
+    assert_eq!(s.requests(), [Request::Copy(area)]);
+}
+
+#[test]
+fn repainting_only_dirty_areas_holds_for_choosing_moving_and_deleting_marks() {
+    for scale in [1.0, 2.0] {
+        let mut r = Replay::new(Session::with(scale, Options::default()));
+        r.drag(40, 60, 1200, 700);
+        for (c, from, to) in
+            [('R', (200, 150), (500, 400)), ('H', (150, 300), (700, 320)), ('B', (450, 350), (650, 450)), ('A', (600, 200), (800, 500))]
+        {
+            r.check(|s| _ = s.key(letter(c)));
+            r.drag(from.0, from.1, to.0, to.1);
+        }
+        r.check(|s| s.o.set_tool(None));
+        r.moves(&[(201, 250), (350, 250)]);
+        r.drag(201, 250, 300, 330); // the box
+        r.check(|s| _ = s.key(Key::Left));
+        r.check(|s| _ = s.o.key_down(Key::Up, Held::SHIFT));
+        let button = r.s.o.delete_button().unwrap();
+        let on = (button.l + 2, button.t + button.height() / 2);
+        r.moves(&[on, (on.0 + 40, on.1 + 40), on]);
+        r.drag(560, 400, 560, 400); // what is hidden
+        r.check(|s| _ = s.key(Key::Delete));
+        r.check(|s| _ = s.command('Z'));
+        r.check(|s| _ = s.command('Z'));
+        r.check(|s| _ = s.command('Y'));
+        r.drag(700, 350, 700, 350); // the arrow
+        let button = r.s.o.delete_button().unwrap();
+        let on = (button.l + button.width() / 2, button.t + button.height() / 2);
+        r.moves(&[on]);
+        r.check(|s| s.o.mouse_down(at(on.0, on.1)));
+        r.check(|s| s.o.mouse_up(at(on.0, on.1), false));
+        r.drag(560, 400, 600, 640); // moved while the mouse is down, then let go of with Esc
+        r.check(|s| s.o.mouse_down(at(600, 640)));
+        r.moves(&[(640, 600), (700, 500)]);
+        r.check(|s| _ = s.key(Key::Escape));
+        r.check(|s| _ = s.key(Key::Escape));
+        r.check(|s| s.o.right_click());
+    }
+}
+
+/// How long a mark takes to follow the mouse on a large picture; run with `--release --ignored --nocapture`.
+#[test]
+#[ignore = "measures time"]
+fn moving_a_mark_on_a_large_picture_is_fast() {
+    let (w, h) = (5120, 2880);
+    let mut image = Bitmap::new(w, h);
+    image.iter_mut().enumerate().for_each(|(i, p)| *p = (i as u32).wrapping_mul(2_654_435_761) & 0xFF_FFFF);
+    let monitors = vec![Monitor { bounds: image.bounds(), work: image.bounds(), scale: 2.0 }];
+    let mut o = Overlay::new(image, DrawingStyle::default(), monitors, Options::default());
+    let mut screen = Bitmap::new(w, h);
+    let gesture = |o: &mut Overlay, from: Point, to: Point| {
+        o.mouse_down(from);
+        o.mouse_move(to, false);
+        o.mouse_up(to, false);
+    };
+    gesture(&mut o, at(100, 100), at(5000, 2800));
+    for (key, from, to) in [
+        ('R', at(800, 600), at(2400, 1800)),
+        ('H', at(600, 1000), at(3000, 1100)),
+        ('B', at(1500, 1500), at(2200, 2000)),
+        ('A', at(500, 500), at(3500, 2500)),
+    ] {
+        o.key_down(Key::Char(key), Held::NONE);
+        gesture(&mut o, from, to);
+    }
+    for (key, x) in [('N', 4000), ('N', 4200), ('V', 4400), ('P', 4600)] {
+        o.key_down(Key::Char(key), Held::NONE);
+        gesture(&mut o, at(x, 300), at(x + 50, 400));
+    }
+    o.set_tool(None);
+    o.paint(&mut screen.surface());
+    o.take_dirty();
+    // The large box, by its left side, through the highlighter, what is hidden and the arrow.
+    o.mouse_down(at(801, 1200));
+    let mut slowest = std::time::Duration::ZERO;
+    let mut total = std::time::Duration::ZERO;
+    for i in 1..=60 {
+        let started = std::time::Instant::now();
+        o.mouse_move(at(801 + 6 * i, 1200 + 4 * i), false);
+        let dirty: Vec<Rect> = o.take_dirty().collect();
+        for r in dirty {
+            o.paint(&mut screen.surface().clip(r));
+        }
+        let took = started.elapsed();
+        (slowest, total) = (slowest.max(took), total + took);
+    }
+    o.mouse_up(at(1161, 1440), false);
+    println!("a box of 1600 × 1200 on {w} × {h}: {:?} on average, {slowest:?} at most", total / 60);
+    // A small mark.
+    o.mouse_down(at(4025, 325));
+    let started = std::time::Instant::now();
+    for i in 1..=60 {
+        o.mouse_move(at(4025 - 5 * i, 325 + 5 * i), false);
+        let dirty: Vec<Rect> = o.take_dirty().collect();
+        for r in dirty {
+            o.paint(&mut screen.surface().clip(r));
+        }
+    }
+    println!("a number: {:?} on average", started.elapsed() / 60);
+}
