@@ -73,7 +73,7 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./build.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
           name: windows-exe
@@ -101,7 +101,7 @@ jobs:
         run: |
           apt-get install -y --no-install-recommends ../dist/SnapLite-*-linux-x64.deb
           snaplite --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-packages
           path: dist/*
