@@ -501,7 +501,7 @@ fn bench_pointer_of_a_recording() {
                 (n, sx, sy) = (n + 1, sx + (i % width) as f64, sy + (i / width) as f64);
             }
         }
-        places.push((n >= 20).then(|| (sx / n as f64, sy / n as f64)));
+        places.push((n >= 20).then_some((sx / n as f64, sy / n as f64)));
     }
     ffmpeg.wait().unwrap();
     let steps: Vec<Option<f64>> = places
