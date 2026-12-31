@@ -1,11 +1,18 @@
 # SnapLite on the three systems it is meant for: Windows, macOS and Linux (PLAN.md).
 #
 # Never by itself: not every commit is worth a run. Started by hand once before a merge, with Actions > Rust > Run workflow or
-# `gh workflow run rust.yml --ref <branch>`.
+# `gh workflow run rust.yml --ref <branch> -f name="PR 18: faster captures"`. Every run has a name of its own that says what it checks,
+# or all of them are called Rust in the list.
 name: Rust
+run-name: ${{ inputs.name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      name:
+        description: "What this run checks, such as PR 18: faster captures"
+        required: true
+        type: string
 
 permissions:
   contents: read

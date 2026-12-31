@@ -488,7 +488,7 @@ Measured on 2026-12-25 in a container, without a graphics card.
 ## Working on it
 
 - **Tests:** `cargo test` in `rust/`. From a Mac the other two systems can be checked too, because checking does not link: `cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings`, and the same for `x86_64-unknown-linux-gnu`.
-- **CI** (`.github/workflows/rust.yml`) is started by hand, once before a merge.
+- **CI** (`.github/workflows/rust.yml`) is started by hand, once before a merge. Give every run a name of its own that says what it checks, the number of the pull request first: `gh workflow run rust.yml --ref <branch> -f name="PR 18: faster captures"`. It does not start without one.
 - **End-to-end test:** before a release, `cargo run -p snaplite-e2e` on each system. It takes the mouse and the keyboard and tries every feature, see [its README](rust/crates/e2e/README.md). A feature without a scenario fails `cargo test`. CI cannot run it: it needs a desktop that nobody uses.
 - **On a Mac always run the `.app`,** with `tools/macos/run.sh`, never `cargo run`: macOS gives permissions to a signed app, and a program started from a terminal asks in the name of the terminal. Sign every build with the same "Apple Development" certificate, or the permissions are lost each time.
 - **Packages:** `build.ps1` for Windows, `tools/linux-packages.py`, and `tools/macos-package.py --notarize`. The last one needs a certificate "Developer ID Application" and the credentials for Apple, stored once in the keychain with `xcrun notarytool store-credentials`; they never go into the repository or into logs.
