@@ -266,7 +266,7 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 | **`settings.ini` keeps its names**: `Win` is `⌘`, `Alt` is `⌥` | One format. Only what is shown changes |
 | **Video by `VTCompressionSession`, sound by `AudioConverter`, file by the shared `Mp4Writer`**, not `AVAssetWriter` | What was recorded still plays when the recorder is killed. Apple [names QuickTime files for that](https://developer.apple.com/documentation/avfoundation/avassetwriter/moviefragmentinterval) and does not say it of MP4; and [the class that takes pictures there](https://developer.apple.com/documentation/avfoundation/avassetwriterinputpixelbufferadaptor) is deprecated in macOS 27 |
 | **`SCStream` puts the newest picture aside, and `session.rs` takes it at every slot of the frame rate**, as with PipeWire on Linux | macOS sends a picture only when something changed. The clock, pauses and missed slots are solved and tested that way |
-| **The pointer comes from ScreenCaptureKit; rings, click sounds and the time from SnapLite** | They look as on the other systems. Copying a frame to draw on it costs little on Apple silicon |
+| **The pointer, rings, click sounds and the time come from SnapLite.** ScreenCaptureKit leaves the pointer out, and draws it only when macOS does not say what it looks like | ScreenCaptureKit draws the pointer when the display is refreshed. From a display of 120 Hz, at 60 fps and with a mouse that tells its place 125 times a second, its steps in the video were uneven, and every move of the mouse alone made a new picture of the whole area (see *Recording, measured*). As on Windows, the place is read every 4 ms on a thread of its own, and the pointer is painted into each frame where it was at the moment of that frame. Rings are painted under it. Only what was painted is painted again on a picture of SnapLite's own, never the whole picture |
 | **Videos of an area on two displays show the one with more of it** | A stream has one display |
 
 ### What bites
@@ -313,9 +313,66 @@ For macOS 15 or later on Apple silicon. It started from the layer for Linux, whi
 - Asked for exactly as many pictures as the video has, ScreenCaptureKit leaves some out. It is asked for 120 a second.
 - The list of sound buffers has to have exactly the size that macOS names; more room is an error (-12737).
 - Without the marks of BT.709 on every picture, VideoToolbox converts the colours, and players on other systems show them too dark.
-- On a display with 120 Hz an even movement of 60 pictures a second is still not always even in the video: up to a third of the frames of one recording at 60 fps showed the picture before or after. At 60 Hz it is even.
+- On a display with 120 Hz an even movement of 60 pictures a second is still not always even in the video: up to a third of the frames of one recording at 60 fps showed the picture before or after. At 60 Hz it is even. The pointer is not affected since SnapLite paints it.
+- **What the pointer looks like** comes from `NSCursor.currentSystem`, which is deprecated and, says Apple, will always be nil in a later version. Then ScreenCaptureKit draws the pointer again. It costs about 0.3 ms, with pictures in four sizes, so it is asked every 25 ms while the mouse moves and every 100 ms otherwise. The size made larger in Accessibility is `mouseDriverCursorSize` of `com.apple.universalaccess`.
+- **macOS hides the pointer while typing**, and does not tell other apps. SnapLite hides it after a key that writes until the mouse moves or a button is pressed, by `CGEventSourceSecondsSinceLastEventType`, which needs no permission. Shortcuts with Command or Control, arrows, Esc and the like leave it, and so does the key that began the recording.
+- **The hardware encoder has steps of quality**: from 0.717 to 0.73 it writes the same file, at 0.715 text has 1 dB less. With `DataRateLimits` it gives up the quality as a whole, so text was blurred even below the limit. With `AllowFrameReordering` the files were larger, and `Mp4Writer` writes no `ctts`.
 
 Browsers made from Chromium tell about the inside of a page only 2.5 s after the first question of every capture, because they are asked with `AXEnhancedUserInterface`, which is taken back when the overlay closes. Not tried: Safari and Firefox.
+
+### Recording, measured
+
+On an M1 Pro with macOS 27.3, without capturing the screen: what is recorded is made by the program (`recording/bench.rs`, run with `cargo test --release -p snaplite bench -- --ignored --nocapture --test-threads 1`).
+
+**Pointer.** A hand moves at 1.5 px/ms. The mouse tells its places 1 ms late (±0.5 ms) and they are read every 4 to 5.5 ms; the video has 60 fps. The numbers are how much the steps of the pointer from frame to frame differ from their mean (the largest and smallest step against the mean in brackets). For ScreenCaptureKit the pointer is where the mouse was at the last refresh of a 120 Hz display before the frame (test `places_of_a_local_mouse_become_even_steps_at_60_frames_a_second`).
+
+| Mouse tells its place | ScreenCaptureKit (before) | SnapLite (now) |
+|---|---|---|
+| 1000 times a second | 3.2% (1.12) | 0.8% (1.03, 0.97) |
+| 125 times a second | 7.5% (1.48) | 4.3% (1.12, 0.88) |
+| 90 times a second | 33.2% (1.40) | 3.2% (1.10, 0.90) |
+| 60 times a second | 1.8% (1.08) | 5.1% (1.11, 0.89) |
+
+When, as measured once, a third of the frames take the picture of the refresh before or after, the steps of the pointer of ScreenCaptureKit differ by 25–46%, and some are 0: it stands still. The pointer is at the mean of its way over 32 ms, 4 ms ahead of the last place heard of, so it is 20 ms behind the mouse, as late as the pictures. Of the lengths tried, these gave the most even steps; 100 ms, as on Windows, would put it 83 ms behind.
+
+A real recording of 2000×1280 at 60 fps on a display of 60 Hz, with a pointer that goes round at 1.5 px/ms and tells its place 125 times a second, for 12 s: the steps differ from those around them by 37% in 2.0.1 and by 7% now. The file has 193 KB before and 120 KB now, and the recorder takes 9% of a core before and 20% now. Its memory stays the same all the time.
+
+**Work for each frame**, 3024×1964 at 60 fps for 10 s, a pointer of 48×72 px. Share of one core; "service" is `VTEncoderXPCService`.
+
+| | Slots skipped | Painting a frame | Recording thread | Process | Service |
+|---|---|---|---|---|---|
+| Pointer of ScreenCaptureKit, a new picture every 3rd frame (before) | 0–10 of 600 | 0.01 ms | 0.7–0.8% | 4.5–4.7% | 2.3–2.4% |
+| Pointer painted on a copy of the whole picture | 0–3 | 1.2–2.6 ms | 6.1–8.6% | 9.7–12.6% | – |
+| Pointer painted, only what changed painted again (now) | 0 | 0.47–0.66 ms | 3.2–3.7% | 7.3–8.3% | 2.1–2.7% |
+| Still screen, the pointer moving (now) | 0–1 | 0.07–0.10 ms | 0.9–1.0% | 4.2–4.8% | – |
+| Still screen, no pointer (now): only the first frame encoded | – | – | – | 0.4% | 0.2% |
+
+A frame that would be the same as the one before is not encoded: that one stays longer, but every second gets one of its own, and the last one is written at the end. When ScreenCaptureKit draws the pointer, every move of the mouse is a change for it, so it sends a new picture of the whole area, up to 120 a second (not measured here); now a moving pointer alone makes no new picture.
+
+### Size of videos, measured
+
+1080p at 30 fps by the hardware encoder, quality 0.72, each frame compared with what was given, as in *Sharpness, measured*: brightness in dB, SSIM of 8×8 blocks. The scenes are those of Windows: text still, scrolling 16 px a frame and replaced by a dark page (4 s), a photo panning 4 px a frame with grain (3 s), a still screen (4 s).
+
+| Scene | Key frame every 2 s (before) | Every 5 s (now) | Signal to noise, before → now | Worst frame | SSIM |
+|---|---|---|---|---|---|
+| Text | 2237 KB, 4.58 Mbit/s | 1690 KB, 3.46 Mbit/s (−24%) | 43.94 → 43.83 | 41.58 → 41.58 | 0.9985 → 0.9984 |
+| Photo | 9374 KB, 25.6 Mbit/s | 9304 KB, 25.4 Mbit/s (−1%) | 38.98 → 38.97 | 38.88 → 38.88 | 0.8895 → 0.8892 |
+| Still screen | 1112 KB, 2.28 Mbit/s | 562 KB, 1.15 Mbit/s (−49%) | 44.50 → 44.51 | 43.09 → 43.09 | 0.9987 → 0.9987 |
+
+A key frame of text at 1080p has about 550 KB, a frame that changed nothing about 190 bytes. A key frame every 10 s made the same files as every 5 s in these scenes; 5 s keeps seeking quick. The pieces of the file are a second long whatever the key frames, so a killed recorder still leaves all but the last second.
+
+Tried and not kept, text / photo / still screen:
+
+| Setting | Text | Photo | Still | Why not |
+|---|---|---|---|---|
+| Quality 0.70 to 0.715 | 1588 KB, 42.83 dB | 5983 KB, 38.40 dB | 532 KB, 43.50 dB | 1 dB less on text |
+| Quality 0.68 | 1991 KB, 41.92 dB | 3809 KB, 38.16 dB | – | 2 dB less on text |
+| Quality 0.75 | 2359 KB, 44.90 dB | 12913 KB | – | 39% larger photo for 1 dB |
+| Quality 0.80 | 2739 KB, 47.55 dB | 24700 KB | – | |
+| B-frames (`AllowFrameReordering`) | 2889 KB | 9508 KB | 1689 KB | larger, and needs `ctts` |
+| A limit of bytes each second (`DataRateLimits`), the higher of two tried | 2127 KB, worst 36.21 dB | 3042 KB, 38.07 dB | – | text blurred after a page changed |
+
+Linux asks its H.264 encoders for a key frame every 5 s as well. Windows keeps its encoder as it was: there Media Foundation cuts the pieces of the file, and a piece may wait for a key frame; that could not be tried here. GIFs stay as they were: one changed rectangle per frame and colour tables as small as its colours. Two rectangles for two distant changes made a frame 6 times smaller (333 against 1971 bytes), but browsers show a frame of several pictures at 100 ms.
 
 ## Linux
 
@@ -464,7 +521,7 @@ Not tried yet:
   - Pasting into Notes, Pages, a browser and a chat: right size, right colours
   - Saving into Pictures, and into Desktop, for which macOS asks once
   - Without permission for the screen, and after it was taken away while SnapLite runs
-  - The pointer moves evenly; a pin is in the video. The bar, its hint and the question are not
+  - The pointer moves evenly, also on a display of 120 Hz, has the right look and size (also when made larger in Accessibility) and is gone while typing; a pin is in the video. The bar, its hint and the question are not
   - Both sounds at once; without permission for the microphone; headphones that come and go. Each of them alone works
   - Sound and picture together at the end of ten minutes too. After 30 s they are, within 15 ms
   - The endings by Stop in the menu bar of the system and by a display that goes away
@@ -491,6 +548,7 @@ These are of the app on Windows, and most of them of all three.
 - Areas larger than 4096×2304 are reduced to fit. Over Remote Desktop the screen is composed about 30 times a second, so 60 fps repeats every other picture there; only the pointer moves in every frame.
 - The computer's sound, the microphone and click sounds are mixed into one track.
 - The pointer is drawn as often as the screen is refreshed, no smoother, on a monitor with another scale than the main one and when it has been made larger in the Windows settings.
+- On macOS a pointer that moves by itself, such as the one for waiting, stands still in the video. After a key that writes, the pointer is left out until the mouse moves or a button is pressed, also in apps that keep showing it.
 - Click sounds are looked for every 10 ms, click rings every 4 ms; a click shorter than that can be missed. Clicks in a window that runs as administrator may not be seen.
 - A GIF has 256 colours at most in each part, so photos and films show bands, and their files are very large.
 - A pinned picture is not updated, and it is in later captures and recordings like any other window.

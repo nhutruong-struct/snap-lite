@@ -193,7 +193,7 @@ fn begin(request: RecordingRequest) {
     let left_out = vec![show_bar(&displays), tip::prepare(), discard::prepare()];
     let from = now();
     let starts_at = from + setup.countdown as i64 * SECOND;
-    let begin = Begin { request, display, left_out, clicks: its_clicks, chosen_at: from, starts_at };
+    let begin = Begin { request, display, displays: displays.clone(), left_out, clicks: its_clicks, chosen_at: from, starts_at };
     with(|r| r.session.begin(begin));
     countdown::show(area, &displays, from, starts_at);
 }

@@ -41,8 +41,22 @@ use crate::{error_log, trace};
 const MOST: usize = 4;
 /// The same for the encoder that runs on the processor: it looks some 15 pictures ahead before it gives the first one back.
 const MOST_ON_PROCESSOR: usize = 24;
-/// The same quality whatever moves, so text is sharp at once and a still screen needs little room.
-const QUALITY: f32 = 0.72;
+/// How the encoder is set, as measured in `PLAN.md` ("Size of videos, measured"). Pictures are never put out of their order: the
+/// encoder of the Mac made larger files that way. A limit of the bytes for each second made it give up the quality, and text was
+/// blurred.
+#[derive(Clone, Copy, Debug)]
+pub struct Tuning {
+    /// The same quality whatever moves, so text is sharp at once and a still screen needs little room. The encoder knows only steps
+    /// of it: from 0.717 to 0.73 all is the same, below that text loses 1 dB.
+    pub quality: f32,
+    /// A picture that needs no other one this often at least, for jumping in a player. One of a page of text in Full HD takes some
+    /// 550 KB, as much as two seconds of scrolling.
+    pub key_seconds: i32,
+}
+
+impl Tuning {
+    pub const CHOSEN: Self = Self { quality: 0.72, key_seconds: 5 };
+}
 /// The usual kind of AAC with 48 kHz and two channels, as decoders want to be told.
 const AAC_SETUP: [u8; 2] = [0x11, 0x90];
 /// The encoder puts silence in front, 2112 frames. So many whole pieces of that are left out; what remains is 1 ms.
@@ -206,11 +220,11 @@ struct Session(CFRetained<VTCompressionSession>);
 unsafe impl Send for Session {}
 
 impl Encoder {
-    fn open(plan: VideoPlan, fps: i32, port: &Arc<Port>, is_on_processor: bool) -> Result<Self, String> {
+    fn open(plan: VideoPlan, fps: i32, tuning: Tuning, port: &Arc<Port>, is_on_processor: bool) -> Result<Self, String> {
         let state = OutputState { size: Some((plan.width as u16, plan.height as u16)), is_over: false };
         let output = Output { port: port.clone(), state: Mutex::new(state), busy: AtomicUsize::new(0), came_out: AtomicUsize::new(0) };
         let output = Arc::new(output);
-        let session = Session(open_session(plan, fps, &output, is_on_processor)?);
+        let session = Session(open_session(plan, fps, tuning, &output, is_on_processor)?);
         Ok(Self { session, output, is_on_processor })
     }
 
@@ -257,6 +271,7 @@ impl Encoder {
 pub struct VideoWriter {
     plan: VideoPlan,
     fps: i32,
+    tuning: Tuning,
     /// `None` only in between.
     encoder: Option<Encoder>,
     watch: EncoderWatch,
@@ -269,9 +284,13 @@ pub struct VideoWriter {
 
 impl VideoWriter {
     pub fn new(path: &Path, plan: VideoPlan, fps: i32, has_sound: bool) -> Result<Self, String> {
+        Self::tuned(path, plan, fps, has_sound, Tuning::CHOSEN)
+    }
+
+    pub fn tuned(path: &Path, plan: VideoPlan, fps: i32, has_sound: bool, tuning: Tuning) -> Result<Self, String> {
         let (sender, pieces) = mpsc::channel();
         let port = Arc::new(Port { file: Mutex::new(Some(sender)), failure: OnceLock::new() });
-        let encoder = Encoder::open(plan, fps, &port, false)?;
+        let encoder = Encoder::open(plan, fps, tuning, &port, false)?;
         let sound = Converter::to_aac().map(|encoder| Sound { encoder, port: port.clone(), pieces: 0, frames: 0 });
         let sound = has_sound.then_some(sound).transpose().unwrap_or_else(|why| {
             error_log::log(&format!("recording: {why}"));
@@ -283,7 +302,8 @@ impl VideoWriter {
         let write = move || store(file, &pieces, &its_port);
         let file = thread::Builder::new().name("Video file".into()).stack_size(256 * 1024).spawn(write).map_err(|e| e.to_string())?;
         let sound = sound.map(|s| Arc::new(Mutex::new(s)));
-        Ok(Self { plan, fps, encoder: Some(encoder), watch: EncoderWatch::default(), held: Vec::new(), port, sound, file })
+        let encoder = Some(encoder);
+        Ok(Self { plan, fps, tuning, encoder, watch: EncoderWatch::default(), held: Vec::new(), port, sound, file })
     }
 
     pub fn has_sound(&self) -> bool {
@@ -321,7 +341,7 @@ impl VideoWriter {
             state.is_over = true;
         }
         trace::mark("the encoder of the Mac does nothing, so the processor encodes the video");
-        let encoder = Encoder::open(self.plan, self.fps, &self.port, true)?;
+        let encoder = Encoder::open(self.plan, self.fps, self.tuning, &self.port, true)?;
         if let Some(old) = self.encoder.replace(encoder) {
             old.close(false, Duration::ZERO);
         }
@@ -403,7 +423,13 @@ fn store(mut file: Mp4Writer<File>, pieces: &Receiver<Piece>, port: &Port) -> Re
     finished.and(cut).map_err(|e| e.to_string())
 }
 
-fn open_session(plan: VideoPlan, fps: i32, output: &Arc<Output>, on_processor: bool) -> Result<CFRetained<VTCompressionSession>, String> {
+fn open_session(
+    plan: VideoPlan,
+    fps: i32,
+    tuning: Tuning,
+    output: &Arc<Output>,
+    on_processor: bool,
+) -> Result<CFRetained<VTCompressionSession>, String> {
     let mut session: *mut VTCompressionSession = null_mut();
     // SAFETY: the name is one of the system, with the kind of value that it wants.
     let no_hardware = CFDictionary::<CFString, CFType>::from_slices(
@@ -443,16 +469,102 @@ fn open_session(plan: VideoPlan, fps: i32, output: &Arc<Output>, on_processor: b
         set(kVTCompressionPropertyKey_AllowFrameReordering, no);
         set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel);
         set(kVTCompressionPropertyKey_ExpectedFrameRate, &CFNumber::new_i32(fps));
-        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, &CFNumber::new_i32(fps * 2));
-        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, &CFNumber::new_i32(2));
+        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, &CFNumber::new_i32(fps * tuning.key_seconds));
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, &CFNumber::new_i32(tuning.key_seconds));
         set(kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2);
         set(kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2);
         set(kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_709_2);
-        if !set(kVTCompressionPropertyKey_Quality, &CFNumber::new_f32(QUALITY)) {
+        if !set(kVTCompressionPropertyKey_Quality, &CFNumber::new_f32(tuning.quality)) {
             // Some Macs with Intel.
             set(kVTCompressionPropertyKey_AverageBitRate, &CFNumber::new_i32(bitrate(plan.width, plan.height, fps) as i32));
         }
         session.prepare_to_encode_frames();
     }
     Ok(session)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ptr::NonNull;
+
+    use objc2_core_video::CVPixelBufferPool;
+    use snaplite_core::geometry::Rect;
+
+    use super::super::source;
+    use super::*;
+
+    /// What a box holds, found by the kinds of the boxes around it.
+    fn find<'a>(mut data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
+        while data.len() >= 8 {
+            let (mut size, mut head) = (u32::from_be_bytes(data[..4].try_into().ok()?) as usize, 8);
+            if size == 1 {
+                // A long size follows.
+                (size, head) = (u64::from_be_bytes(data.get(8..16)?.try_into().ok()?) as usize, 16);
+            }
+            let (kind, inside) = (&data[4..8], data.get(head..size)?);
+            if kind == path[0] {
+                return if path.len() == 1 { Some(inside) } else { find(inside, &path[1..]) };
+            }
+            data = &data[size..];
+        }
+        None
+    }
+
+    fn number(data: &[u8], at: usize) -> u32 {
+        u32::from_be_bytes(data[at..at + 4].try_into().unwrap())
+    }
+
+    #[test]
+    fn a_video_has_a_key_frame_every_five_seconds_its_frames_in_order_and_those_left_out_in_the_one_before() {
+        let plan = VideoPlan { source: Rect::from_size(0, 0, 320, 192), width: 320, height: 192 };
+        let path = std::env::temp_dir().join(format!("snaplite-writer-{}.mp4", std::process::id()));
+        let mut writer = VideoWriter::new(&path, plan, 30, false).unwrap();
+        let pool = source::pool_for(plan).unwrap();
+        // Six seconds at 30 frames a second, of a box that moves. From frame 40 to 100 nothing changes: only the one of 70 is
+        // written, as one is every second.
+        let written: Vec<i64> = (0..180).filter(|&i| !(40..100).contains(&i) || i == 70).collect();
+        for &i in &written {
+            while writer.look(i * SECOND / 30).unwrap() != EncoderState::Ready {
+                thread::sleep(Duration::from_millis(2));
+            }
+            let mut made = null_mut();
+            // SAFETY: there is room for the answer, which is made for whoever asked.
+            let picture = unsafe {
+                CVPixelBufferPool::create_pixel_buffer(None, &pool, NonNull::from(&mut made));
+                CFRetained::from_raw(NonNull::new(made).unwrap())
+            };
+            let x = i.min(40) as usize * 6;
+            source::with_rows(&picture, false, |rows| {
+                for y in 0..rows.height {
+                    // SAFETY: only this thread has the picture.
+                    let row = unsafe { rows.row(y) };
+                    row.iter_mut().enumerate().for_each(|(at, p)| *p = if (x..x + 40).contains(&at) { 0xFFFF_2000 } else { 0xFF20_4080 });
+                }
+            })
+            .unwrap();
+            writer.write(&picture, i * SECOND / 30, SECOND / 30).unwrap();
+        }
+        assert!(writer.finish().unwrap());
+        let file = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let table = |kind: &[u8; 4]| find(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl", kind]);
+        // In the order in which they are shown: without a table of other times for them.
+        assert!(table(b"ctts").is_none());
+        let sizes = table(b"stsz").unwrap();
+        assert_eq!(number(sizes, 8) as usize, written.len());
+        // How long each stays, in 90 000ths of a second: those left out make the one before them stay longer.
+        let times = table(b"stts").unwrap();
+        let mut lengths = Vec::new();
+        for entry in 0..number(times, 4) as usize {
+            lengths.extend(std::iter::repeat_n(number(times, 8 + entry * 8 + 4), number(times, 8 + entry * 8) as usize));
+        }
+        let expected: Vec<u32> = written.iter().zip(written.iter().skip(1).chain([&180])).map(|(a, b)| (b - a) as u32 * 3000).collect();
+        assert_eq!(lengths, expected);
+        // A picture that needs no other one at the start, and the next one five seconds later.
+        let keys = table(b"stss").unwrap();
+        let keys: Vec<i64> = (0..number(keys, 4) as usize).map(|k| written[number(keys, 8 + k * 4) as usize - 1]).collect();
+        assert_eq!(keys.first(), Some(&0));
+        assert!(keys.windows(2).all(|k| (5 * 30 - 1..=5 * 30 + 1).contains(&(k[1] - k[0]))), "{keys:?}");
+        assert!(keys.len() == 2, "{keys:?}");
+    }
 }

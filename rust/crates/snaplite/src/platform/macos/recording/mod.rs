@@ -2,10 +2,13 @@
 //! and talks to it: nothing of video is in its memory.
 
 mod audio;
+#[cfg(test)]
+mod bench;
 mod clicks;
 mod converter;
 pub mod countdown;
 mod discard;
+mod pointer;
 pub mod recorder;
 mod session;
 mod source;

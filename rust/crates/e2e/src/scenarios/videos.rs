@@ -46,7 +46,8 @@ pub fn record(s: &mut Stage) -> Done {
     let file = s.film(AREA, 3.0)?;
     let video = video::read(&file, AREA)?;
     video.expect_size()?;
-    expect(video.says("codec_name", "h264") && video.says("avg_frame_rate", "30/1"), "it is no H.264 with 30 frames a second")?;
+    // Not their mean: a frame that shows the same as the one before may be left out, and that one stays longer.
+    expect(video.says("codec_name", "h264") && video.says("r_frame_rate", "30/1"), "it is no H.264 with 30 frames a second")?;
     video.expect_motion(30, 3.2)?;
     // Without the pointer, though it is there.
     video.expect_scene(&[], LOSSY)?;
@@ -66,7 +67,7 @@ pub fn record_60(s: &mut Stage) -> Done {
     pause(seconds(2.0));
     s.click_recorder(RecorderButton::Stop)?;
     let video = video::read(&s.finished_video()?, AREA)?;
-    expect(video.says("avg_frame_rate", "60/1"), "it has not 60 frames a second")?;
+    expect(video.says("r_frame_rate", "60/1"), "it has not 60 frames a second")?;
     video.expect_motion(60, 2.4)?;
     video.expect_scene(&[], LOSSY)
 }

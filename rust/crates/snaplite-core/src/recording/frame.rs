@@ -32,6 +32,18 @@ pub fn pointer_rect(plan: VideoPlan, at: PointF, hotspot: Point, size: (i32, i32
     )
 }
 
+/// Where a picture of the pointer that has the scale of the video already goes: `at` is its place on the screen, `hotspot` the
+/// point of the picture that is there, in pixels of the video. Between pixels of the screen it moves by those of the video.
+pub fn shape_rect(plan: VideoPlan, at: PointF, hotspot: Point, size: (i32, i32)) -> Rect {
+    let (x, y) = video_scale(plan);
+    Rect::from_size(
+        ((at.x - plan.source.l as f32) * x).round_ties_even() as i32 - hotspot.x,
+        ((at.y - plan.source.t as f32) * y).round_ties_even() as i32 - hotspot.y,
+        size.0,
+        size.1,
+    )
+}
+
 /// Where a ring of `size` pixels goes around the pixel that was clicked: about its middle.
 pub fn ring_rect(plan: VideoPlan, at: Point, size: i32) -> Rect {
     let (scale_x, scale_y) = video_scale(plan);
@@ -57,6 +69,9 @@ mod tests {
         let at = PointF::new(1300.0, 700.0);
         assert_eq!(pointer_rect(plan, at, Point::new(2, 1), (96, 96)), Rect::from_size(894, 597, 96, 96));
         assert_eq!(ring_rect(plan, Point::new(1300, 700), 101), Rect::from_size(851, 551, 101, 101));
+        // Drawn at the size of the video already: its point is where the mouse is, also between two pixels of the screen.
+        assert_eq!(shape_rect(plan, at, Point::new(6, 3), (84, 120)), Rect::from_size(894, 597, 84, 120));
+        assert_eq!(shape_rect(plan, PointF::new(1300.5, 699.34), Point::new(6, 3), (84, 120)), Rect::from_size(896, 595, 84, 120));
         assert_eq!(animation_step(18 * STEP_TIME, 18), 0);
         assert_eq!(animation_step(5 * STEP_TIME + 1, 18), 5);
     }

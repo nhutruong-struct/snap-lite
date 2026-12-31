@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use snaplite_core::recording::clock::{RecordingClock, SECOND};
 use snaplite_core::recording::flow::RecordingRequest;
+use snaplite_core::recording::frame;
 use snaplite_core::recording::gif::GifWriter;
 use snaplite_core::recording::plan::{FrameClock, RecordingEnd, RecordingIssues, VideoPlan};
 use snaplite_core::recording::session::{EncoderState, FirstFrame};
@@ -19,10 +20,11 @@ use snaplite_core::strings;
 use snaplite_core::watermark::Watermark;
 
 use super::super::now;
-use super::super::screen::{self, Display};
+use super::super::screen::{self, Display, Displays};
 use super::audio::AudioCapture;
 use super::clicks::Clicks;
-use super::source::{self, Extras, Gone, Picture, Source};
+use super::pointer::PointerWatch;
+use super::source::{self, Extras, Gone, Painted, Picture, Source};
 use super::writer::VideoWriter;
 use crate::{error_log, trace};
 
@@ -39,6 +41,8 @@ pub enum Event {
 pub struct Begin {
     pub request: RecordingRequest,
     pub display: Display,
+    /// All of them, to know where the pointer is.
+    pub displays: Displays,
     /// The numbers of the windows that must not be in the video.
     pub left_out: Vec<isize>,
     /// Where the mouse is clicked, if that is to be seen or heard.
@@ -274,7 +278,16 @@ impl Recording {
         self.note(sound.issues());
         sound.clicks = clicks.filter(|_| self.setup.click_sound).map(|c| c.count.clone());
         let rings = clicks.filter(|_| self.setup.click_mark).map(|c| c.rings.clone());
-        let extras = Extras { pointer: self.setup.pointer, rings, watermark: Watermark::new(&watermark), stamp: self.setup.stamp };
+        // Followed until the recording ends.
+        let pixels = begin.display.scale * frame::video_scale(plan).0 as f64;
+        let follow = self.setup.pointer.then(|| PointerWatch::new(begin.displays.clone(), pixels)).flatten();
+        let extras = Extras {
+            pointer: self.setup.pointer,
+            painted: follow.as_ref().map(|f| f.pointer.clone()),
+            rings,
+            watermark: Watermark::new(&watermark),
+            stamp: self.setup.stamp,
+        };
         if self.shared.is_stopped() {
             return Ok(());
         }
@@ -371,6 +384,11 @@ impl Recording {
         // The video is made a little later than what it shows, so that the pictures of every moment are there.
         let clock = Arc::new(RecordingClock::new(source.first_moment()));
         let (mut written, mut latest, mut busy) = (0i64, 0, None);
+        // Frames that were the same as the one before, the last of them if no other one came after it, and when the last one was
+        // written.
+        let (mut unchanged, mut left_out, mut last_written) = (0, None, i64::MIN / 2);
+        // When the free space on the disk is looked at next.
+        let mut next_check = 2 * SECOND;
         let result = loop {
             match source.is_gone() {
                 Some(Gone::Stopped) => break Ok(()), // as if by the bar
@@ -421,10 +439,28 @@ impl Recording {
             }
             let (slot, stays) = slots.take(time);
             latest = latest.max(time - slots.time_of(slot));
-            let Some(picture) = source.picture(moment, copy) else { break Err("a picture cannot be painted on".into()) };
+            if slots.time_of(slot) >= next_check {
+                next_check = slots.time_of(slot) + 2 * SECOND;
+                if written > 0 && self.is_disk_full() {
+                    self.end = RecordingEnd::DiskFull;
+                    break Ok(());
+                }
+            }
+            // A frame that shows what the one before did only makes that one stay longer, but every second has one of its own, so
+            // that the end of the file is never far back.
+            let fresh = slots.time_of(slot) - last_written >= SECOND;
+            let picture = match source.picture(moment, copy, fresh) {
+                Some(Painted::New(picture)) => picture,
+                Some(Painted::Same) => {
+                    (unchanged, left_out) = (unchanged + 1, Some((slot, stays)));
+                    continue;
+                }
+                None => break Err("a picture cannot be painted on".into()),
+            };
             if let Err(e) = target.write(&picture, slots.time_of(slot), slots.duration_of(slot, stays)) {
                 break Err(e);
             }
+            (last_written, left_out) = (slots.time_of(slot), None);
             if written == 0 {
                 // Sound starts with the first frame, on the same clock.
                 if let Target::Video(writer) = target {
@@ -434,13 +470,19 @@ impl Recording {
                 (self.shared.tell)(Event::Started);
             }
             written += 1;
-            if written % (self.setup.fps as i64 * 2) == 0 && self.is_disk_full() {
-                self.end = RecordingEnd::DiskFull;
-                break Ok(());
-            }
         };
+        // The last frame stays until the end.
+        if let (Ok(()), Some((slot, stays))) = (&result, left_out) {
+            let (moment, copy) = (now() - source::LATENCY, matches!(target, Target::Video(w) if w.wants_copies()));
+            if let Some(Painted::New(picture)) = source.picture(moment, copy, true) {
+                let _ = target.write(&picture, slots.time_of(slot), slots.duration_of(slot, stays));
+            }
+        }
         let (skipped, all) = (slots.skipped(), slots.next_slot());
-        trace::mark(&format!("{written} frames, {skipped} slots skipped of {all}, up to {} ms late", latest / 10_000));
+        trace::mark(&format!(
+            "{written} frames, {unchanged} the same, {skipped} slots skipped of {all}, up to {} ms late",
+            latest / 10_000
+        ));
         result.map(|()| slots.time_of(all))
     }
 }
