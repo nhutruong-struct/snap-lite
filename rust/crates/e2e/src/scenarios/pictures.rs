@@ -553,7 +553,8 @@ pub fn crosshair(s: &mut Stage) -> Done {
     pause(seconds(0.5));
     let along = [Rect::from_size(at.x + 400, at.y - 2, 300, 5), Rect::from_size(at.x - 2, at.y - 380, 5, 250)];
     for (part, name) in along.into_iter().zip(["across.png", "down.png"]) {
-        for (part, is_line) in [(part, true), (part.offset(20, 20), false)] {
+        // Beside it, on the left and below: the magnifier is above and to the right of the mouse.
+        for (part, is_line) in [(part, true), (part.offset(-20, 20), false)] {
             let photo = s.photograph(s.on_screen(part), name)?;
             let changed = overlay_changed(&photo, part);
             let length = part.width().max(part.height()) as usize;

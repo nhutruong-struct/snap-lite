@@ -1013,9 +1013,13 @@ fn before_the_first_point_the_magnifier_is_not_where_the_area_will_be_dragged() 
             assert!(!lens.intersects(Rect { l: x, t: y, ..s.monitor }), "({x}, {y}): {lens:?} is below and to the right");
         }
     }
-    let mut s = Session::new();
-    s.o.mouse_move(at(640, 400), false);
-    assert_eq!(s.o.lens.quadrant, magnifier::Quadrant::TopRight);
+    // Also after it had no room there: at the top, and at the right edge.
+    for from in [at(640, 400), at(100, 20), at(1275, 400)] {
+        let mut s = Session::new();
+        s.o.mouse_move(from, false);
+        s.o.mouse_move(at(640, 400), false);
+        assert_eq!(s.o.lens.quadrant, magnifier::Quadrant::TopRight, "from {from:?}");
+    }
 }
 
 #[test]

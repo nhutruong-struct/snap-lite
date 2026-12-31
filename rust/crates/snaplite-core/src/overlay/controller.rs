@@ -1276,7 +1276,8 @@ impl Overlay {
                 } else {
                     self.selection.rect().inflate(painter::frame_reach(aim.scale))
                 };
-                let was = (!self.lens.rect.is_empty()).then_some(self.lens.quadrant);
+                // Only a drag keeps it where it is. Before that it would stay below for good once the mouse was near the top.
+                let was = (!aim.is_choosing && !self.lens.rect.is_empty()).then_some(self.lens.quadrant);
                 let (rect, quadrant) = magnifier::place(mouse, aim.monitor, aim.scale, hint, avoid, was);
                 Lens { rect, at: mouse, scale: aim.scale, hint, copied, quadrant }
             }
