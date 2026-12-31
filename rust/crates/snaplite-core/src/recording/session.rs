@@ -36,7 +36,7 @@ pub enum EncoderState {
     Ready,
     /// It has to finish something first.
     Busy,
-    /// It has taken pictures and given nothing back since it was opened.
+    /// It has taken pictures and given next to nothing back since it was opened.
     Silent,
     /// It has given back next to nothing for a while.
     Stuck,
@@ -57,6 +57,8 @@ impl EncoderWatch {
     const STUCK: i64 = SECOND * 5;
     /// With this many pictures in that time, it is not stuck.
     const FEW: usize = 10;
+    /// With this many since it was opened, it works. Some give a first one at once and then one a second.
+    pub const PROVEN: usize = 8;
     /// After so long with room for another picture, all is well again.
     const RECOVERED: i64 = SECOND / 2;
 
@@ -76,7 +78,7 @@ impl EncoderWatch {
         let waited = now - trouble.0;
         if waited >= Self::STUCK {
             EncoderState::Stuck
-        } else if waited >= Self::SILENT && came_out == 0 {
+        } else if waited >= Self::SILENT && came_out < Self::PROVEN {
             EncoderState::Silent
         } else {
             EncoderState::Busy
@@ -130,6 +132,12 @@ mod tests {
         assert_eq!(watch.look(at(5), true, 0), Busy);
         assert_eq!(watch.look(at(6), true, 0), Silent);
         assert_eq!(watch.look(at(51), true, 0), Stuck);
+        // One picture at once and room for the next, then nothing for a second: no better.
+        let mut watch = EncoderWatch::default();
+        assert_eq!(watch.look(at(0), true, 0), Busy);
+        assert_eq!(watch.look(at(2), false, 1), Ready);
+        assert_eq!(watch.look(at(3), true, 1), Busy);
+        assert_eq!(watch.look(at(6), true, 1), Silent);
         // Later: only after a while.
         let mut watch = EncoderWatch::default();
         assert_eq!(watch.look(at(0), true, 80), Busy);

@@ -104,6 +104,9 @@ struct OutputState {
     size: Option<(u16, u16)>,
     /// Nobody wants anything from this encoder any more.
     is_over: bool,
+    /// What the encoder of the Mac has done, until it has given back [`EncoderWatch::PROVEN`] pictures. Then all of it goes into the
+    /// file and this becomes `None`; before, the encoder on the processor can still begin anew.
+    on_trial: Option<Vec<Piece>>,
 }
 
 impl Output {
@@ -115,8 +118,8 @@ impl Output {
         self.came_out.load(Ordering::Acquire)
     }
 
-    fn take(&self, sample: &CMSampleBuffer, size: &mut Option<(u16, u16)>) -> Option<()> {
-        let format = match *size {
+    fn take(&self, sample: &CMSampleBuffer, state: &mut OutputState) -> Option<()> {
+        let format = match state.size {
             Some((width, height)) => Some(Format::H264 { width, height, setup: setup_of(sample)? }),
             None => None,
         };
@@ -129,9 +132,23 @@ impl Output {
             }
             (data, sample.presentation_time_stamp().value, sample.duration().value)
         };
-        *size = None;
-        self.port.send(Piece { track: mp4::VIDEO, time, duration, stands_alone: stands_alone(sample), data, format });
+        state.size = None;
+        let piece = Piece { track: mp4::VIDEO, time, duration, stands_alone: stands_alone(sample), data, format };
+        match &mut state.on_trial {
+            None => self.port.send(piece),
+            Some(pieces) => {
+                pieces.push(piece);
+                if pieces.len() >= EncoderWatch::PROVEN {
+                    self.trust(state);
+                }
+            }
+        }
         Some(())
+    }
+
+    /// From now on what it does goes into the file, which can have the pictures of one encoder only.
+    fn trust(&self, state: &mut OutputState) {
+        state.on_trial.take().into_iter().flatten().for_each(|piece| self.port.send(piece));
     }
 }
 
@@ -168,7 +185,7 @@ unsafe extern "C-unwind" fn encoded(output: *mut c_void, _: *mut c_void, status:
         match unsafe { sample.as_ref() } {
             _ if status != 0 => output.port.fail(format!("a picture was not encoded ({status})")),
             // Without a sample, macOS has left the picture out: the one before stays for longer.
-            Some(sample) if output.take(sample, &mut state.size).is_none() => output.port.fail("an encoded picture cannot be read".into()),
+            Some(sample) if output.take(sample, &mut state).is_none() => output.port.fail("an encoded picture cannot be read".into()),
             _ => {}
         }
         output.came_out.fetch_add(1, Ordering::AcqRel);
@@ -221,7 +238,8 @@ unsafe impl Send for Session {}
 
 impl Encoder {
     fn open(plan: VideoPlan, fps: i32, tuning: Tuning, port: &Arc<Port>, is_on_processor: bool) -> Result<Self, String> {
-        let state = OutputState { size: Some((plan.width as u16, plan.height as u16)), is_over: false };
+        let on_trial = (!is_on_processor).then(Vec::new);
+        let state = OutputState { size: Some((plan.width as u16, plan.height as u16)), is_over: false, on_trial };
         let output = Output { port: port.clone(), state: Mutex::new(state), busy: AtomicUsize::new(0), came_out: AtomicUsize::new(0) };
         let output = Arc::new(output);
         let session = Session(open_session(plan, fps, tuning, &output, is_on_processor)?);
@@ -230,6 +248,10 @@ impl Encoder {
 
     fn is_full(&self) -> bool {
         self.output.busy.load(Ordering::Acquire) >= if self.is_on_processor { MOST_ON_PROCESSOR } else { MOST }
+    }
+
+    fn is_on_trial(&self) -> bool {
+        self.output.state().on_trial.is_some()
     }
 
     fn encode(&self, picture: &CVPixelBuffer, time: i64, duration: i64) -> Result<(), String> {
@@ -274,8 +296,10 @@ pub struct VideoWriter {
     tuning: Tuning,
     /// `None` only in between.
     encoder: Option<Encoder>,
+    /// Since when pictures have been asked for.
+    begun: Option<i64>,
     watch: EncoderWatch,
-    /// What went into the encoder of the Mac before the first picture came out of it, for the other one.
+    /// What went into the encoder of the Mac while it is on trial, for the other one.
     held: Vec<(CFRetained<CVPixelBuffer>, i64, i64)>,
     port: Arc<Port>,
     sound: Option<Arc<Mutex<Sound>>>,
@@ -303,7 +327,7 @@ impl VideoWriter {
         let file = thread::Builder::new().name("Video file".into()).stack_size(256 * 1024).spawn(write).map_err(|e| e.to_string())?;
         let sound = sound.map(|s| Arc::new(Mutex::new(s)));
         let encoder = Some(encoder);
-        Ok(Self { plan, fps, tuning, encoder, watch: EncoderWatch::default(), held: Vec::new(), port, sound, file })
+        Ok(Self { plan, fps, tuning, encoder, begun: None, watch: EncoderWatch::default(), held: Vec::new(), port, sound, file })
     }
 
     pub fn has_sound(&self) -> bool {
@@ -316,12 +340,18 @@ impl VideoWriter {
 
     /// Whether it keeps so many pictures that those of ScreenCaptureKit would run out.
     pub fn wants_copies(&self) -> bool {
-        self.encoder.as_ref().is_some_and(|e| e.is_on_processor)
+        self.encoder.as_ref().is_some_and(|e| e.is_on_processor || e.is_on_trial())
     }
 
-    /// Whether it takes another picture now. Changes to the other encoder if that of the Mac does nothing.
+    /// Whether it takes another picture now. Changes to the other encoder if that of the Mac does next to nothing.
     pub fn look(&mut self, now: i64) -> Result<EncoderState, String> {
+        // A still screen gives it a picture a second: it has proven itself when it has done all it got by then.
+        const LONG: i64 = SECOND;
+        let begun = *self.begun.get_or_insert(now);
         let encoder = self.encoder()?;
+        if !self.held.is_empty() && now - begun >= LONG && encoder.output.busy.load(Ordering::Acquire) == 0 {
+            encoder.output.trust(&mut encoder.output.state());
+        }
         let state = self.watch.look(now, encoder.is_full(), encoder.output.came_out());
         if state != EncoderState::Ready {
             self.error()?;
@@ -329,18 +359,19 @@ impl VideoWriter {
         if state == EncoderState::Silent && self.change_encoder()? { Ok(EncoderState::Ready) } else { Ok(state) }
     }
 
-    /// While another program records, macOS may give its encoder to that one alone. Then the processor has to do it. That is possible
-    /// as long as nothing has come out: a file cannot have the pictures of two encoders. Returns whether it has changed.
+    /// While another program records, macOS may give its encoder to that one, and SnapLite gets nothing or a picture a second. Then the
+    /// processor has to do it. That is possible as long as nothing is in the file, which cannot have the pictures of two encoders.
+    /// Returns whether it has changed.
     fn change_encoder(&mut self) -> Result<bool, String> {
         {
             let old = self.encoder()?;
             let mut state = old.output.state();
-            if old.is_on_processor || old.output.came_out() > 0 {
+            if state.on_trial.is_none() {
                 return Ok(false);
             }
             state.is_over = true;
         }
-        trace::mark("the encoder of the Mac does nothing, so the processor encodes the video");
+        trace::mark("the encoder of the Mac does next to nothing, so the processor encodes the video");
         let encoder = Encoder::open(self.plan, self.fps, self.tuning, &self.port, true)?;
         if let Some(old) = self.encoder.replace(encoder) {
             old.close(false, Duration::ZERO);
@@ -361,10 +392,10 @@ impl VideoWriter {
     pub fn write(&mut self, picture: &CFRetained<CVPixelBuffer>, time: i64, duration: i64) -> Result<(), String> {
         let encoder = self.encoder()?;
         encoder.encode(picture, time, duration)?;
-        if encoder.is_on_processor || encoder.output.came_out() > 0 {
-            self.held = Vec::new();
-        } else {
+        if encoder.is_on_trial() {
             self.held.push((picture.clone(), time, duration));
+        } else {
+            self.held = Vec::new();
         }
         self.error()
     }
@@ -386,8 +417,12 @@ impl VideoWriter {
         // It was stopped so early that nobody has noticed yet.
         if !self.held.is_empty() {
             let until = Instant::now() + Duration::from_secs(1);
-            while self.encoder()?.output.came_out() == 0 && Instant::now() < until {
+            while self.encoder()?.output.busy.load(Ordering::Acquire) > 0 && Instant::now() < until {
                 thread::sleep(Duration::from_millis(5));
+            }
+            let output = &self.encoder()?.output;
+            if output.busy.load(Ordering::Acquire) == 0 {
+                output.trust(&mut output.state()); // a short one, of which it has done everything
             }
             self.change_encoder()?;
         }
@@ -566,5 +601,39 @@ mod tests {
         assert_eq!(keys.first(), Some(&0));
         assert!(keys.windows(2).all(|k| (5 * 30 - 1..=5 * 30 + 1).contains(&(k[1] - k[0]))), "{keys:?}");
         assert!(keys.len() == 2, "{keys:?}");
+    }
+
+    #[test]
+    fn a_short_video_and_a_still_one_are_in_the_file_although_the_encoder_has_proven_little() {
+        let plan = VideoPlan { source: Rect::from_size(0, 0, 320, 192), width: 320, height: 192 };
+        let pool = source::pool_for(plan).unwrap();
+        // Three frames in a tenth of a second; then three, one a second, of which the last look finds all done.
+        for step in [SECOND / 30, SECOND] {
+            let path = std::env::temp_dir().join(format!("snaplite-short-{}-{step}.mp4", std::process::id()));
+            let mut writer = VideoWriter::new(&path, plan, 30, false).unwrap();
+            for i in 0..3 {
+                while writer.look(i * step).unwrap() != EncoderState::Ready {
+                    thread::sleep(Duration::from_millis(2));
+                }
+                let mut made = null_mut();
+                // SAFETY: there is room for the answer, which is made for whoever asked.
+                let picture = unsafe {
+                    CVPixelBufferPool::create_pixel_buffer(None, &pool, NonNull::from(&mut made));
+                    CFRetained::from_raw(NonNull::new(made).unwrap())
+                };
+                writer.write(&picture, i * step, step).unwrap();
+                let until = Instant::now() + Duration::from_secs(2);
+                while step == SECOND && writer.encoder().unwrap().output.busy.load(Ordering::Acquire) > 0 && Instant::now() < until {
+                    thread::sleep(Duration::from_millis(2));
+                }
+            }
+            writer.look(3 * step).unwrap();
+            assert_eq!(writer.wants_copies(), step != SECOND, "only the still one is trusted by now");
+            assert!(writer.finish().unwrap());
+            let file = std::fs::read(&path).unwrap();
+            let _ = std::fs::remove_file(&path);
+            let sizes = find(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stsz"]).unwrap();
+            assert_eq!(number(sizes, 8), 3);
+        }
     }
 }
