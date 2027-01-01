@@ -36,10 +36,20 @@ pub fn colors() -> &'static Palette {
     choice().palette(windows_is_dark())
 }
 
+/// Which Windows this is, or 0 if it does not say.
+fn build() -> u32 {
+    let mut version = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
+    if unsafe { GetVersionExW(&mut version) }.is_ok() { version.dwBuildNumber } else { 0 }
+}
+
 /// Older versions of Windows have no dark menus.
 fn has_dark_menus() -> bool {
-    let mut version = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
-    unsafe { GetVersionExW(&mut version) }.is_ok() && version.dwBuildNumber >= 18362
+    build() >= 18362
+}
+
+/// Since Windows 11.
+pub fn has_round_windows() -> bool {
+    build() >= 22000
 }
 
 pub fn menu_text() -> u32 {

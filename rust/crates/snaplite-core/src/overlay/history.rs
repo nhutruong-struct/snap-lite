@@ -128,6 +128,14 @@ impl History {
         self.shown().find(|m| m.id == id).map_or(Rect::default(), |m| m.shape.bounds())
     }
 
+    /// Whether a mark changed a pixel of the image.
+    pub fn is_drawn_on(&self, image: &Bitmap, p: Point) -> bool {
+        self.original.tiles_in(Rect::at(p)).any(|(i, tile)| {
+            let kept = self.original.tiles[i].as_ref();
+            kept.is_some_and(|kept| kept[((p.y - tile.t) * tile.width() + p.x - tile.l) as usize] != image.at(p))
+        })
+    }
+
     /// Takes a mark out of the picture, so that undo can bring it back. Returns the changed area.
     pub fn delete(&mut self, image: &mut Bitmap, id: MarkId) -> Rect {
         if self.bounds_of(id).is_empty() {

@@ -5,12 +5,14 @@
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
-use std::time::Instant;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSScreenSaverWindowLevel, NSWindowCollectionBehavior};
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_quartz_core::CATransaction;
+use snaplite_core::corners::Corners;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::overlay::AppWindow;
 use snaplite_core::overlay::controller::{Options, Overlay, Request};
@@ -32,6 +34,8 @@ use crate::state::settings;
 use crate::{recording_control, trace};
 
 const CARET_MS: u32 = 530;
+/// How long a picture may wait for the corners of its window.
+const CORNERS_WAIT: Duration = Duration::from_millis(1500);
 /// After closing, until the memory of all the pictures goes back to macOS.
 const TRIM_MS: u32 = 500;
 
@@ -64,6 +68,8 @@ struct Window {
     /// Showing the overlay comes first; looking for regions would only slow that down.
     first_request: Option<(AppWindow, Point)>,
     is_shown: bool,
+    /// The corners of the window that was clicked last, once macOS has shown it alone.
+    corners: Option<(isize, Receiver<Corners>)>,
     /// The displays whose picture is still to come. Their panels are shown once it is there.
     rest: Rest,
 }
@@ -141,7 +147,8 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let number = COUNT.get() + 1;
     COUNT.set(number);
     let (finder, first_request) = (None, None);
-    let window = Window { purpose, displays, screen: area, overlay, parts, number, finder, first_request, is_shown: false, rest };
+    let window =
+        Window { purpose, displays, screen: area, overlay, parts, number, finder, first_request, is_shown: false, corners: None, rest };
     CURRENT.set(Some(window));
     IS_OPEN.set(true);
     // The window under the mouse is highlighted from the first paint, without waiting for the mouse to move.
@@ -301,16 +308,21 @@ fn show_cursor() {
 fn perform(request: Request) {
     match request {
         Request::FindRegions(window, p) => find_regions(window, p),
+        Request::FindCorners(window) => {
+            _ = with(|w| w.corners = screen::corners_of(window, &w.displays, w.screen).map(|answer| (window.handle, answer)));
+        }
         Request::Save(area) => save(area),
         Request::Pin(area) => {
             remember(area);
             let picture = with(|w| {
                 let (scale, at) = (w.scale_of(area), w.displays.to_app_kit(area.offset(w.screen.l, w.screen.t)));
-                (w.overlay.with_stamp(area, |image| pin::copy_of(image, area)), at, scale)
+                w.finish_corners();
+                let corner = Point::new(area.l, area.t);
+                (w.overlay.with_corners(area, |image, cutout| (pin::copy_of(image, area), cutout.from(corner))), at, scale)
             });
             // Before the overlay goes, so that the picture does not disappear for a moment.
-            if let Some((picture, at, scale)) = picture {
-                pin::open(picture, at, scale);
+            if let Some(((picture, cutout), at, scale)) = picture {
+                pin::open(picture, cutout, at, scale);
             }
             close();
         }
@@ -328,7 +340,8 @@ fn perform(request: Request) {
             remember(area);
             let picture = with(|w| {
                 let scale = w.scale_of(area);
-                w.overlay.with_stamp(area, |image| Content::picture(image, area, scale))
+                w.finish_corners();
+                w.overlay.with_corners(area, |image, cutout| Content::cut_picture(image, area, scale, cutout))
             });
             let picture = picture.flatten();
             let is_copied = picture.is_some_and(Content::hand_over);
@@ -344,9 +357,13 @@ fn perform(request: Request) {
             scroll_capture::open(area);
         }
         Request::Record(area) => {
+            let corners = with(|w| {
+                w.finish_corners();
+                w.overlay.corners_in(area).offset(w.screen.l, w.screen.t)
+            });
             let area = remember(area);
             close_window();
-            recording_control::chosen(Some(area));
+            recording_control::chosen(Some((area, corners.unwrap_or_default())));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
@@ -387,7 +404,8 @@ fn save(area: Rect) {
     };
     let picture = with(|w| {
         let scale = w.scale_of(area);
-        w.overlay.with_stamp(area, |image| Picture::new(image, area)).with_scale(scale)
+        w.finish_corners();
+        w.overlay.with_corners(area, |image, cutout| Picture::new(image, area).with_cutout(cutout, image, area)).with_scale(scale)
     });
     close();
     if let Some(picture) = picture {
@@ -399,6 +417,16 @@ impl Window {
     /// Pixels for each point where most of an area of the picture is.
     fn scale_of(&self, area: Rect) -> f32 {
         self.displays.with_most_of(area.offset(self.screen.l, self.screen.t)).map_or(1.0, |d| d.scale as f32)
+    }
+
+    /// Before a picture is taken out: the corners of the window in it have to be known. Without an answer they stay as they are.
+    fn finish_corners(&mut self) {
+        if let Some((window, answer)) = self.corners.take()
+            && let Ok(corners) = answer.recv_timeout(CORNERS_WAIT)
+        {
+            self.overlay.corners_found(window, corners);
+            trace::mark("corners");
+        }
     }
 }
 

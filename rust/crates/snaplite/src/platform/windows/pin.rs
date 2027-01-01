@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 
+use snaplite_core::corners::Cutout;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::icons::Glyph;
 use snaplite_core::pixels::Bitmap;
@@ -34,6 +35,8 @@ const MIN_OPACITY: i32 = 20;
 struct Pin {
     hwnd: HWND,
     picture: Dib,
+    /// What is transparent once it is copied or saved.
+    cutout: Cutout,
     zoom: f32,
     /// In percent.
     opacity: i32,
@@ -56,10 +59,10 @@ pub fn copy_of(image: &Bitmap, area: Rect) -> Option<Dib> {
 }
 
 /// `at` is where the picture goes on the screen.
-pub fn open(picture: Dib, at: Rect) {
+pub fn open(picture: Dib, cutout: Cutout, at: Rect) {
     register_class_with(CLASS, window_proc, HICON::default(), CS_DROPSHADOW);
     let Ok(hwnd) = create_window(CLASS, "SnapLite", WS_EX_TOPMOST | WS_EX_TOOLWINDOW, at.inflate(EDGE)) else { return };
-    OPEN.with_borrow_mut(|open| open.push(Pin { hwnd, picture, zoom: 1.0, opacity: 100, wheel: 0, is_active: false }));
+    OPEN.with_borrow_mut(|open| open.push(Pin { hwnd, picture, cutout, zoom: 1.0, opacity: 100, wheel: 0, is_active: false }));
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = UpdateWindow(hwnd);
@@ -182,7 +185,7 @@ fn set_opacity(hwnd: HWND, percent: i32) {
 }
 
 fn copy(hwnd: HWND) {
-    let content = with(hwnd, |p| Content::picture(&p.picture.bitmap, p.picture.bitmap.bounds())).flatten();
+    let content = with(hwnd, |p| Content::cut_picture(&p.picture.bitmap, p.picture.bitmap.bounds(), &p.cutout)).flatten();
     if !content.is_some_and(|c| c.hand_over(hwnd)) {
         warn(hwnd, strings::clipboard_busy());
     }
@@ -190,7 +193,11 @@ fn copy(hwnd: HWND) {
 
 fn save(hwnd: HWND) {
     let Some((path, format)) = dialogs::image_path(hwnd, &settings(|s| s.clone())) else { return };
-    if let Some(picture) = with(hwnd, |p| Picture::new(&p.picture.bitmap, p.picture.bitmap.bounds())) {
+    let picture = |p: &mut Pin| {
+        let all = p.picture.bitmap.bounds();
+        Picture::new(&p.picture.bitmap, all).with_cutout(&p.cutout, &p.picture.bitmap, all)
+    };
+    if let Some(picture) = with(hwnd, picture) {
         main_window::save_in_background(picture, path, format, None);
     }
 }

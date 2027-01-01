@@ -5,6 +5,8 @@
 pub enum Feature {
     /// Selecting a window with a click. GNOME on Wayland tells no app where windows are.
     PickWindows,
+    /// Windows whose corners the system rounds.
+    RoundWindows,
     /// Selecting a part of an app.
     PickParts,
     /// Pictures of the screen several times a second, for long ones. GNOME on Wayland flashes or asks each time.

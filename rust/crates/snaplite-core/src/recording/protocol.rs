@@ -4,6 +4,7 @@
 use super::flow::{Command, RecordingRequest};
 use super::plan::{RecordingEnd, RecordingIssues};
 use super::setup::RecordingSetup;
+use crate::corners::Corners;
 use crate::geometry::Rect;
 use crate::stamp::StampPlace;
 
@@ -47,7 +48,9 @@ impl Command {
                     .into_iter()
                     .collect();
                 let (watermark, path) = (to_word(&request.watermark), request.path.display());
-                format!("start {} {} {} {} {} {} {switches} {} {watermark} {path}", a.l, a.t, a.r, a.b, s.fps, s.countdown, s.stamp as u8)
+                let corners = request.corners.to_word();
+                let (fps, countdown, stamp) = (s.fps, s.countdown, s.stamp as u8);
+                format!("start {} {} {} {} {fps} {countdown} {switches} {stamp} {corners} {watermark} {path}", a.l, a.t, a.r, a.b)
             }
             Self::TogglePause => "pause".into(),
             Self::Stop => "stop".into(),
@@ -60,7 +63,7 @@ impl Command {
             "stop" => return Some(Self::Stop),
             _ => {}
         }
-        let mut parts = line.strip_prefix("start ")?.splitn(10, ' ');
+        let mut parts = line.strip_prefix("start ")?.splitn(11, ' ');
         let mut next = || number::<i32>(parts.next());
         let area = Rect::new(next()?, next()?, next()?, next()?);
         let (fps, countdown) = (next()?, next()?);
@@ -68,7 +71,8 @@ impl Command {
         let &[system_sound, microphone, pointer, click_mark, click_sound, gif] = switches.as_slice() else { return None };
         let stamp = *StampPlace::ALL.get(number::<usize>(parts.next())?)?;
         let setup = RecordingSetup { fps, countdown, system_sound, microphone, pointer, click_mark, click_sound, gif, stamp };
-        Some(Self::Start(RecordingRequest { area, setup, watermark: from_word(parts.next()?), path: parts.next()?.into() }))
+        let corners = Corners::from_word(parts.next()?)?;
+        Some(Self::Start(RecordingRequest { area, setup, corners, watermark: from_word(parts.next()?), path: parts.next()?.into() }))
     }
 }
 
@@ -118,7 +122,9 @@ mod tests {
             ("/a", "%2D%25"),
         ];
         for (path, watermark) in texts {
-            let request = RecordingRequest { area: Rect::new(-1920, 0, 5, 1080), setup, watermark: watermark.into(), path: path.into() };
+            let area = Rect::new(-1920, 0, 5, 1080);
+            let corners = Corners::round(area, watermark.len() as f32);
+            let request = RecordingRequest { area, setup, corners, watermark: watermark.into(), path: path.into() };
             let line = Command::Start(request.clone()).to_line();
             assert!(!line.contains('\n'));
             assert_eq!(Command::from_line(&line), Some(Command::Start(request)));

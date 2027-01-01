@@ -27,7 +27,7 @@ use crate::letters;
 use crate::picture;
 use crate::platform::{self, Button, Display};
 use crate::scenarios::Scenario;
-use crate::scene::Scene;
+use crate::scene::{Kind, Scene};
 
 pub type Done = Result<(), String>;
 
@@ -213,21 +213,26 @@ impl Stage {
     }
 
     pub fn show_scene_at(&mut self, area: Rect) -> Done {
-        self.show_scene_with(area, false)
+        self.show_scene_with(area, Kind::Plain)
+    }
+
+    /// In a window with round corners.
+    pub fn show_round_scene(&mut self) -> Done {
+        self.show_scene_with(self.scene_area(), Kind::Round)
     }
 
     /// One that goes down and up again by itself all the time, as if somebody scrolled.
     pub fn show_scrolling_scene(&mut self) -> Done {
-        self.show_scene_with(self.scene_area(), true)
+        self.show_scene_with(self.scene_area(), Kind::Scrolling)
     }
 
-    fn show_scene_with(&mut self, area: Rect, scrolls: bool) -> Done {
+    fn show_scene_with(&mut self, area: Rect, kind: Kind) -> Done {
         // Beside it; for a scene on the whole display, in its far corner, which is not filmed.
         let beside = Point::new(area.l - 30, area.t - 30);
         let is_on_screen = |d: &Display| (d.bounds.l..d.bounds.r).contains(&beside.x) && (d.bounds.t..d.bounds.b).contains(&beside.y);
         let is_beside = platform::displays().iter().any(is_on_screen);
         self.move_mouse(if is_beside { beside } else { Point::new(area.r - 2, area.b - 2) })?;
-        self.scene = Some(Scene::show(area, scrolls)?);
+        self.scene = Some(Scene::show(area, kind)?);
         wait_for("the scene does not show", seconds(10.0), || self.shows_scene(area))
     }
 

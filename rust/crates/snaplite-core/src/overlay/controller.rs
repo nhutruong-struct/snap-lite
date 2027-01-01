@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use crate::bar;
+use crate::corners::{Corners, Cutout};
 use crate::geometry::{Point, Rect, scaled};
 use crate::input::{Cursor, Held, Key};
 use crate::pixels::{Bitmap, Surface};
@@ -36,6 +37,9 @@ const MAX_WIDTH: i32 = 20;
 pub enum Request {
     /// Look for the regions of an app at a point and report them with [`Overlay::regions_found`].
     FindRegions(AppWindow, Point),
+    /// Find out which corners a window has and report them with [`Overlay::corners_found`], at the latest before the picture is
+    /// copied or saved. It was selected, or a part of it.
+    FindCorners(AppWindow),
     /// Call [`Overlay::insert_text`] with the text on the clipboard.
     Paste,
     /// Put the text on the clipboard and, if that worked, call [`Overlay::color_copied`].
@@ -155,6 +159,8 @@ pub struct Overlay {
     /// The window or the region in it that a click would select.
     target: Rect,
     window: AppWindow,
+    /// The window that was selected, or a part of it, what that selected, and its corners once they are known.
+    clicked: Option<(AppWindow, Rect, Corners)>,
     /// The window under the mouse and the regions in it that contain the mouse, from large to small.
     regions: Vec<Rect>,
     /// How far the user turned the wheel away from the region that was suggested; below zero is larger.
@@ -202,6 +208,7 @@ impl Overlay {
             scale: 1.0,
             target: Rect::default(),
             window: AppWindow::default(),
+            clicked: None,
             regions: Vec::new(),
             zoom: 0,
             dirty: Vec::new(),
@@ -295,15 +302,32 @@ impl Overlay {
 
     /// Lets the picture be copied with the watermark and the date and time in it, if there are to be any.
     pub fn with_stamp<R>(&mut self, area: Rect, copy: impl FnOnce(&Bitmap) -> R) -> R {
+        self.with_corners(area, |image, _| copy(image))
+    }
+
+    /// The round corners of the window that was clicked, if the area is what that selected.
+    pub fn corners_in(&self, area: Rect) -> Corners {
+        self.clicked.as_ref().filter(|c| c.1 == area).map(|c| c.2.clone()).unwrap_or_default()
+    }
+
+    /// The same, and tells what lies outside the round corners of the window that was clicked. What was drawn there stays.
+    pub fn with_corners<R>(&mut self, area: Rect, copy: impl FnOnce(&Bitmap, &Cutout) -> R) -> R {
         let scale = monitor_at(&self.monitors, area).scale;
+        let mut cutout = self.corners_in(area).cut(&self.image, area);
+        cutout.keep(|p| self.history.is_drawn_on(&self.image, p));
         self.watermark.fit(area, scale);
         let stamp = &mut self.stamp;
         self.watermark.while_on(&mut self.image, |image| match stamp {
             Some(stamp) => {
                 stamp.fit(area, scale);
-                stamp.while_on(image, copy)
+                let before = cutout.colors(image);
+                stamp.while_on(image, |image| {
+                    let stamped: Vec<Point> = before.iter().filter(|(p, c)| image.at(*p) != *c).map(|(p, _)| *p).collect();
+                    cutout.keep(|p| stamped.contains(&p));
+                    copy(image, &cutout)
+                })
             }
-            None => copy(image),
+            None => copy(image, &cutout),
         })
     }
 
@@ -421,17 +445,38 @@ impl Overlay {
             self.mouse_move(p, shift);
             self.end_grab(p);
         } else if self.selection.is_dragging() {
-            let target = self.target;
+            // They are gone once something is selected.
+            let (target, window, mut is_clicked) = (self.target, self.window, false);
             self.change_selection(|s| {
                 s.drag_to(p);
                 s.end_drag();
                 if !s.exists() {
                     s.set(target); // a click, not a drag
+                    is_clicked = s.exists();
                 }
             });
+            if is_clicked {
+                self.find_corners(window, target);
+            }
         } else if self.drawing.is_some() {
             self.mouse_move(p, shift);
             self.end_drawing();
+        }
+    }
+
+    /// A window was selected, or a part of it.
+    fn find_corners(&mut self, window: AppWindow, selected: Rect) {
+        if window != AppWindow::default() {
+            self.clicked = Some((window, selected, Corners::default()));
+            self.requests.push(Request::FindCorners(window));
+        }
+    }
+
+    pub fn corners_found(&mut self, window: isize, mut corners: Corners) {
+        let in_front = self.windows.iter().take_while(|w| w.handle != window);
+        corners.uncover(|corner| in_front.clone().any(|w| w.bounds.intersects(corner)));
+        if let Some(clicked) = self.clicked.as_mut().filter(|c| c.0.handle == window) {
+            clicked.2 = corners;
         }
     }
 
@@ -995,9 +1040,10 @@ impl Overlay {
     }
 
     fn select_window(&mut self) {
-        let window = self.window.bounds;
-        if !window.is_empty() {
-            self.change_selection(|s| s.set(window));
+        let window = self.window;
+        if !window.bounds.is_empty() {
+            self.change_selection(|s| s.set(window.bounds));
+            self.find_corners(window, window.bounds);
         }
     }
 

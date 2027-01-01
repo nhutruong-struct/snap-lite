@@ -48,6 +48,8 @@ pub const ALL: &[Scenario] = &[
     case("change_area", "moving and resizing the area by mouse and keys", pictures::change_area),
     case("whole_areas", "the whole display, without its taskbar, the last area, by keys and buttons", pictures::whole_areas),
     case("window", "a window with a click and with its key", pictures::window).needs(&[Feature::PickWindows]),
+    case("corners", "what is outside the round corners of a window is transparent", pictures::corners)
+        .needs(&[Feature::PickWindows, Feature::RoundWindows]),
     case("part", "a part of an app, and the wheel to its window", pictures::part).needs(&[Feature::PickWindows, Feature::PickParts]),
     case("color", "the colour under the mouse as text", pictures::color),
     case("crosshair", "two dashed lines through the mouse", pictures::crosshair),
@@ -84,6 +86,13 @@ pub const ALL: &[Scenario] = &[
     case("record", "30 frames a second, started with Enter and stopped with the shortcut", videos::record).needs(VIDEO),
     case("record_60", "60 frames a second, started and stopped with buttons", videos::record_60).needs(VIDEO),
     case("record_gif", "a GIF", videos::record_gif),
+    case("corners_in_video", "the corners of a window are black in a video", videos::corners_in_video).needs(&[
+        Feature::Mp4,
+        Feature::PickWindows,
+        Feature::RoundWindows,
+    ]),
+    case("corners_in_gif", "the corners of a window are transparent in a GIF", videos::corners_in_gif)
+        .needs(&[Feature::PickWindows, Feature::RoundWindows]),
     case("record_screen", "a whole display", videos::record_screen).needs(VIDEO),
     case("record_choices", "every button of the bar before a recording, kept for the next time", videos::choices),
     case("pause", "pausing and going on, by shortcut and by button", videos::pausing).needs(VIDEO),

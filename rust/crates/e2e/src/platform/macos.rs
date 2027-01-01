@@ -17,7 +17,7 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSButton, NSColorSpace, NSFloatingWindowLevel, NSPasteboard,
+    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSButton, NSColor, NSColorSpace, NSFloatingWindowLevel, NSPasteboard,
     NSPasteboardItem, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardWriting, NSRunningApplication, NSScreen, NSWindow,
     NSWindowStyleMask,
 };
@@ -501,6 +501,11 @@ pub fn text_on_clipboard() -> Option<String> {
     NSPasteboard::generalPasteboard().stringForType(unsafe { NSPasteboardTypeString }).map(|t| t.to_string())
 }
 
+/// The same as other programs get it that ask for a picture that may be transparent.
+pub fn png_on_clipboard() -> Option<Vec<u8>> {
+    picture_on_clipboard()
+}
+
 pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     // SAFETY: the name is one of the system.
     NSPasteboard::generalPasteboard().dataForType(unsafe { NSPasteboardTypePNG }).map(|d| d.to_vec())
@@ -532,7 +537,7 @@ fn image_of(picture: &Bitmap) -> Option<CFRetained<CGImage>> {
     unsafe { CGImage::new(w, h, 8, 32, w * 4, Some(&space), layout, Some(&provider), std::ptr::null(), false, intent) }
 }
 
-pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
+pub fn show_scene(area: Rect, part: Rect, is_round: bool, paint: fn(&mut Bitmap, u32)) {
     let thread = main_thread();
     let app = NSApplication::sharedApplication(thread);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -559,6 +564,12 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
     view.setWantsLayer(true);
     let layer = view.layer().expect("it wants one");
     layer.setContentsScale(s);
+    if is_round {
+        window.setOpaque(false);
+        window.setBackgroundColor(Some(&NSColor::clearColor()));
+        layer.setCornerRadius(16.0);
+        layer.setMasksToBounds(true);
+    }
 
     // Something that Accessibility tells about, and that cannot be seen.
     // A button says that it is one point larger on every side.

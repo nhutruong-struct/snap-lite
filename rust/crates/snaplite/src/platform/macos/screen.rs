@@ -24,6 +24,7 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSArray, NSError, NSNumber, NSString};
 use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCScreenshotManager, SCShareableContent, SCStreamConfiguration};
+use snaplite_core::corners::Corners;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::overlay::{AppWindow, Monitor};
 use snaplite_core::pixels::Bitmap;
@@ -123,6 +124,14 @@ impl Displays {
     /// All that is seen of an area that may reach over several displays.
     pub fn pixels_of(&self, r: CGRect) -> Rect {
         self.0.iter().fold(Rect::default(), |all, d| all.union(d.to_pixels(r).intersect(d.pixels)))
+    }
+
+    /// All of a window, also what is beyond the displays, and how many pixels it has for each point. `None` when it is on displays
+    /// that do not fit together there.
+    fn frame_of(&self, r: CGRect) -> Option<(Rect, f64)> {
+        let d = self.with_most_of(self.pixels_of(r))?;
+        let frame = d.to_pixels(r);
+        (frame.intersect(self.bounds()) == self.pixels_of(r)).then_some((frame, d.scale))
     }
 
     /// The display that shows most of an area.
@@ -549,6 +558,47 @@ fn start_picture(display: &Display, area: Rect, filter: &SCContentFilter, with_p
     }
 }
 
+/// Which corners a window has in a picture of an area: macOS is asked for a picture of the window alone, whose alpha tells. That
+/// takes about a tenth of a second, so the answer comes later, or never. `None` when the window is not where it was.
+pub fn corners_of(window: AppWindow, displays: &Displays, area: Rect) -> Option<mpsc::Receiver<Corners>> {
+    /// No window of macOS has larger ones, in points.
+    const MOST: f64 = 40.0;
+    let id = window.handle as u32;
+    let place = place_of(&*told_of(CGWindowListOption::OptionIncludingWindow, id).into_iter().next()?)?;
+    let (frame, scale) = displays.frame_of(place)?;
+    if displays.pixels_of(place).offset(-area.l, -area.t) != window.bounds {
+        return None;
+    }
+    let (frame, most) = (frame.offset(-area.l, -area.t), (MOST * scale) as i32);
+    let (sender, answer) = mpsc::channel();
+    ask(move |content| {
+        let Ok(content) = content else { return };
+        let sender = sender.clone();
+        let done = RcBlock::new(move |picture: *mut CMSampleBuffer, _: *mut NSError| {
+            // SAFETY: it is null or lives as long as this call.
+            let Some(picture) = (unsafe { picture.as_ref() }) else { return };
+            let (mut alone, _) = large_bitmap(frame.width(), frame.height());
+            let all = alone.bounds();
+            if copy(picture, all, &mut alone).is_some() {
+                let _ = sender.send(Corners::of_window(frame, &alone, most));
+            }
+        });
+        // SAFETY: all values are of the kinds that macOS wants.
+        unsafe {
+            let Some(window) = content.0.windows().iter().find(|w| w.windowID() == id) else { return };
+            let filter = SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window);
+            let how = SCStreamConfiguration::new();
+            how.setWidth(frame.width() as usize);
+            how.setHeight(frame.height() as usize);
+            how.setPixelFormat(kCVPixelFormatType_32BGRA);
+            how.setShowsCursor(false);
+            how.setIgnoreShadowsSingleWindow(true);
+            SCScreenshotManager::captureSampleBufferWithFilter_configuration_completionHandler(&filter, &how, Some(&done));
+        }
+    });
+    Some(answer)
+}
+
 /// Looks at a part of one display again and again.
 pub struct Watch {
     display: Display,
@@ -682,6 +732,13 @@ mod tests {
         // AppKit has its zero at the bottom of the main display.
         assert_eq!(all.to_app_kit(Rect::new(0, 0, 3024, 1964)), points(0.0, 0.0, 1512.0, 982.0));
         assert_eq!(all.to_app_kit(Rect::new(0, 0, 20, 10)), points(0.0, 977.0, 10.0, 5.0));
+    }
+
+    #[test]
+    fn a_window_beyond_the_edge_has_its_whole_frame() {
+        let all = displays(&[(points(0.0, 0.0, 1000.0, 800.0), 2.0), (points(1000.0, 0.0, 1000.0, 800.0), 1.0)]);
+        assert_eq!(all.frame_of(points(-50.0, 700.0, 200.0, 300.0)), Some((Rect::new(-100, 1400, 300, 2000), 2.0)));
+        assert_eq!(all.frame_of(points(900.0, 100.0, 300.0, 200.0)), None, "it has two scales");
     }
 
     #[test]

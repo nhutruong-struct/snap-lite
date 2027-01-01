@@ -50,10 +50,10 @@ impl Session {
         Self { o, monitor, asked: Vec::new() }
     }
 
-    /// What was asked for since the last time, without the search for regions.
+    /// What was asked for since the last time, without the search for regions and corners.
     fn requests(&mut self) -> Vec<Request> {
         self.asked.extend(self.o.take_requests());
-        self.asked.drain(..).filter(|r| !matches!(r, Request::FindRegions(..))).collect()
+        self.asked.drain(..).filter(|r| !matches!(r, Request::FindRegions(..) | Request::FindCorners(_))).collect()
     }
 
     fn setup(&mut self) -> RecordingSetup {
@@ -1412,4 +1412,66 @@ fn moving_a_mark_on_a_large_picture_is_fast() {
         }
     }
     println!("a number: {:?} on average", started.elapsed() / 60);
+}
+
+#[test]
+fn a_window_that_was_clicked_is_cut_at_its_corners_and_nothing_else_is() {
+    let (front, back) = (Rect::new(700, 100, 1000, 400), Rect::new(200, 200, 800, 600));
+    let start = || {
+        let mut s = Session::with(1.0, Options { windows: windows(&[front, back]), ..Options::default() });
+        s.o.mouse_move(at(300, 400), false);
+        s
+    };
+    let cut = |s: &mut Session, area: Rect| {
+        s.o.with_corners(area, |image, cutout| cutout.pixels(image).filter(|(_, c)| *c == 0).map(|(p, _)| p).collect::<Vec<_>>())
+    };
+    let mut s = start();
+    s.drag(300, 400, 300, 400);
+    let window = AppWindow { handle: 2, bounds: back };
+    assert!(s.o.take_requests().contains(&Request::FindCorners(window)));
+    assert!(cut(&mut s, back).is_empty(), "they are not known yet");
+    s.o.corners_found(9, Corners::round(back, 10.0));
+    assert!(cut(&mut s, back).is_empty(), "those of another window");
+    s.o.corners_found(window.handle, Corners::round(back, 10.0));
+    let outside = cut(&mut s, back);
+    assert!(outside.contains(&at(200, 200)) && outside.contains(&at(200, 599)) && outside.contains(&at(799, 599)));
+    assert!(!outside.contains(&at(799, 200)), "the other window is in front of this corner");
+
+    // What is drawn over a corner stays, until it is undone.
+    s.pick(ButtonId::Box);
+    s.drag(260, 260, 201, 201);
+    let drawn = cut(&mut s, back);
+    assert!(drawn.len() < outside.len() && drawn.contains(&at(799, 599)), "{} of {}", drawn.len(), outside.len());
+    assert!(s.command('Z'));
+    assert_eq!(cut(&mut s, back), outside);
+
+    // The same with its key.
+    let mut s = start();
+    assert!(s.key(letter('A')));
+    s.o.corners_found(window.handle, Corners::round(back, 10.0));
+    assert_eq!(cut(&mut s, back), outside);
+
+    // Another area, though the window is in it, is what the screen showed.
+    let mut s = start();
+    s.drag(300, 400, 300, 400);
+    s.o.corners_found(window.handle, Corners::round(back, 10.0));
+    s.key(Key::Right);
+    let moved = s.o.selection();
+    assert!(moved != back && cut(&mut s, moved).is_empty());
+    let mut s = start();
+    s.drag(200, 200, 799, 599);
+    assert_eq!((s.o.selection(), s.requests()), (back, vec![]), "drawn by hand");
+}
+
+#[test]
+fn the_date_stays_on_a_corner_that_it_covers() {
+    let back = Rect::new(200, 200, 800, 600);
+    let cut = |stamp: Option<Stamp>| {
+        let mut s = Session::with(1.0, Options { windows: windows(&[back]), stamp, ..Options::default() });
+        s.o.mouse_move(at(300, 400), false);
+        s.drag(300, 400, 300, 400);
+        s.o.corners_found(1, Corners::round(back, 120.0));
+        s.o.with_corners(back, |image, cutout| cutout.pixels(image).count())
+    };
+    assert!(cut(Some(Stamp::new(StampPlace::TopRight, TIME))) < cut(None));
 }

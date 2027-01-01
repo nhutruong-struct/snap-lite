@@ -11,6 +11,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use snaplite_core::corners::Corners;
 use snaplite_core::geometry::Rect;
 use snaplite_core::recording::flow::{Command, RecordingFlow, RecordingReport, RecordingRequest, RecordingStage};
 use snaplite_core::recording::plan::{RecordingEnd, RecordingIssues};
@@ -120,12 +121,13 @@ pub fn toggle_pause() {
 }
 
 /// From the overlay: the area in screen coordinates, or `None` when the user closed it.
-pub fn chosen(area: Option<Rect>) {
-    let Some(area) = area.filter(|_| can_save_videos()) else { return tell(|flow| flow.chosen(None)) };
+/// `area` comes with the corners of the window that it is, in screen pixels as well.
+pub fn chosen(area: Option<(Rect, Corners)>) {
+    let Some((area, corners)) = area.filter(|_| can_save_videos()) else { return tell(|flow| flow.chosen(None)) };
     let (setup, folder) = settings(|s| (s.recording, s.video_folder.clone()));
     let watermark = settings(|s| if s.watermark { s.watermark_text.clone() } else { String::new() });
     let path = export::new_file_path(&folder, if setup.gif { ".gif" } else { ".mp4" }, local_time());
-    tell(|flow| flow.chosen(Some(RecordingRequest { area, setup, watermark, path })));
+    tell(|flow| flow.chosen(Some(RecordingRequest { area, setup, corners, watermark, path })));
     // The tray shows the recording from now on, while the recorder gets its first frame.
     app::on_recording_changed();
 }

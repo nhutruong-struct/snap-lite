@@ -10,6 +10,8 @@ use crate::geometry::Rect;
 const MAX_COLORS: usize = 255;
 /// In hundredths of a second; the format allows 65535.
 const MAX_DELAY: i64 = 65_000;
+/// A pixel that is never seen. Colours have no top byte.
+const HOLE: u32 = 1 << 24;
 
 /// The frame rate is [`GIF_FPS`](super::setup::GIF_FPS). What is written is flushed after every picture, so that the file
 /// plays even when its end is never written.
@@ -22,6 +24,8 @@ pub struct GifWriter<W: Write> {
     colors: Colors,
     shown: Vec<u32>,
     next: Vec<u32>,
+    /// The pixels that are transparent all the time, by their number.
+    holes: Vec<usize>,
     /// The last picture that changed: written once it is known how long it stays.
     waiting: Vec<u8>,
     /// Which of its colours stands for pixels that stay as they are.
@@ -54,10 +58,17 @@ impl<W: Write> GifWriter<W> {
             colors: Colors::new(),
             shown: vec![0; pixels],
             next: vec![0; pixels],
+            holes: Vec::new(),
             waiting: Vec::new(),
             transparent: 0,
             written: 0,
         })
+    }
+
+    /// Leaves out these pixels of all pictures.
+    pub fn with_holes(mut self, holes: Vec<usize>) -> Self {
+        holes.iter().for_each(|&i| self.shown[i] = HOLE);
+        Self { holes, ..self }
     }
 
     /// Adds the picture of a moment. `fill` gets the rows to fill, without gaps between them; `time` is since the start, in
@@ -66,6 +77,7 @@ impl<W: Write> GifWriter<W> {
         fill(&mut self.next);
         // The top byte means nothing and must not count as a change.
         self.next.iter_mut().for_each(|p| *p &= 0x00FF_FFFF);
+        self.holes.iter().for_each(|&i| self.next[i] = HOLE);
         let first = self.waiting.is_empty();
         let part = if first { Rect::new(0, 0, self.width, self.height) } else { self.changed() };
         if part.is_empty() {
@@ -104,7 +116,7 @@ impl<W: Write> GifWriter<W> {
         self.colors.start();
         for row in rows.clone() {
             for (&next, &shown) in self.next[row.clone()].iter().zip(&self.shown[row]) {
-                if first || next != shown {
+                if first && next != HOLE || next != shown {
                     self.colors.add(next);
                 }
             }
@@ -116,7 +128,7 @@ impl<W: Write> GifWriter<W> {
         for row in rows {
             let to = &mut self.indices[n..n + w];
             for ((index, &next), &shown) in to.iter_mut().zip(&self.next[row.clone()]).zip(&self.shown[row]) {
-                *index = if first || next != shown { self.colors.index_of(next) } else { transparent };
+                *index = if first && next != HOLE || next != shown { self.colors.index_of(next) } else { transparent };
             }
             n += w;
         }
@@ -459,6 +471,9 @@ mod tests {
 
     const HUNDREDTH: i64 = SECOND / 100;
 
+    /// What a viewer lets shine through.
+    const NEVER_DRAWN: u32 = u32::MAX;
+
     /// A GIF as a viewer shows it, read as far as the file goes.
     struct Gif {
         width: usize,
@@ -534,7 +549,7 @@ mod tests {
         let (width, height) = (word(data) as usize, word(data) as usize);
         take(data, 3);
         let mut gif = Gif { width, height, delays: Vec::new(), frames: Vec::new() };
-        let mut canvas = vec![0; width * height];
+        let mut canvas = vec![NEVER_DRAWN; width * height];
         let mut transparent = None;
         while let Some((&kind, rest)) = data.split_first() {
             *data = rest;
@@ -606,6 +621,26 @@ mod tests {
         assert_eq!((gif.width, gif.height), (width, height));
         assert_eq!(gif.delays, [13, 7, 80, 50]);
         assert_eq!(gif.frames, frames);
+    }
+
+    #[test]
+    fn holes_are_transparent_in_every_picture_and_never_count_as_a_change() {
+        let holes = vec![0, 1, 10, 99];
+        let mut writer = GifWriter::new(Vec::new(), 10, 10).unwrap().with_holes(holes.clone());
+        // Black is a colour like any other.
+        let frames = [vec![0u32; 100], (0..100).map(|i| i * 900).collect::<Vec<_>>()];
+        writer.write(0, picture(&frames[0])).unwrap();
+        let mut only_holes = frames[0].clone();
+        holes.iter().for_each(|&i| only_holes[i] = 0x12_3456);
+        writer.write(5 * HUNDREDTH, picture(&only_holes)).unwrap();
+        writer.write(10 * HUNDREDTH, picture(&frames[1])).unwrap();
+        let gif = read(&writer.finish(20 * HUNDREDTH).unwrap());
+        assert_eq!(gif.delays, [10, 10]);
+        for (shown, frame) in gif.frames.iter().zip(&frames) {
+            for (i, &pixel) in shown.iter().enumerate() {
+                assert_eq!(pixel, if holes.contains(&i) { NEVER_DRAWN } else { frame[i] }, "{i}");
+            }
+        }
     }
 
     /// The numbers of the generator that .NET has for a seed, so that the pictures are the ones the limits were set with.

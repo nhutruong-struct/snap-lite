@@ -35,6 +35,8 @@ pub struct Extras {
     pub path: Option<Arc<PointerPath<Cursor>>>,
     /// The clicks, if they are to be marked.
     pub rings: Option<Arc<ClickRings>>,
+    /// What is over the corners of a window, and where. Under everything else.
+    pub covers: Vec<(Rect, Vec<u32>)>,
     /// What is all over it, if anything.
     pub watermark: Watermark,
     /// Where the date and time go, if at all.
@@ -67,6 +69,7 @@ pub struct FramePainter {
     /// The ring of a click, once for every step of its way.
     ring: Vec<View>,
     ring_size: i32,
+    covers: Vec<(Rect, View)>,
     /// All over the picture.
     watermark: Option<View>,
     stamp: Stamp,
@@ -90,6 +93,8 @@ impl FramePainter {
                 ring.push(gpu.picture(&pixels, ring_size)?);
             }
         }
+        let covers = extras.covers.iter().map(|(place, cover)| Ok((*place, gpu.picture(cover, place.width())?)));
+        let covers = covers.collect::<Result<_>>()?;
         extras.watermark.fit(Rect::from_size(0, 0, plan.width, plan.height), scale);
         let watermark = (!extras.watermark.is_empty()).then(|| gpu.picture(&extras.watermark.layer(), plan.width)).transpose()?;
         Ok(Self {
@@ -105,6 +110,7 @@ impl FramePainter {
             pointer: Pointer::default(),
             ring,
             ring_size,
+            covers,
             watermark,
             stamp: Stamp::new(extras.stamp, Default::default()),
             stamped: None,
@@ -120,6 +126,13 @@ impl FramePainter {
         let target = self.gpu.target(frame, slice)?;
         let whole = Rect::from_size(0, 0, self.plan.width, self.plan.height);
         self.drawing.over(&target, whole, &[&self.picture], &self.exact, &self.plain);
+        if !self.covers.is_empty() {
+            self.drawing.blend(Some(&self.blending));
+            for (place, cover) in &self.covers {
+                self.drawing.over(&target, *place, &[cover], &self.exact, &self.plain);
+            }
+            self.drawing.blend(None);
+        }
         self.draw_pointer(&target, moment)?;
         self.draw_rings(&target, moment);
         if let Some(watermark) = &self.watermark {

@@ -7,12 +7,19 @@ use std::ptr;
 use std::thread;
 use std::time::Duration;
 
+use snaplite_core::app::settings::ImageFormat;
+use snaplite_core::corners::Cutout;
 use snaplite_core::geometry::Rect;
 use snaplite_core::pixels::Bitmap;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::Graphics::Gdi::BITMAPINFOHEADER;
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+};
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
+use windows::core::w;
+
+use crate::export::{self, Picture};
 
 const PICTURE: u32 = 8; // CF_DIB; Windows derives the other kinds of picture from it
 const TEXT: u32 = 13; // CF_UNICODETEXT
@@ -21,12 +28,16 @@ const TEXT: u32 = 13; // CF_UNICODETEXT
 pub struct Content {
     format: u32,
     memory: HGLOBAL,
+    /// The same in another form, for programs that know only that one.
+    other: Option<Box<Content>>,
 }
 
 impl Drop for Content {
     fn drop(&mut self) {
-        // SAFETY: the clipboard has not taken it.
-        let _ = unsafe { GlobalFree(Some(self.memory)) };
+        if !self.memory.is_invalid() {
+            // SAFETY: the clipboard has not taken it.
+            let _ = unsafe { GlobalFree(Some(self.memory)) };
+        }
     }
 }
 
@@ -34,7 +45,7 @@ impl Content {
     fn new(format: u32, bytes: usize, fill: impl FnOnce(*mut u8)) -> Option<Self> {
         // SAFETY: the memory is `bytes` long, and locked while it is written.
         unsafe {
-            let content = Self { format, memory: GlobalAlloc(GMEM_MOVEABLE, bytes).ok()? };
+            let content = Self { format, memory: GlobalAlloc(GMEM_MOVEABLE, bytes).ok()?, other: None };
             let start = GlobalLock(content.memory);
             if start.is_null() {
                 return None;
@@ -73,6 +84,25 @@ impl Content {
         })
     }
 
+    /// One that is transparent in some places. Only a PNG can say so: programs that do not take one show what the screen showed.
+    pub fn cut_picture(source: &Bitmap, area: Rect, cutout: &Cutout) -> Option<Self> {
+        let opaque = Self::picture(source, area)?;
+        if cutout.is_empty() {
+            return Some(opaque);
+        }
+        let mut bytes = Vec::new();
+        let picture = Picture::new(source, area).with_cutout(cutout, source, area);
+        if export::encode(&picture, &mut bytes, ImageFormat::Png, 100).is_err() {
+            return Some(opaque);
+        }
+        // SAFETY: there is room for all of it.
+        let png = Self::new(png(), bytes.len(), |start| unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) });
+        // The better one comes first: many programs take the first that they know.
+        let Some(mut content) = png else { return Some(opaque) };
+        content.other = Some(Box::new(opaque));
+        Some(content)
+    }
+
     pub fn text(text: &str) -> Option<Self> {
         let utf16: Vec<u16> = text.encode_utf16().chain([0]).collect();
         // SAFETY: there is room for all of it.
@@ -87,11 +117,16 @@ impl Content {
             unsafe {
                 if OpenClipboard(Some(owner)).is_ok() {
                     let _ = EmptyClipboard();
-                    let taken = SetClipboardData(self.format, Some(HANDLE(self.memory.0))).is_ok();
-                    let _ = CloseClipboard();
-                    if taken {
-                        std::mem::forget(self);
+                    let mut next = Some(Box::new(self));
+                    let mut taken = false;
+                    while let Some(mut content) = next {
+                        next = content.other.take();
+                        if SetClipboardData(content.format, Some(HANDLE(content.memory.0))).is_ok() {
+                            content.memory = HGLOBAL::default(); // it belongs to the clipboard now
+                            taken = true;
+                        }
                     }
+                    let _ = CloseClipboard();
                     return taken;
                 }
             }
@@ -99,6 +134,11 @@ impl Content {
         }
         false
     }
+}
+
+/// The number that Windows has for the name that other programs know PNG files by.
+fn png() -> u32 {
+    unsafe { RegisterClipboardFormatW(w!("PNG")) }
 }
 
 pub fn read_text(owner: HWND) -> Option<String> {
@@ -127,10 +167,10 @@ mod tests {
     use std::env;
     use std::process::Command;
 
+    use snaplite_core::corners::Corners;
     use windows::Win32::Foundation::GENERIC_ALL;
     use windows::Win32::System::StationsAndDesktops::{CreateDesktopW, CreateWindowStationW, SetProcessWindowStation, SetThreadDesktop};
     use windows::Win32::UI::WindowsAndMessaging::WINDOW_EX_STYLE;
-    use windows::core::w;
 
     use super::super::create_window;
     use super::*;
@@ -175,5 +215,29 @@ mod tests {
         assert_eq!((header.biWidth, header.biHeight, header.biBitCount), (3, 2, 32));
         let opaque = |x, y| image.row(x, y, 1)[0] | 0xFF00_0000;
         assert_eq!(pixels, [opaque(1, 2), opaque(2, 2), opaque(3, 2), opaque(1, 1), opaque(2, 1), opaque(3, 1)], "the lowest row first");
+
+        // Of a window with round corners both are there: with and without them.
+        let mut image = Bitmap::new(40, 30);
+        image.iter_mut().for_each(|pixel| *pixel = 0x10_2030);
+        let all = image.bounds();
+        let cutout = Corners::round(all, 8.0).cut(&image, all);
+        assert!(Content::cut_picture(&image, all, &cutout).unwrap().hand_over(owner));
+        // SAFETY: as above; the PNG is only read as far as it goes.
+        let (first, file) = unsafe {
+            OpenClipboard(Some(owner)).unwrap();
+            let start = GlobalLock(HGLOBAL(GetClipboardData(PICTURE).unwrap().0)).cast::<BITMAPINFOHEADER>();
+            let first = start.add(1).cast::<u32>().read();
+            let memory = HGLOBAL(GetClipboardData(png()).unwrap().0);
+            let file = std::slice::from_raw_parts(GlobalLock(memory).cast::<u8>(), GlobalSize(memory)).to_vec();
+            CloseClipboard().unwrap();
+            (first, file)
+        };
+        assert_eq!(first, 0xFF10_2030);
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(file));
+        decoder.set_transformations(png::Transformations::ALPHA);
+        let mut reader = decoder.read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut pixels).unwrap();
+        assert_eq!((pixels[3], &pixels[20 * 4..][..4]), (0, &[0x10, 0x20, 0x30, 255][..]));
     }
 }

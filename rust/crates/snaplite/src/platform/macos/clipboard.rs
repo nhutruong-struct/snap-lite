@@ -3,6 +3,7 @@
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString};
 use objc2_foundation::{NSData, NSString};
 use snaplite_core::app::settings::ImageFormat;
+use snaplite_core::corners::Cutout;
 use snaplite_core::geometry::Rect;
 use snaplite_core::pixels::Bitmap;
 
@@ -18,8 +19,14 @@ pub enum Content {
 impl Content {
     /// `scale` is how many pixels it has for each point: other apps show it as large as it was.
     pub fn picture(source: &Bitmap, area: Rect, scale: f32) -> Option<Self> {
+        Self::cut_picture(source, area, scale, &Cutout::default())
+    }
+
+    /// One that is transparent in some places.
+    pub fn cut_picture(source: &Bitmap, area: Rect, scale: f32, cutout: &Cutout) -> Option<Self> {
         let mut bytes = Vec::new();
-        export::encode(&Picture::new(source, area).with_scale(scale), &mut bytes, ImageFormat::Png, 100).ok()?;
+        let picture = Picture::new(source, area).with_cutout(cutout, source, area).with_scale(scale);
+        export::encode(&picture, &mut bytes, ImageFormat::Png, 100).ok()?;
         Some(Self::Picture(bytes))
     }
 
