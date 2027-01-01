@@ -7,7 +7,6 @@ use std::ptr;
 use std::thread;
 use std::time::Duration;
 
-use snaplite_core::app::settings::ImageFormat;
 use snaplite_core::corners::Cutout;
 use snaplite_core::geometry::Rect;
 use snaplite_core::pixels::Bitmap;
@@ -90,11 +89,7 @@ impl Content {
         if cutout.is_empty() {
             return Some(opaque);
         }
-        let mut bytes = Vec::new();
-        let picture = Picture::new(source, area).with_cutout(cutout, source, area);
-        if export::encode(&picture, &mut bytes, ImageFormat::Png, 100).is_err() {
-            return Some(opaque);
-        }
+        let Ok(bytes) = export::encode_quickly(&Picture::new(source, area).with_cutout(cutout, source, area)) else { return Some(opaque) };
         // SAFETY: there is room for all of it.
         let png = Self::new(png(), bytes.len(), |start| unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) });
         // The better one comes first: many programs take the first that they know.

@@ -50,6 +50,19 @@ impl Picture {
         Self { clear: clear.collect(), ..self }
     }
 
+    /// Red, green, blue and alpha of each pixel.
+    fn rgba(&self) -> Vec<u8> {
+        let mut all = vec![255; self.rgb.len() / 3 * 4];
+        let pixels = all.as_chunks_mut::<4>().0;
+        for (to, rgb) in pixels.iter_mut().zip(self.rgb.as_chunks::<3>().0) {
+            to[..3].copy_from_slice(rgb);
+        }
+        for &(i, pixel) in &self.clear {
+            pixels[i] = pixel;
+        }
+        all
+    }
+
     /// On a Mac a picture of a display with two pixels for each point is to be shown at half its size.
     #[cfg(any(target_os = "macos", test))]
     pub fn with_scale(self, scale: f32) -> Self {
@@ -123,11 +136,7 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
             let layout = if picture.clear.is_empty() {
                 Layout::of::<3>(&picture.rgb, picture.width as usize)
             } else {
-                let mut all: Vec<u8> = picture.rgb.as_chunks::<3>().0.iter().flat_map(|&[r, g, b]| [r, g, b, 255]).collect();
-                for &(i, pixel) in &picture.clear {
-                    all.as_chunks_mut::<4>().0[i] = pixel;
-                }
-                with_alpha = all;
+                with_alpha = picture.rgba();
                 Layout::of::<4>(&with_alpha, picture.width as usize)
             };
             let filter = layout.filter(picture.width);
@@ -147,6 +156,21 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
         }
     }
     Ok(())
+}
+
+/// A PNG with alpha for the clipboard, while the user waits: a window of 4034 × 1903 pixels like a photo takes about 70 ms to compress
+/// instead of 770. It gets larger for that: by a sixth here, by 40 % for a screen with text and flat colours.
+#[cfg(any(windows, test))]
+pub fn encode_quickly(picture: &Picture) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, picture.width, picture.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_deflate_compression(png::DeflateCompression::FdeflateUltraFast);
+    encoder.set_filter(png::Filter::Paeth);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(&picture.rgba())?;
+    writer.finish()?;
+    Ok(bytes)
 }
 
 /// Level 5 of `zlib-rs`: the next ones take twice the time for a percent or two.
@@ -484,6 +508,12 @@ mod tests {
                 assert_eq!(u32::from_be_bytes([a, r, g, b]), expected, "{p:?}");
             }
             assert_eq!((pixels[3], pixels[(40 * 100 + 50) * 4 + 3]), (0, 255));
+            // The quick one for the clipboard has the same pixels.
+            let quick = encode_quickly(&picture).unwrap();
+            let mut reader = png::Decoder::new(io::Cursor::new(&quick)).read_info().unwrap();
+            let mut same = vec![0; reader.output_buffer_size().unwrap()];
+            reader.next_frame(&mut same).unwrap();
+            assert!(same == pixels);
             // A JPG shows what the screen showed.
             let mut jpg = [Vec::new(), Vec::new()];
             encode(&picture, &mut jpg[0], ImageFormat::Jpg, 90).unwrap();
