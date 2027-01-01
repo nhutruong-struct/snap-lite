@@ -153,12 +153,12 @@ pub fn text_on_clipboard() -> Option<String> {
 }
 
 /// The picture on it as a PNG file.
-/// The same as other programs get it that ask for a picture that may be transparent.
-pub fn png_on_clipboard() -> Option<Vec<u8>> {
+pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     None
 }
 
-pub fn picture_on_clipboard() -> Option<Vec<u8>> {
+/// The same as other programs get it that ask for a picture that may be transparent.
+pub fn png_on_clipboard() -> Option<Vec<u8>> {
     None
 }
 

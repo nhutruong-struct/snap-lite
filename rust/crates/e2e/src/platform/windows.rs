@@ -16,8 +16,8 @@ use snaplite_core::input::Key;
 use snaplite_core::pixels::Bitmap;
 use windows::Win32::Foundation::{CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_TIMEOUT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMWINDOWATTRIBUTE, DwmFlush,
-    DwmGetWindowAttribute, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DWMWINDOWATTRIBUTE, DwmFlush, DwmGetWindowAttribute, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BeginPaint, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
@@ -1018,7 +1018,8 @@ pub fn png_on_clipboard() -> Option<Vec<u8>> {
     on_clipboard(format(w!("PNG")))
 }
 
-/// SnapLite puts only a bitmap there (`CF_DIB`); Windows makes the other kinds of picture from it.
+/// SnapLite puts a bitmap there (`CF_DIB`), from which Windows makes the other kinds of picture, and a PNG where some of it is
+/// transparent.
 pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     const DIB: u32 = 8;
     on_clipboard(format(w!("PNG"))).or_else(|| picture::to_png(&from_dib(&on_clipboard(DIB)?)?).ok())
@@ -1146,7 +1147,10 @@ fn register(class: PCWSTR, procedure: unsafe extern "system" fn(HWND, u32, WPARA
 
 /// False before Windows 11, which has no such windows.
 fn round_corners(hwnd: HWND) -> bool {
-    let round = DWMWCP_ROUND;
+    let (round, no_line) = (DWMWCP_ROUND, DWMWA_COLOR_NONE);
+    // Windows draws a line around such a window, over what it shows.
+    // SAFETY: this is what the attribute is.
+    let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const no_line).cast(), size_of_val(&no_line) as u32) };
     // SAFETY: this is what the attribute is.
     unsafe { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), size_of_val(&round) as u32) }.is_ok()
 }
