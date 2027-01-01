@@ -999,53 +999,15 @@ fn the_pointer_says_what_a_drag_would_do() {
     s.keys("T");
     s.o.mouse_move(at(500, 350), false);
     assert_eq!(s.o.cursor(), Cursor::Text);
-}
-
-#[test]
-fn a_ring_as_large_as_the_line_is_the_pointer_while_drawing() {
-    let mut s = Session::new();
-    s.drag(300, 200, 700, 500);
-    let plain = s.render();
-    let rings = |s: &mut Session| {
-        s.o.take_dirty();
-        s.o.brush.map(|b| b.bounds())
-    };
+    // The other tools draw with the tip of an arrow, also while the mouse leaves the selection.
+    for key in ["P", "L", "A", "R", "E", "H", "N", "B", "V", "X"] {
+        s.keys(key);
+        assert_eq!(s.o.cursor(), Cursor::Arrow, "{key}");
+    }
     s.keys("A");
-    s.o.mouse_move(at(500, 350), false);
-    assert_eq!(s.o.cursor(), Cursor::None);
-    let ring = rings(&mut s).unwrap();
-    let seen = s.render();
-    let is_red = |p: &Point| seen.at(*p) >> 16 & 255 > 0xE0 && seen.at(*p) >> 8 & 255 < 0x90;
-    let red = (ring.l..ring.r).flat_map(|x| (ring.t..ring.b).map(move |y| at(x, y))).filter(is_red);
-    assert!(red.count() > 20);
-    assert_eq!(seen.at(at(500, 350)), plain.at(at(500, 350)), "the middle stays free");
-
-    // As wide as the line once that is wider than the smallest ring, also while it draws and the mouse leaves the selection.
-    s.o.wheel(9);
-    assert!(rings(&mut s).unwrap().width() > ring.width());
     s.o.mouse_down(at(500, 350));
-    assert!(rings(&mut s).is_some());
     s.o.mouse_move(at(900, 350), false);
-    assert_eq!(s.o.cursor(), Cursor::None);
-    assert!(rings(&mut s).unwrap().contains(at(900, 350)));
-    // On the tip of the arrow it would hide how sharp that is.
-    s.o.mouse_move(at(650, 250), false);
-    assert_eq!((s.o.cursor(), rings(&mut s)), (Cursor::None, None));
-    s.o.mouse_up(at(650, 250), false);
-    assert_eq!(rings(&mut s), None);
-    s.o.mouse_move(at(660, 300), false);
-    assert!(rings(&mut s).is_some());
-    s.o.mouse_move(at(900, 350), false);
-
-    // Elsewhere the pointer is that of the system.
-    assert_ne!(s.o.cursor(), Cursor::None);
-    assert_eq!(rings(&mut s), None);
-    s.hover(ButtonId::Undo);
-    assert_eq!((s.o.cursor(), rings(&mut s)), (Cursor::Hand, None));
-    s.o.mouse_move(at(600, 450), false);
-    assert!(rings(&mut s).is_some());
-    s.keys("T");
-    assert_eq!((s.o.cursor(), rings(&mut s)), (Cursor::Text, None));
+    assert_eq!(s.o.cursor(), Cursor::Arrow);
 }
 
 #[test]
@@ -1352,7 +1314,7 @@ fn without_a_tool_a_mark_is_moved_at_once_and_the_pointer_says_so() {
     s.o.mouse_move(at(221, 250), false);
     assert_eq!(s.o.cursor(), Cursor::Move); // chosen: it moves
     s.o.mouse_move(at(605, 210), false);
-    assert_eq!(s.o.cursor(), Cursor::None); // not chosen: a drag draws
+    assert_eq!(s.o.cursor(), Cursor::Arrow); // not chosen: a drag draws
     // A mark is not dragged out of the selection, where it could not be clicked again.
     s.o.set_tool(None);
     s.drag(221, 250, -500, 250);

@@ -14,7 +14,6 @@ use crate::strings;
 use crate::text::{self, Font};
 use crate::watermark::Watermark;
 
-use super::brush::{self, Brush};
 use super::buttons::{self, Button, ButtonId};
 use super::crosshair::Crosshair;
 use super::flyout::{self, Flyout};
@@ -156,8 +155,6 @@ pub struct Overlay {
     tip: Label,
     lens: Lens,
     crosshair: Crosshair,
-    /// As it is painted.
-    brush: Option<Brush>,
     /// Where a colour was copied last.
     copied_at: Option<Point>,
     mouse: Point,
@@ -211,7 +208,6 @@ impl Overlay {
             tip: Label::default(),
             lens: Lens::default(),
             crosshair: Crosshair::default(),
-            brush: None,
             copied_at: None,
             mouse: Point::default(),
             monitor: Rect::default(),
@@ -231,12 +227,6 @@ impl Overlay {
 
     /// The areas that have to be painted again.
     pub fn take_dirty(&mut self) -> std::vec::Drain<'_, Rect> {
-        // Here, as this is asked for after everything that can change it: the mouse, keys, the wheel, a tool or a colour.
-        let brush = self.wanted_brush();
-        if brush != self.brush {
-            let was = std::mem::replace(&mut self.brush, brush);
-            brush::areas(was, brush).for_each(|area| self.invalidate(area));
-        }
         self.dirty.drain(..)
     }
 
@@ -246,36 +236,14 @@ impl Overlay {
 
     /// The pointer that fits where the mouse is.
     pub fn cursor(&self) -> Cursor {
-        if self.crosshair.is_shown() || self.is_drawing_here() {
+        if self.crosshair.is_shown() {
             return Cursor::None;
         }
-        self.usual_cursor()
-    }
-
-    /// Whether a drag draws, or would begin to. SnapLite paints the pointer then.
-    fn is_drawing_here(&self) -> bool {
-        self.drawing.is_some() || self.tool.is_some() && self.usual_cursor() == Cursor::Cross
-    }
-
-    fn wanted_brush(&self) -> Option<Brush> {
-        if !self.is_drawing_here() {
-            return None;
-        }
-        // The tip of an arrow or the corner of a box shows where the mouse is, and is better seen without a ring around it.
-        let ends_here = self.drawing.as_ref().or_else(|| self.history.last()).is_some_and(|shape| shape.ends_at(self.mouse));
-        if ends_here && self.selection.rect().contains(self.mouse) {
-            return None;
-        }
-        let fits = |shape: &Shape| Brush::of(shape, self.mouse, self.scale);
-        match &self.drawing {
-            Some(shape) => Some(fits(shape)),
-            None => self.new_shape(self.mouse, self.tool?).as_ref().map(fits),
-        }
-    }
-
-    fn usual_cursor(&self) -> Cursor {
         if self.screens.is_some() {
             return Cursor::Hand;
+        }
+        if self.drawing.is_some() {
+            return Cursor::Arrow;
         }
         match self.grab {
             Some(Grab::Move { .. }) => return Cursor::Move,
@@ -310,7 +278,8 @@ impl Overlay {
             HitZone::Inside => match self.tool {
                 None => Cursor::Move,
                 Some(ButtonId::Text) => Cursor::Text,
-                Some(_) => Cursor::Cross,
+                // Its tip shows where the line begins. A plus would look as if an area were chosen.
+                Some(_) => Cursor::Arrow,
             },
             HitZone::Border { y: Edge::None, .. } => Cursor::SizeWE,
             HitZone::Border { x: Edge::None, .. } => Cursor::SizeNS,
@@ -632,24 +601,17 @@ impl Overlay {
     }
 
     fn begin_drawing(&mut self, p: Point, tool: ButtonId) {
-        let Some(shape) = self.new_shape(p, tool) else {
-            let size = self.text_size();
-            let typing = TextEditor::new(Point::new(p.x, p.y - text::line_height(Font::typed(size)) / 2), self.tool_color(), size);
-            self.invalidate_in_selection(typing.bounds());
-            self.typing = Some(typing);
-            return;
-        };
-        self.invalidate_in_selection(shape.bounds());
-        self.drawing = Some(shape);
-    }
-
-    /// What a click with a tool begins. Nothing for a text, which is typed.
-    fn new_shape(&self, p: Point, tool: ButtonId) -> Option<Shape> {
         let color = self.tool_color();
         let (width, scale) = (self.style.width as f32, self.scale);
         let stretched = |form: Form| Shape::stretched(form, p, color, width * scale);
-        Some(match tool {
-            ButtonId::Text => return None,
+        let shape = match tool {
+            ButtonId::Text => {
+                let size = self.text_size();
+                let typing = TextEditor::new(Point::new(p.x, p.y - text::line_height(Font::typed(size)) / 2), color, size);
+                self.invalidate_in_selection(typing.bounds());
+                self.typing = Some(typing);
+                return;
+            }
             ButtonId::Pen => Shape::stroke(p, color, width * scale),
             ButtonId::Marker => Shape::stroke(p, 0x6600_0000 | color & 0xFF_FFFF, (width * 4.0 + 8.0) * scale),
             ButtonId::Step => Shape::Step { center: p, number: self.history.last_step() + 1, color, radius: (width * 1.5 + 9.0) * scale },
@@ -662,7 +624,9 @@ impl Overlay {
             ButtonId::Box => stretched(Form::Box),
             ButtonId::Ellipse => stretched(Form::Ellipse),
             _ => stretched(Form::Pixelate { block: ((width * 2.0 + 6.0) * scale) as i32 }),
-        })
+        };
+        self.invalidate_in_selection(shape.bounds());
+        self.drawing = Some(shape);
     }
 
     // ---- keyboard
@@ -1609,9 +1573,6 @@ impl Overlay {
             self.paint_selection(s);
         }
         self.crosshair.paint_plus(s);
-        if let Some(brush) = &self.brush {
-            brush.paint(s);
-        }
         let lens = &self.lens;
         if !lens.rect.is_empty() {
             let hint = if lens.copied { strings::color_copied() } else { strings::copy_color_hint() };

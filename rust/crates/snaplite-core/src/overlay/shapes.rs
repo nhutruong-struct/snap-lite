@@ -147,11 +147,6 @@ impl Shape {
         }
     }
 
-    /// Whether it was stretched to a point, such as an arrow with its tip there.
-    pub fn ends_at(&self, p: Point) -> bool {
-        matches!(self, Self::Stretched { to, .. } if *to == p) && self.is_worth_keeping()
-    }
-
     /// Moves all of it.
     pub fn offset(&mut self, dx: i32, dy: i32) {
         let by = |p: &mut Point| *p = Point::new(p.x + dx, p.y + dy);
