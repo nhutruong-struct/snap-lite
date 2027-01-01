@@ -83,6 +83,11 @@ impl History {
         self.shown().map(|m| step_of(&m.shape)).max().unwrap_or(0).max(self.dropped_step)
     }
 
+    /// The mark on top of all others.
+    pub fn last(&self) -> Option<&Shape> {
+        self.shown().last().map(|m| &m.shape)
+    }
+
     /// Draws the shape on top of the others and returns the changed area.
     pub fn apply(&mut self, image: &mut Bitmap, shape: Shape) -> Rect {
         let area = self.original.draw(image, &shape, image.bounds());

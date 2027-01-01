@@ -1,5 +1,6 @@
 //! The overlay shown while capturing: choosing an area, drawing on it, and its toolbars.
 
+pub mod brush;
 pub mod buttons;
 pub mod controller;
 pub mod crosshair;
