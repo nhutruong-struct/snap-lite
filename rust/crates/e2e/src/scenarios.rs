@@ -60,8 +60,9 @@ pub const ALL: &[Scenario] = &[
     case("scroll", "a long picture of a page that scrolls: copied, saved, by its shortcut, cancelled", pictures::scroll)
         .needs(&[Feature::LongPictures]),
     case("pointer", "the pointer in a picture, and not in it", pictures::pointer).needs(&[Feature::PointerInPictures]),
-    case("screen", "everything at once by its shortcut, saved and copied", pictures::screen),
+    case("screen", "a whole display by its shortcut, saved and copied", pictures::screen),
     case("no_taskbar", "the same without the taskbar", pictures::no_taskbar),
+    case("choose_display", "Esc and Enter while a display is being chosen", pictures::choose_display).needs(&[Feature::SecondDisplay]),
     case("second_display", "an area on another display", pictures::second_display).needs(&[Feature::SecondDisplay]),
     // pins
     case("pin", "a picture that stays in front where it was, by key and by button", pins::pin),

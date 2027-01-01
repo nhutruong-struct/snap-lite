@@ -13,10 +13,9 @@ use snaplite_core::app::hotkey::Hotkey;
 use snaplite_core::app::settings::ImageFormat;
 use snaplite_core::geometry::Rect;
 use snaplite_core::icons::Glyph;
-use snaplite_core::overlay::monitor_at;
 use snaplite_core::recording::clock::SECOND;
 use snaplite_core::stamp::Stamp;
-use snaplite_core::{strings, taskbars};
+use snaplite_core::strings;
 
 use super::clipboard::Content;
 use super::event_loop::{self, Timer};
@@ -28,7 +27,7 @@ use super::recording::countdown;
 use super::screen::{self, Displays};
 use super::{
     appearance, autostart, be_in_the_background, desktop_shortcut, dialog, files, local_time, main_thread, now, permission, regions,
-    scroll_capture, settings_window, single_instance, tray, trim_memory,
+    scroll_capture, settings_window, single_instance, sound, toast, tray, trim_memory,
 };
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Page, Permission};
@@ -139,6 +138,7 @@ define_class!(
             save_settings();
             finish_saving(); // exiting right after a capture must not lose the picture
             notifications::clear();
+            toast::close();
         }
     }
 
@@ -316,16 +316,29 @@ fn capture_region() {
     if scroll_capture::is_open() {
         return scroll_capture::copy(); // the same keys that began it end it
     }
-    if overlay::is_open() || dialog::is_waiting() {
+    if overlay::is_open() || dialog::is_waiting() || is_first_without_toast(capture_region) {
         return;
     }
+    if may_capture() {
+        open_overlay(Purpose::Capture);
+    }
+}
+
+fn open_overlay(purpose: Purpose) {
     LATER_TIMER.with(Timer::stop);
     countdown::close();
-    if may_capture()
-        && let Err(reason) = overlay::open(Purpose::Capture)
-    {
+    if let Err(reason) = overlay::open(purpose) {
         report_error(&reason);
     }
+}
+
+/// SnapLite's own message about the last picture would be in this one. Then it goes, and `work` is done once it is gone.
+fn is_first_without_toast(work: fn()) -> bool {
+    let toast = toast::close();
+    if let Some(toast) = toast {
+        look(vec![toast], work, 1);
+    }
+    toast.is_some()
 }
 
 /// For what disappears when a shortcut is pressed, such as an open menu. The countdown is shown in the middle of the display with
@@ -341,25 +354,32 @@ fn capture_later() {
     LATER_TIMER.with(|t| t.start(LATER_SECONDS as u32 * 1000, capture_region));
 }
 
-/// To a file and to the clipboard, so that it can be pasted at once.
+/// A whole display, to a file and to the clipboard, so that it can be pasted at once. Of several, the user clicks the one.
 fn capture_screen(with_taskbar: bool) {
-    if overlay::is_open() || !may_capture() || IS_CAPTURING.replace(true) {
+    let again: fn() = if with_taskbar { || capture_screen(true) } else { || capture_screen(false) };
+    if overlay::is_open() || IS_CAPTURING.get() || is_first_without_toast(again) || !may_capture() {
+        return;
+    }
+    let displays = Displays::now();
+    if displays.0.len() > 1 {
+        if !dialog::is_waiting() {
+            open_overlay(Purpose::Screen { with_taskbar });
+        }
         return;
     }
     trace::start("capture screen");
-    let displays = Displays::now();
+    IS_CAPTURING.set(true);
     let (pointer, place, mut watermark) = settings(|s| (s.capture_cursor, s.image_stamp, s.watermark()));
-    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let image = screen::capture(&displays, pointer);
     IS_CAPTURING.set(false);
     let mut image = match image {
         Ok(image) => image,
         Err(reason) => return report_error(&reason),
     };
-    let monitors = displays.monitors_in(displays.bounds());
-    let shown = if with_taskbar { image.bounds() } else { taskbars::remove(&mut image, &monitors) };
     trace::mark("captured");
-    let scale = monitor_at(&monitors, shown).scale;
+    play_shutter();
+    let Some(monitor) = displays.monitors_in(displays.bounds()).first().copied() else { return };
+    let (shown, scale) = (monitor.part(with_taskbar).intersect(image.bounds()), monitor.scale);
     let mut stamp = Stamp::new(place, local_time());
     stamp.fit(shown, scale);
     watermark.fit(shown, scale);
@@ -367,6 +387,19 @@ fn capture_screen(with_taskbar: bool) {
         stamp.while_on(image, |image| (Content::picture(image, shown, scale), Picture::new(image, shown).with_scale(scale)))
     });
     drop(image);
+    keep_screen(content, picture);
+}
+
+/// What is heard at once, while the picture is still being saved.
+pub fn play_shutter() {
+    if settings(|s| s.capture_sound) {
+        sound::play_shutter();
+    }
+}
+
+/// Copies and saves the picture of a whole display.
+pub fn keep_screen(content: Option<Content>, picture: Picture) {
+    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let copied = content.is_some_and(Content::hand_over);
     trace::mark("copied");
     save_in_background(picture, export::new_file_path(&folder, export::extension(format), local_time()), format, Some(copied));
@@ -521,6 +554,7 @@ pub fn on_stop_click() {
 pub fn on_menu_opening() {
     MENU.set(OpenMenu { before: screen::own_windows(), ..OpenMenu::new() });
     screen::leave_nothing_out();
+    toast::close(); // what is chosen may be a picture
     // macOS may have forgotten what it said long ago, or before the Mac slept.
     if !overlay::is_open() && permission::sees_screen() {
         screen::prepare();

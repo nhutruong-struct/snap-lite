@@ -45,6 +45,10 @@ pub enum Purpose {
     Capture,
     /// The recording is told what was chosen, or that the overlay closed without.
     Record,
+    /// One of several monitors, which is saved and copied at once.
+    Screen {
+        with_taskbar: bool,
+    },
 }
 
 /// What covers one display.
@@ -114,11 +118,12 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let options = Options {
         windows,
         setup: (purpose == Purpose::Record).then_some(settings.recording),
+        screens: if let Purpose::Screen { with_taskbar } = purpose { Some(with_taskbar) } else { None },
         last: settings.last_area_of(purpose == Purpose::Record).offset(-area.l, -area.t),
         scrolls: true,
         magnify: settings.magnifier,
-        stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
-        watermark: if purpose == Purpose::Capture { settings.watermark() } else { Watermark::default() },
+        stamp: (purpose != Purpose::Record).then(|| Stamp::new(settings.image_stamp, local_time())),
+        watermark: if purpose != Purpose::Record { settings.watermark() } else { Watermark::default() },
         clicks_unknown: false,
     };
     let overlay = Overlay::new(image, settings.style, displays.monitors_in(area), options);
@@ -347,7 +352,9 @@ fn perform(request: Request) {
             let is_copied = picture.is_some_and(Content::hand_over);
             trace::mark("copied");
             close();
-            if !is_copied {
+            if is_copied {
+                app::play_shutter();
+            } else {
                 dialog::message(strings::clipboard_busy());
             }
         }
@@ -364,6 +371,18 @@ fn perform(request: Request) {
             let area = remember(area);
             close_window();
             recording_control::chosen(Some((area, corners.unwrap_or_default())));
+        }
+        Request::Screen(area) => {
+            app::play_shutter();
+            let taken = with(|w| {
+                let scale = w.scale_of(area);
+                let take = |image: &Bitmap| (Content::picture(image, area, scale), Picture::new(image, area).with_scale(scale));
+                w.overlay.with_stamp(area, take)
+            });
+            close();
+            if let Some((content, picture)) = taken {
+                app::keep_screen(content, picture);
+            }
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
@@ -409,6 +428,7 @@ fn save(area: Rect) {
     });
     close();
     if let Some(picture) = picture {
+        app::play_shutter();
         app::save_in_background(picture, path, format, None);
     }
 }

@@ -101,7 +101,7 @@ function page(lang) {
   const shortcuts = [
     [t('Everywhere', 'Ở bất cứ đâu'), [
       [t('Start a capture', 'Bắt đầu chụp'), kbd('PrtSc')],
-      [t('Capture the full screen at once', 'Chụp ngay toàn màn hình'), kbd('Shift+PrtSc')],
+      [t('Capture the full screen', 'Chụp toàn màn hình'), kbd('Shift+PrtSc')],
       [t('Record the screen, or stop', 'Quay màn hình, hoặc dừng quay'), kbd('Ctrl+PrtSc')],
       [t('Pause a recording, or go on', 'Tạm dừng, hoặc quay tiếp'), kbd('Ctrl+Shift+PrtSc')],
     ]],
@@ -140,8 +140,8 @@ function page(lang) {
       t('Windows 11 keeps plain <kbd>PrtSc</kbd> for Snipping Tool, so SnapLite catches that one key with a keyboard hook and passes every other key on. Choose another shortcut in the settings and no hook is installed.',
         'Windows 11 dành riêng phím <kbd>PrtSc</kbd> cho Snipping Tool, nên SnapLite bắt đúng phím đó bằng một keyboard hook và chuyển tiếp mọi phím khác. Nếu bạn chọn phím tắt khác trong Cài đặt thì hook không được cài.')],
     [t('Do parts light up in every app?', 'Có phải ứng dụng nào cũng chọn được từng phần không?'),
-      t('On Windows, in most of them. The system tells SnapLite where the parts are, the same way it tells screen readers. A browser can take a second or two the first time. Games and a few other apps say nothing; there you get the whole window, or drag the area yourself. On macOS it works once you allow <i>Accessibility</i>; Chrome and Edge need two to three seconds in every capture. On Linux it depends on the app and <a href="#linux">on the desktop</a>.',
-        'Trên Windows, hầu hết đều được. SnapLite hỏi hệ thống vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng. Trên macOS, bạn cần cho phép mục <i>Accessibility</i> (Trợ năng); Chrome và Edge mất hai đến ba giây ở mỗi lần chụp. Trên Linux thì tùy ứng dụng và <a href="#linux">tùy desktop</a>.')],
+      t('On Windows, in most of them. The system tells SnapLite where the parts are, the same way it tells screen readers. A browser can take a second or two the first time. Games and a few other apps say nothing; there you get the whole window, or drag the area yourself. On macOS it works once you allow it under <i>System &amp; App Protection Override</i> (<i>Accessibility</i> before macOS 27.3); Chrome and Edge need two to three seconds in every capture. On Linux it depends on the app and <a href="#linux">on the desktop</a>.',
+        'Trên Windows, hầu hết đều được. SnapLite hỏi hệ thống vị trí từng phần, giống như các trình đọc màn hình. Trình duyệt có thể mất một hai giây ở lần đầu. Game và một số ứng dụng không cho biết thông tin này, khi đó bạn chọn được cả cửa sổ hoặc tự kéo vùng. Trên macOS, bạn cần cho phép trong mục <i>System &amp; App Protection Override</i> (trước macOS 27.3 là <i>Accessibility</i>); Chrome và Edge mất hai đến ba giây ở mỗi lần chụp. Trên Linux thì tùy ứng dụng và <a href="#linux">tùy desktop</a>.')],
     [t('Where are my pictures and videos?', 'Ảnh và video nằm ở đâu?'),
       t('Pictures go to <i>Pictures\\SnapLite</i> and videos to <i>Videos\\SnapLite</i>, on a Mac to <i>Movies/SnapLite</i>. Both folders can be changed in the settings, and the tray menu opens them. When you press Save, SnapLite asks where to put each picture; turn off <i>Ask where to save each image</i> to save straight to the folder.',
         'Ảnh nằm trong <i>Pictures\\SnapLite</i>, video trong <i>Videos\\SnapLite</i>, trên Mac là <i>Movies/SnapLite</i>. Cả hai thư mục đều đổi được trong Cài đặt, và mở được từ menu ở khay hệ thống. Khi bạn bấm Lưu, SnapLite hỏi nơi lưu cho từng ảnh; muốn lưu thẳng vào thư mục thì tắt mục <i>Hỏi nơi lưu khi bấm Lưu</i>.')],
@@ -158,13 +158,13 @@ function page(lang) {
   const mac = [
     [t('It needs your permission', 'Cần bạn cho phép'), t('macOS asks before an app may see the screen. The first window of SnapLite has a button that takes you there. About once a month macOS asks again; no app can switch that off.',
       'macOS hỏi trước khi cho ứng dụng nhìn thấy màn hình. Cửa sổ đầu tiên của SnapLite có nút đưa bạn tới đúng chỗ. Khoảng mỗi tháng macOS hỏi lại một lần, không ứng dụng nào tắt được.')],
-    [t('Parts of apps', 'Từng phần của ứng dụng'), t('They light up under the mouse once you allow <i>Accessibility</i>. Without it, you select whole windows.',
-      'Các phần sáng lên dưới con trỏ sau khi bạn cho phép mục <i>Accessibility</i> (Trợ năng). Nếu không, bạn chọn được cả cửa sổ.')],
+    [t('Parts of apps', 'Từng phần của ứng dụng'), t('They light up under the mouse once you allow it under <i>System &amp; App Protection Override</i> (<i>Accessibility</i> before macOS 27.3). Without it, you select whole windows.',
+      'Các phần sáng lên dưới con trỏ sau khi bạn cho phép trong mục <i>System &amp; App Protection Override</i> (trước macOS 27.3 là <i>Accessibility</i>). Nếu không, bạn chọn được cả cửa sổ.')],
     [t('Signed, and checked by Apple', 'Đã ký, được Apple kiểm tra'), t('Open the disk image, drag SnapLite onto <i>Applications</i> and open it from there. It waits in the menu bar.',
       'Mở tệp .dmg, kéo SnapLite vào <i>Applications</i> rồi mở lên từ đó. Ứng dụng chờ sẵn ở thanh menu.')],
   ];
   const macKeys = [
-    [t('Start a capture', 'Bắt đầu chụp'), '⇧⌘2'], [t('Capture the full screen at once', 'Chụp ngay toàn màn hình'), '⇧⌘1'],
+    [t('Start a capture', 'Bắt đầu chụp'), '⇧⌘2'], [t('Capture the full screen', 'Chụp toàn màn hình'), '⇧⌘1'],
     [t('Record the screen, or stop', 'Quay màn hình, hoặc dừng quay'), '⌃⇧⌘2'], [t('Pause a recording, or go on', 'Tạm dừng, hoặc quay tiếp'), '⌃⇧⌘1'],
   ];
   const desktops = [
@@ -450,7 +450,7 @@ function page(lang) {
   </div>
   <dl class="three" style="margin-top:clamp(36px,5vw,64px)">
     <div><dt>${t('Copy', 'Copy')} ${kbd('Ctrl+C')}</dt><dd>${t('Then paste it into a chat, an email or a document.', 'Rồi dán vào khung chat, email hoặc tài liệu.')}</dd></div>
-    <div><dt>${t('Save', 'Lưu')} ${kbd('Ctrl+S')}</dt><dd>${t('As PNG or JPG, in the folder you choose. <kbd>Shift+PrtSc</kbd> saves the full screen at once, and copies it too.', 'Thành PNG hoặc JPG, trong thư mục bạn chọn. <kbd>Shift+PrtSc</kbd> lưu ngay toàn màn hình, và copy luôn.')}</dd></div>
+    <div><dt>${t('Save', 'Lưu')} ${kbd('Ctrl+S')}</dt><dd>${t('As PNG or JPG, in the folder you choose. <kbd>Shift+PrtSc</kbd> saves and copies the full screen: of several, the one you click.', 'Thành PNG hoặc JPG, trong thư mục bạn chọn. <kbd>Shift+PrtSc</kbd> lưu và copy toàn màn hình: có nhiều màn hình thì bạn bấm vào màn hình cần chụp.')}</dd></div>
     <div><dt>${t('Pin', 'Ghim')} ${kbd('Ctrl+P')}</dt><dd>${t('Drag it, turn the wheel to zoom, <kbd>Ctrl</kbd> with the wheel to see through it, double-click to close it.', 'Kéo để dời, lăn chuột để phóng to thu nhỏ, giữ <kbd>Ctrl</kbd> và lăn để nhìn xuyên qua, bấm đúp để đóng.')}</dd></div>
   </dl>
 </div></section>

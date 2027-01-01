@@ -26,7 +26,9 @@ use super::picture::Picture as Shown;
 use super::regions::Accessibility;
 use super::screen::OpenWindow;
 use super::x::{self, Kind, x};
-use super::{app, dialog, files, input_method, keys, local_time, mouse, pin, portal, screen, scroll_capture, settings_window, trim_memory};
+use super::{
+    app, dialog, files, input_method, keys, local_time, mouse, pin, portal, screen, scroll_capture, settings_window, sound, trim_memory,
+};
 use crate::export::Picture;
 use crate::regions::RegionFinder;
 use crate::state::settings;
@@ -44,6 +46,10 @@ pub enum Purpose {
     Capture,
     /// The recording is told what was chosen, or that the overlay closed without.
     Record,
+    /// One of several monitors, which is saved and copied at once.
+    Screen {
+        with_taskbar: bool,
+    },
 }
 
 /// Where the picture has more pixels than the screen has for programs: with a scale of the desktop such as 150 %, on Wayland.
@@ -125,11 +131,12 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let options = Options {
         windows: windows.iter().map(|w| w.window).collect(),
         setup: (purpose == Purpose::Record).then_some(settings.recording),
+        screens: if let Purpose::Screen { with_taskbar } = purpose { Some(with_taskbar) } else { None },
         last: *settings.last_area_of(purpose == Purpose::Record),
         scrolls: screen::can_watch(),
         magnify: settings.magnifier,
-        stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
-        watermark: if purpose == Purpose::Capture { settings.watermark() } else { Watermark::default() },
+        stamp: (purpose != Purpose::Record).then(|| Stamp::new(settings.image_stamp, local_time())),
+        watermark: if purpose != Purpose::Record { settings.watermark() } else { Watermark::default() },
         clicks_unknown: screen::is_wayland(),
     };
     let monitors = screen::monitors_in(area, &image);
@@ -329,6 +336,7 @@ fn perform(request: Request) {
             remember(area);
             let picture = with(|w| w.overlay.with_stamp(area, |image| Content::picture(image, area))).flatten();
             if picture.is_some_and(Content::hand_over) {
+                sound::play_shutter();
                 close();
             } else {
                 dialog::message(HANDLE.get(), strings::clipboard_busy());
@@ -357,6 +365,14 @@ fn perform(request: Request) {
             let at = with(|w| w.on_desktop(area));
             close_window();
             recording_control::chosen(at.map(|at| (at, Corners::default())));
+        }
+        Request::Screen(area) => {
+            sound::play_shutter();
+            let taken = with(|w| w.overlay.with_stamp(area, |image| (Content::picture(image, area), Picture::new(image, area))));
+            if let Some((content, picture)) = taken {
+                app::keep_screen(content, picture); // while the overlay has the keyboard: see `hand_over`
+            }
+            close();
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
@@ -419,6 +435,7 @@ fn save(area: Rect) {
     let picture = with(|w| w.overlay.with_stamp(area, |image| Picture::new(image, area)));
     close();
     if let Some(picture) = picture {
+        sound::play_shutter();
         app::save_in_background(picture, path, format, None);
     }
 }

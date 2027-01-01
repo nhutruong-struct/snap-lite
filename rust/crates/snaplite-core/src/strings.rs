@@ -249,6 +249,13 @@ pub fn drag_hint() -> &'static str {
 pub fn drag_record_hint() -> &'static str {
     t("Drag over what to record", "Kéo để chọn vùng cần quay", "ドラッグで録画する範囲を選択")
 }
+pub fn screen_hint() -> &'static str {
+    t(
+        "Click to capture this screen  ·  Esc: cancel",
+        "Bấm để chụp màn hình này  ·  Esc: hủy",
+        "クリックでこの画面をキャプチャ  ·  Esc: キャンセル",
+    )
+}
 // the bar at the area to record: what is said about the icon under the mouse
 pub fn record_tip() -> &'static str {
     t("Start recording (Enter)", "Bắt đầu quay (Enter)", "録画を開始 (Enter)")
@@ -547,6 +554,9 @@ pub fn include_taskbar() -> &'static str {
     } else {
         t("Include panels when capturing the full screen", "Chụp toàn màn hình gồm cả thanh tác vụ", "全画面のキャプチャにパネルを含める")
     }
+}
+pub fn capture_sound() -> &'static str {
+    t("Play a sound when a picture is taken", "Phát âm thanh khi chụp ảnh", "撮影時に音を鳴らす")
 }
 pub fn show_magnifier() -> &'static str {
     t("Magnify the pixels under the mouse", "Phóng to điểm ảnh dưới con trỏ khi chọn vùng", "選択中にマウスの位置を拡大表示する")

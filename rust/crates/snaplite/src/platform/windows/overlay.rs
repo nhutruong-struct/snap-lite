@@ -55,6 +55,10 @@ pub enum Purpose {
     Capture,
     /// The recording is told what was chosen, or that the overlay closed without.
     Record,
+    /// One of several monitors, which is saved and copied at once.
+    Screen {
+        with_taskbar: bool,
+    },
 }
 
 type Found = Arc<Mutex<Option<(isize, Vec<Rect>)>>>;
@@ -121,11 +125,12 @@ pub fn open(purpose: Purpose) -> Result<(), String> {
     let options = Options {
         windows,
         setup: (purpose == Purpose::Record).then_some(settings.recording),
+        screens: if let Purpose::Screen { with_taskbar } = purpose { Some(with_taskbar) } else { None },
         last: settings.last_area_of(purpose == Purpose::Record).offset(-area.l, -area.t),
         scrolls: true,
         magnify: settings.magnifier,
-        stamp: (purpose == Purpose::Capture).then(|| Stamp::new(settings.image_stamp, local_time())),
-        watermark: if purpose == Purpose::Capture { settings.watermark() } else { Watermark::default() },
+        stamp: (purpose != Purpose::Record).then(|| Stamp::new(settings.image_stamp, local_time())),
+        watermark: if purpose != Purpose::Record { settings.watermark() } else { Watermark::default() },
         clicks_unknown: false,
     };
     let overlay = Overlay::new(image, settings.style, screen::monitors(area), options);
@@ -310,6 +315,7 @@ fn perform(request: Request) {
             remember(area);
             let picture = with(|w| w.overlay.with_corners(area, |image, cutout| Content::cut_picture(image, area, cutout))).flatten();
             if picture.is_some_and(|p| p.hand_over(hwnd)) {
+                main_window::play_shutter();
                 close();
             } else {
                 warn(hwnd, strings::clipboard_busy());
@@ -337,6 +343,14 @@ fn perform(request: Request) {
             close_window();
             recording_control::chosen(Some((area, corners)));
         }
+        Request::Screen(area) => {
+            main_window::play_shutter();
+            let taken = with(|w| w.overlay.with_stamp(area, |image| (Content::picture(image, area), Picture::new(image, area))));
+            close();
+            if let Some((content, picture)) = taken {
+                main_window::keep_screen(content, picture);
+            }
+        }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
     }
@@ -362,6 +376,7 @@ fn save(hwnd: HWND, area: Rect) {
     let picture = with(|w| w.overlay.with_corners(area, |image, cutout| Picture::new(image, area).with_cutout(cutout, image, area)));
     close();
     if let Some(picture) = picture {
+        main_window::play_shutter();
         main_window::save_in_background(picture, path, format, None);
     }
 }

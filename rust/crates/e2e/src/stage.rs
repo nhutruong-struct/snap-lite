@@ -103,7 +103,7 @@ pub fn play(scenario: &Scenario, app: &Path, folder: &Path) -> Done {
     (settings.region_hotkey, settings.screen_hotkey) = (own('6'), own('7'));
     (settings.record_hotkey, settings.pause_hotkey) = (own('8'), own('9'));
     // Nothing but what a scenario asks for: no questions, no messages, no other windows.
-    (settings.ask_where_to_save, settings.notify_after_save) = (false, false);
+    (settings.ask_where_to_save, settings.notify_after_save, settings.capture_sound) = (false, false, false);
     (settings.show_start_window, settings.show_video_in_folder) = (false, false);
     let r = &mut settings.recording;
     (r.countdown, r.system_sound, r.microphone, r.pointer) = (0, false, false, false);
@@ -439,6 +439,17 @@ impl Stage {
 
     pub fn wait_for_open_overlay(&self, time: f32) -> Done {
         self.wait_for_overlay(seconds(time))
+    }
+
+    /// After the command for a whole display: of several, the one to capture is clicked.
+    pub fn click_display(&mut self, display: Display) -> Done {
+        if platform::displays().len() > 1 {
+            self.wait_for_open_overlay(3.0)?;
+            let r = display.bounds;
+            self.click(Point::new((r.l + r.r) / 2, (r.t + r.b) / 2))?;
+            self.wait_until_overlay_closed()?;
+        }
+        Ok(())
     }
 
     pub fn open_overlay_to_record(&self) -> Done {

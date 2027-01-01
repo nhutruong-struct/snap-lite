@@ -52,13 +52,11 @@ pub fn tray_menu(s: &mut Stage) -> Done {
     let mut heights = Vec::new();
     for (count, entry) in [entry::SCREEN, entry::SCREEN_WITHOUT_TASKBAR].into_iter().enumerate() {
         s.choose_from_tray(entry)?;
+        s.click_display(s.display)?;
         let file = s.saved_after(count)?;
         heights.push(s.open_picture(&file)?.height());
     }
-    // All displays are in it: a taskbar on only one of them leaves the height alone if another one is as high without it.
-    let all = platform::displays();
-    let height = |part: fn(&platform::Display) -> Rect| all.iter().fold(Rect::default(), |r, d| r.union(part(d))).height();
-    expect(heights[1] < heights[0] || height(|d| d.work) == height(|d| d.bounds), "the taskbar is in both pictures")?;
+    expect(heights[1] < heights[0] || s.display.work.height() == s.display.bounds.height(), "the taskbar is in both pictures")?;
 
     s.choose_from_tray(entry::RECORD)?;
     s.wait_for_open_overlay(3.0)?;
@@ -154,6 +152,7 @@ const CHOICES: [&[Change]; 4] = [
         (id::NOTIFY, |s| s.notify_after_save ^= true),
         (id::CURSOR, |s| s.capture_cursor ^= true),
         (id::TASKBAR, |s| s.include_taskbar ^= true),
+        (id::CAPTURE_SOUND, |s| s.capture_sound ^= true),
         (id::MAGNIFIER, |s| s.magnifier ^= true),
         (id::IMAGE_STAMP + 4, |s| s.image_stamp = StampPlace::ALL[4]),
     ],
@@ -288,6 +287,7 @@ pub fn settings_fields(s: &mut Stage) -> Done {
     s.open_overlay()?;
     s.leave_overlay()?;
     s.shortcut(s.settings.screen_hotkey);
+    s.click_display(s.display)?;
     s.saved_after(0).map(|_| ())
 }
 
@@ -354,6 +354,7 @@ pub fn shortcuts(s: &mut Stage) -> Done {
     pause(seconds(1.0));
     expect(!s.is_overlay_open(), "the usual shortcut works too")?;
     s.shortcut(s.settings.screen_hotkey);
+    s.click_display(s.display)?;
     s.saved_after(0)?;
     s.open_overlay_to_record()?;
     s.leave_overlay()

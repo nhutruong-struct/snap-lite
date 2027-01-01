@@ -703,6 +703,7 @@ fn apply() -> bool {
     new.notify_after_save = is_checked(id::NOTIFY);
     new.capture_cursor = is_checked(id::CURSOR);
     new.include_taskbar = is_checked(id::TASKBAR);
+    new.capture_sound = is_checked(id::CAPTURE_SOUND);
     new.magnifier = is_checked(id::MAGNIFIER);
     new.image_stamp = chosen(id::IMAGE_STAMP, &StampPlace::ALL);
     (new.watermark, new.watermark_text) = (watermark, watermark_text);

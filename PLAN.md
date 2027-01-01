@@ -173,7 +173,10 @@ On a Mac the same was tried, also with an app signed by nobody and without a net
 | Catch plain `PrtSc` with a keyboard hook, use `RegisterHotKey` for everything else | Windows 11 opens Snipping Tool even when an app has registered `PrtSc` successfully (tested on build 26300). The hook runs only while the shortcut is plain `PrtSc`. |
 | Find the parts of an app with UI Automation, on a background thread | Child windows alone are not enough: browsers and Electron apps draw everything in one window. The first answer takes 10–60 ms, later ones under 1 ms because the elements are kept. A hanging app cannot block the overlay. |
 | Follow every layer under the mouse, and ask again during the first 2.5 seconds | Chromium windows have an empty layer on top of the real content, and build their element list only after the first question. |
-| Without the taskbar means the monitor's work area | Windows reports it exactly for every taskbar size and position. With several monitors, a taskbar that ends up inside the picture is blanked. |
+| Without the taskbar means the monitor's work area | Windows reports it exactly for every taskbar size and position. |
+| The command for the full screen captures one monitor: with several, the one that is clicked | All of them in one picture is rarely wanted, and has black bars where they differ in size. Ctrl+A twice in the overlay still selects it. With one monitor there is nothing to choose, so the picture is taken at once. |
+| A picture that is copied or saved can be heard, on by default | The full screen is captured without anything to see, and a system may swallow notifications. The switch is in the settings. macOS plays its own sound, Linux the one of the desktop, Windows one that SnapLite makes. |
+| Where macOS shows no notifications of SnapLite, it shows its own message about a saved file | Otherwise somebody who once refused them would never learn that the picture was saved. |
 | Same window class `SnapLite.Main`, title and mutex as 1.6.1 | Only one of the two runs at a time, and 2.0.0 offers to replace a running 1.6.1. |
 
 - **Programs for typing Vietnamese replace keys.** UniKey, set to Telex, takes away the `R` after an `A` and sends a backspace and an `ả` instead, and OpenKey does the same on a Mac. While nothing is typed, `vietnamese.rs` finds the key behind what came at once.

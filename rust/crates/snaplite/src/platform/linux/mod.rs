@@ -32,6 +32,7 @@ mod screen;
 pub mod scroll_capture;
 mod settings_window;
 mod single_instance;
+mod sound;
 mod text;
 mod tray;
 mod x;
