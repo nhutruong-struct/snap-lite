@@ -753,6 +753,7 @@ impl View {
             new.capture_cursor = self.is_on(id::CURSOR);
         }
         new.include_taskbar = self.is_on(id::TASKBAR);
+        new.capture_sound = self.is_on(id::CAPTURE_SOUND);
         new.magnifier = self.is_on(id::MAGNIFIER);
         new.image_stamp = self.chosen(id::IMAGE_STAMP, &StampPlace::ALL);
         (new.watermark, new.watermark_text) = (watermark, watermark_text);

@@ -782,29 +782,52 @@ pub fn pointer(s: &mut Stage) -> Done {
     Ok(())
 }
 
-/// Whether a picture shows all displays, or all but their taskbars, and with them the scene.
-fn expect_everything(s: &Stage, picture: &Bitmap, with_taskbar: bool) -> Done {
-    let all = platform::displays();
-    let around = all.iter().fold(Rect::default(), |r, d| r.union(if with_taskbar { d.bounds } else { d.work }));
-    let size = (picture.width(), picture.height());
-    // Displays with other pixels per point are counted differently here.
-    if all.iter().all(|d| d.scale == s.display.scale) {
-        expect(size == (around.width(), around.height()), format!("{size:?} pixels, not {} x {}", around.width(), around.height()))?;
-    }
-    expect(picture::find_scene(picture, whole(s)).is_some(), "the scene is not in it")
-}
-
+/// Every display in turn: by the shortcut alone where there is one, by a click on it where there are several.
 fn take_screen(s: &mut Stage, with_taskbar: bool) -> Done {
     s.settings.include_taskbar = with_taskbar;
+    s.settings.capture_sound = true;
+    begin(s)?;
+    for (count, display) in platform::displays().into_iter().enumerate() {
+        platform::fill_clipboard("nothing yet")?;
+        s.shortcut(s.settings.screen_hotkey);
+        s.click_display(display)?;
+        let copied = s.copied()?;
+        let saved = s.saved_after(count)?;
+        let saved = s.open_picture(&saved)?;
+        expect(saved[..] == copied[..], "the file is not the picture on the clipboard")?;
+        expect(!s.is_overlay_open(), "the overlay stays open")?;
+
+        let shown = if with_taskbar { display.bounds } else { display.work };
+        let size = (copied.width(), copied.height());
+        // A display with other pixels per point is counted differently here.
+        if display.scale == s.display.scale {
+            // macOS tells every program a little different height of the menu bar beside a camera: 32 points here, 34 in SnapLite.
+            let may_differ = if with_taskbar || !cfg!(target_os = "macos") { 0 } else { scaled(2.0, display.scale) };
+            let is_like_it = size.0 == shown.width() && (size.1 - shown.height()).abs() <= may_differ;
+            expect(is_like_it, format!("{size:?} pixels, not {} x {}", shown.width(), shown.height()))?;
+        }
+        let has_scene = picture::find_scene(&copied, whole(s)).is_some();
+        expect(has_scene == (display.bounds == s.display.bounds), format!("the scene is in the wrong picture, or in none: {count}"))?;
+    }
+    Ok(())
+}
+
+/// Esc leaves the choice of a display without a picture, and its key takes the one with the mouse.
+pub fn choose_display(s: &mut Stage) -> Done {
     begin(s)?;
     platform::fill_clipboard("nothing yet")?;
     s.shortcut(s.settings.screen_hotkey);
-    let copied = s.copied()?;
-    let file = s.saved_after(0)?;
-    expect(!s.is_overlay_open(), "it opened the overlay")?;
-    expect_everything(s, &copied, with_taskbar)?;
-    let saved = s.open_picture(&file)?;
-    expect(saved[..] == copied[..], "the file is not the picture on the clipboard")
+    s.wait_for_open_overlay(3.0)?;
+    s.leave_overlay()?;
+    pause(seconds(0.5));
+    expect(s.pictures().is_empty() && platform::picture_on_clipboard().is_none(), "Esc takes a picture")?;
+
+    s.shortcut(s.settings.screen_hotkey);
+    s.wait_for_open_overlay(3.0)?;
+    s.move_mouse(middle(platform::displays()[1].bounds))?;
+    s.move_mouse(middle(s.display.bounds))?;
+    s.key(Key::Enter, NONE)?;
+    expect(picture::find_scene(&s.copied()?, whole(s)).is_some(), "it is not the display with the mouse")
 }
 
 pub fn screen(s: &mut Stage) -> Done {

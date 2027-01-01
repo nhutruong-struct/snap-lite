@@ -898,6 +898,67 @@ fn start_bar_and_keys_select_the_full_screen_with_or_without_the_taskbar() {
     }
 }
 
+/// Two monitors side by side, of which one is to be chosen.
+fn choosing_a_monitor(with_taskbar: bool) -> (Session, [Rect; 2]) {
+    let mut s = Session::with(1.0, Options { screens: Some(with_taskbar), windows: windows(&[FRONT]), ..Options::default() });
+    let both = [Rect::new(0, 0, 500, 800), Rect::new(500, 100, 1280, 800)];
+    s.o.monitors = both.iter().map(|&bounds| Monitor { bounds, work: Rect { b: bounds.b - TASKBAR, ..bounds }, scale: 1.0 }).collect();
+    (s, both)
+}
+
+#[test]
+fn a_click_captures_the_monitor_under_the_mouse_and_only_that_one() {
+    for with_taskbar in [true, false] {
+        let (mut s, both) = choosing_a_monitor(with_taskbar);
+        let [left, right] = both.map(|m| if with_taskbar { m } else { Rect { b: m.b - TASKBAR, ..m } });
+        s.o.mouse_move(at(900, 400), false);
+        assert_eq!((s.o.target, s.o.cursor()), (right, Cursor::Hand));
+        s.o.mouse_move(at(20, 790), false);
+        assert_eq!(s.o.target, left, "also over its taskbar");
+        assert!(s.o.start.is_none() && !s.o.crosshair.is_shown() && s.o.lens.rect.is_empty());
+        assert_eq!(s.requests(), []);
+        s.drag(600, 300, 600, 300);
+        assert_eq!(s.requests(), [Request::Screen(right)]);
+        // Where the button is let go counts, and letting go of one that was pressed before means nothing.
+        s.drag(600, 300, 100, 300);
+        assert_eq!(s.requests(), [Request::Screen(left)]);
+        s.o.mouse_up(at(600, 300), false);
+        assert_eq!(s.requests(), []);
+        assert!(s.key(Key::Enter));
+        assert_eq!(s.requests(), [Request::Screen(right)]);
+    }
+}
+
+#[test]
+fn choosing_a_monitor_offers_nothing_else() {
+    let (mut s, _) = choosing_a_monitor(true);
+    s.o.mouse_move(at(600, 300), false);
+    for letter_key in ['A', 'F', 'R', 'C', 'P'] {
+        assert!(!s.key(letter(letter_key)));
+    }
+    assert!(!s.command('A') && !s.command('C'));
+    s.o.wheel(1);
+    assert!(s.o.selection().is_empty());
+    assert_eq!(s.requests(), []);
+    s.o.right_click();
+    s.key(Key::Escape);
+    assert_eq!(s.requests(), [Request::Close, Request::Close]);
+}
+
+#[test]
+fn the_monitor_that_a_click_captures_is_lit_and_says_so() {
+    let (mut s, [left, right]) = choosing_a_monitor(true);
+    s.o.mouse_move(at(900, 400), false);
+    let lit = |s: &Session, r: Rect| s.render().at(at(r.l + 40, r.b - 60)) == s.o.image.at(at(r.l + 40, r.b - 60));
+    assert!(lit(&s, right) && !lit(&s, left));
+    assert!(right.contains_rect(s.o.tip.rect));
+    s.o.take_dirty();
+    s.o.mouse_move(at(100, 400), false);
+    assert!(lit(&s, left) && !lit(&s, right) && left.contains_rect(s.o.tip.rect));
+    let dirty: Vec<Rect> = s.o.take_dirty().collect();
+    assert!([left, right].iter().all(|m| dirty.contains(m)));
+}
+
 #[test]
 fn right_click_returns_to_choosing_and_keeps_drawings() {
     let mut s = with_windows(&[FRONT, BACK]);

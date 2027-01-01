@@ -53,6 +53,14 @@ pub struct Monitor {
     pub scale: f32,
 }
 
+impl Monitor {
+    /// What a picture of it shows, with or without its taskbar.
+    pub fn part(&self, with_taskbar: bool) -> Rect {
+        let work = self.work.intersect(self.bounds);
+        if with_taskbar || work.is_empty() { self.bounds } else { work }
+    }
+}
+
 /// The monitor that shows most of an area, or the nearest one.
 pub fn monitor_at(monitors: &[Monitor], area: Rect) -> Monitor {
     let shown = |m: &Monitor| {
@@ -70,6 +78,14 @@ pub fn monitor_at(monitors: &[Monitor], area: Rect) -> Monitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_monitor_without_its_taskbar_is_its_work_area_if_it_has_one() {
+        let (bounds, work) = (Rect::new(1000, 200, 3000, 1400), Rect::new(1000, 200, 3000, 1350));
+        let monitor = Monitor { bounds, work, scale: 1.0 };
+        assert_eq!((monitor.part(true), monitor.part(false)), (bounds, work));
+        assert_eq!(Monitor { work: Rect::default(), ..monitor }.part(false), bounds);
+    }
 
     #[test]
     fn an_area_belongs_to_the_monitor_that_shows_most_of_it() {

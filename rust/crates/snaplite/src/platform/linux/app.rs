@@ -9,10 +9,9 @@ use snaplite_core::app::hotkey::Hotkey;
 use snaplite_core::app::settings::ImageFormat;
 use snaplite_core::geometry::Rect;
 use snaplite_core::icons::Glyph;
-use snaplite_core::overlay::monitor_at;
 use snaplite_core::recording::clock::SECOND;
 use snaplite_core::stamp::Stamp;
-use snaplite_core::{strings, taskbars};
+use snaplite_core::strings;
 
 use super::clipboard::{self, Content};
 use super::event_loop::Timer;
@@ -25,7 +24,7 @@ use super::{
     appearance, autostart, crash, desktop_shortcut, dialog, event_loop, files, gnome_keys, local_time, mouse, now, overlay, portal, screen,
     settings_window,
 };
-use super::{scroll_capture, single_instance, tray, trim_memory, x};
+use super::{scroll_capture, single_instance, sound, tray, trim_memory, x};
 use crate::export::{self, Picture};
 use crate::settings_layout::{Desktop, Keys, Page};
 use crate::state::{self, settings};
@@ -228,9 +227,13 @@ fn capture_region() {
     if overlay::is_open() {
         return overlay::stop_asking(); // a shortcut that seems to do nothing makes the user press it again and again
     }
+    open_overlay(Purpose::Capture);
+}
+
+fn open_overlay(purpose: Purpose) {
     LATER_TIMER.with(Timer::stop);
     countdown::close();
-    if let Err(reason) = overlay::open(Purpose::Capture) {
+    if let Err(reason) = overlay::open(purpose) {
         report_error(&reason);
     }
 }
@@ -244,31 +247,42 @@ fn capture_later() {
     LATER_TIMER.with(|t| t.start(LATER_SECONDS as u32 * 1000, capture_region));
 }
 
-/// To a file and to the clipboard, so that it can be pasted at once.
+/// A whole monitor, to a file and to the clipboard, so that it can be pasted at once. Of several, the user clicks the one.
 fn capture_screen(with_taskbar: bool) {
-    if overlay::is_open() || IS_CAPTURING.replace(true) {
+    if overlay::is_open() || IS_CAPTURING.get() {
         return;
     }
+    if screen::bounds().len() > 1 {
+        return open_overlay(Purpose::Screen { with_taskbar });
+    }
     trace::start("capture screen");
+    IS_CAPTURING.set(true);
     let area = screen::all();
     let (pointer, place, mut watermark) = settings(|s| (s.capture_cursor, s.image_stamp, s.watermark()));
-    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let image = screen::capture(area, pointer);
     IS_CAPTURING.set(false);
     let mut image = match image {
         Ok(image) => image,
         Err(reason) => return report_error(&reason),
     };
-    let monitors = screen::monitors_in(area, &image);
-    let shown = if with_taskbar { image.bounds() } else { taskbars::remove(&mut image, &monitors) };
     trace::mark("captured");
+    if !screen::is_heard() {
+        sound::play_shutter();
+    }
+    let Some(monitor) = screen::monitors_in(area, &image).first().copied() else { return };
+    let (shown, scale) = (monitor.part(with_taskbar).intersect(image.bounds()), monitor.scale);
     let mut stamp = Stamp::new(place, local_time());
-    let scale = monitor_at(&monitors, shown).scale;
     stamp.fit(shown, scale);
     watermark.fit(shown, scale);
     let (content, picture) =
         watermark.while_on(&mut image, |image| stamp.while_on(image, |image| (Content::picture(image, shown), Picture::new(image, shown))));
     drop(image);
+    keep_screen(content, picture);
+}
+
+/// Copies and saves the picture of a whole monitor.
+pub fn keep_screen(content: Option<Content>, picture: Picture) {
+    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let copied = content.is_some_and(Content::hand_over);
     trace::mark("copied");
     save_in_background(picture, export::new_file_path(&folder, export::extension(format), local_time()), format, Some(copied));

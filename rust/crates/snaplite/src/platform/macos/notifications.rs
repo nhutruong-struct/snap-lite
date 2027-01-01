@@ -13,7 +13,7 @@ use objc2_user_notifications::{
     UNNotificationResponse, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
-use super::{app, dialog, event_loop, files, main_thread};
+use super::{app, dialog, event_loop, files, main_thread, toast};
 use crate::error_log;
 use crate::settings_layout::Page;
 
@@ -84,9 +84,23 @@ pub fn listen() {
     NOTIFIED.set(Some(notified));
 }
 
-/// macOS asks the user with the first one. Where they are not wanted, warnings get a window.
+/// What is shown when macOS shows no messages of SnapLite.
+#[derive(Clone)]
+enum Instead {
+    Nothing,
+    /// A window, for warnings.
+    Dialog(String),
+    /// Else a saved file would go without a word, as if nothing had been saved.
+    Toast(String, String, PathBuf),
+}
+
+/// macOS asks the user with the first one.
 pub fn show(title: &str, text: &str, is_warning: bool, opens: Opens) {
-    let instead = is_warning.then(|| format!("{title}\n{text}"));
+    let instead = match &opens {
+        _ if is_warning => Instead::Dialog(format!("{title}\n{text}")),
+        Opens::File(file) => Instead::Toast(title.to_owned(), text.to_owned(), file.clone()),
+        _ => Instead::Nothing,
+    };
     let Some(center) = center() else { return show_instead(instead) };
     OPENS.set(opens);
     WAS_USED.set(true);
@@ -98,9 +112,11 @@ pub fn show(title: &str, text: &str, is_warning: bool, opens: Opens) {
     center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &answer);
 }
 
-fn show_instead(warning: Option<String>) {
-    if let Some(warning) = warning {
-        event_loop::post(move || dialog::message(&warning));
+fn show_instead(instead: Instead) {
+    match instead {
+        Instead::Nothing => {}
+        Instead::Dialog(warning) => event_loop::post(move || dialog::message(&warning)),
+        Instead::Toast(title, text, file) => event_loop::post(move || toast::show(title, text, file)),
     }
 }
 

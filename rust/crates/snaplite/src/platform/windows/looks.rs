@@ -66,6 +66,7 @@ fn describe(request: Request) -> Option<String> {
         Request::Pin(r) => area("pin", r),
         Request::Scroll(r) => area("scroll", r),
         Request::Record(r) => area("record", r),
+        Request::Screen(r) => area("screen", r),
         Request::SetupChanged(s) => Some(format!("setup {} {} {}", s.fps, s.countdown, if s.gif { "True" } else { "False" })),
         Request::Close => Some("close".into()),
     }

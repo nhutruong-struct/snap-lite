@@ -124,6 +124,7 @@ pub mod id {
     pub const WATERMARK: i32 = 136;
     pub const WATERMARK_TEXT: i32 = 137;
     pub const SHORTCUT: i32 = 138;
+    pub const CAPTURE_SOUND: i32 = 139;
     // Each of these is followed by one for every choice.
     pub const COUNTDOWN: i32 = 200;
     pub const THEME: i32 = 210;
@@ -354,13 +355,14 @@ impl Layout {
         self.switch(3, id::ASK, strings::ask_where_to_save(), s.ask_where_to_save);
         self.switch(4, id::NOTIFY, strings::notify_after_save(), s.notify_after_save);
         let first = i32::from(!pointer_unknown);
-        self.card(Some(strings::when_capturing()), first + 3, ROW);
+        self.card(Some(strings::when_capturing()), first + 4, ROW);
         if !pointer_unknown {
             self.switch(0, id::CURSOR, strings::capture_cursor(), s.capture_cursor);
         }
         self.switch(first, id::TASKBAR, strings::include_taskbar(), s.include_taskbar);
-        self.switch(first + 1, id::MAGNIFIER, strings::show_magnifier(), s.magnifier);
-        self.places(first + 2, id::IMAGE_STAMP, s.image_stamp);
+        self.switch(first + 1, id::CAPTURE_SOUND, strings::capture_sound(), s.capture_sound);
+        self.switch(first + 2, id::MAGNIFIER, strings::show_magnifier(), s.magnifier);
+        self.places(first + 3, id::IMAGE_STAMP, s.image_stamp);
     }
 
     fn recording(&mut self, s: &Settings, clicks_unknown: bool) {

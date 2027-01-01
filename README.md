@@ -90,7 +90,7 @@ sudo dnf install ./SnapLite-*-linux-x64.rpm    # Fedora
 | Action | Windows, Linux | macOS |
 |---|---|---|
 | Capture | `PrtSc` | `⇧⌘2` |
-| Full screen at once: save and copy | `Shift+PrtSc` | `⇧⌘1` |
+| Full screen: save and copy (with several, click the one) | `Shift+PrtSc` | `⇧⌘1` |
 | Record, or stop | `Ctrl+PrtSc` | `⌃⇧⌘2` |
 | Pause a recording, or go on | `Ctrl+Shift+PrtSc` | `⌃⇧⌘1` |
 | Copy / save / pin | `Ctrl+C` / `Ctrl+S` / `Ctrl+P` | `⌘C` / `⌘S` / `⌘P` |

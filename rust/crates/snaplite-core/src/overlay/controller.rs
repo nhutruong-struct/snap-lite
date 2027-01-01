@@ -52,6 +52,8 @@ pub enum Request {
     Scroll(Rect),
     /// Close the overlay and record the area.
     Record(Rect),
+    /// Close the overlay, save the picture of this monitor and copy it.
+    Screen(Rect),
     /// The user changed what goes into the video.
     SetupChanged(RecordingSetup),
     Close,
@@ -64,6 +66,8 @@ pub struct Options {
     pub windows: Vec<AppWindow>,
     /// Set to choose an area to record: no drawing tools, but what goes into the video.
     pub setup: Option<RecordingSetup>,
+    /// Set to choose nothing but a monitor, which a click captures at once: whether its taskbar belongs to the picture.
+    pub screens: Option<bool>,
     /// The area of the capture before, to choose it again; empty if there is none.
     pub last: Rect,
     /// Whether the screen can be looked at again and again, for long pictures.
@@ -127,6 +131,7 @@ pub struct Overlay {
     stamp: Option<Stamp>,
     watermark: Watermark,
     setup: Option<RecordingSetup>,
+    screens: Option<bool>,
     clicks_unknown: bool,
 
     selection: Selection,
@@ -182,6 +187,7 @@ impl Overlay {
             stamp: options.stamp,
             watermark: options.watermark,
             setup: options.setup,
+            screens: options.screens,
             clicks_unknown: options.clicks_unknown,
             selection: Selection::new(image.bounds()),
             history: History::default(),
@@ -232,6 +238,9 @@ impl Overlay {
     pub fn cursor(&self) -> Cursor {
         if self.crosshair.is_shown() {
             return Cursor::None;
+        }
+        if self.screens.is_some() {
+            return Cursor::Hand;
         }
         if self.drawing.is_some() {
             return Cursor::Cross;
@@ -346,6 +355,10 @@ impl Overlay {
     // ---- mouse
 
     pub fn mouse_down(&mut self, p: Point) {
+        if self.screens.is_some() {
+            self.pressed = Some(ButtonId::FullScreen);
+            return self.aim_at_monitor(p);
+        }
         self.press(p);
         self.update_aim();
     }
@@ -412,6 +425,9 @@ impl Overlay {
 
     /// `shift` snaps what is drawn to straight lines and squares.
     pub fn mouse_move(&mut self, p: Point, shift: bool) {
+        if self.screens.is_some() {
+            return self.aim_at_monitor(p);
+        }
         self.mouse = p;
         if let Some(Grab::Move { id, from, by }) = self.grab {
             // The point that holds it stays in the selection, so that it can always be reached again.
@@ -436,6 +452,13 @@ impl Overlay {
     }
 
     pub fn mouse_up(&mut self, p: Point, shift: bool) {
+        if self.screens.is_some() {
+            self.aim_at_monitor(p);
+            if self.pressed.take().is_some() {
+                self.capture_monitor();
+            }
+            return;
+        }
         if let Some(id) = self.pressed.take() {
             // Buttons act on release, so the click never lands in the window behind a closed overlay.
             if self.button_at(p) == Some(id) {
@@ -461,6 +484,21 @@ impl Overlay {
         } else if self.drawing.is_some() {
             self.mouse_move(p, shift);
             self.end_drawing();
+        }
+    }
+
+    /// While a monitor is being chosen, the one with the mouse is lit.
+    fn aim_at_monitor(&mut self, p: Point) {
+        self.mouse = p;
+        let part = self.screens.map_or(Rect::default(), |with_taskbar| self.monitor_with_mouse().part(with_taskbar));
+        self.set_target(part.intersect(self.image.bounds()));
+        let text = strings::screen_hint();
+        self.set_tip(Label { text: text.into(), rect: painter::notice_rect(text, self.target, self.scale) });
+    }
+
+    fn capture_monitor(&mut self) {
+        if !self.target.is_empty() {
+            self.requests.push(Request::Screen(self.target));
         }
     }
 
@@ -618,6 +656,12 @@ impl Overlay {
                 self.requests.push(Request::Close);
             }
             return true;
+        }
+        if self.screens.is_some() {
+            if key == Key::Enter {
+                self.capture_monitor();
+            }
+            return key == Key::Enter;
         }
         if self.is_busy() {
             return false;
@@ -1516,6 +1560,9 @@ impl Overlay {
             s.clip(self.target).copy_from(&self.image);
             painter::target(s, self.target, self.scale);
             painter::label(s, &self.label.text, self.label.rect, self.scale);
+        }
+        if self.screens.is_some() {
+            return painter::notice(s, &self.tip.text, self.tip.rect, self.scale);
         }
         self.crosshair.paint_lines(s); // below the selection, which has a frame of its own
         if let Some(bar) = &self.start {

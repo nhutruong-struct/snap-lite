@@ -103,7 +103,7 @@ pub fn play(scenario: &Scenario, app: &Path, folder: &Path) -> Done {
     (settings.region_hotkey, settings.screen_hotkey) = (own('6'), own('7'));
     (settings.record_hotkey, settings.pause_hotkey) = (own('8'), own('9'));
     // Nothing but what a scenario asks for: no questions, no messages, no other windows.
-    (settings.ask_where_to_save, settings.notify_after_save) = (false, false);
+    (settings.ask_where_to_save, settings.notify_after_save, settings.capture_sound) = (false, false, false);
     (settings.show_start_window, settings.show_video_in_folder) = (false, false);
     let r = &mut settings.recording;
     (r.countdown, r.system_sound, r.microphone, r.pointer) = (0, false, false, false);
@@ -227,8 +227,9 @@ impl Stage {
     }
 
     fn show_scene_with(&mut self, area: Rect, kind: Kind) -> Done {
-        // Beside it; for a scene on the whole display, in its far corner, which is not filmed.
-        let beside = Point::new(area.l - 30, area.t - 30);
+        // Above it, but not in the corner of the display: a desktop has icons there, and the name of one would lie over the scene.
+        // For a scene on the whole display, in its far corner, which is not filmed.
+        let beside = Point::new(area.l + 200, area.t - 30);
         let is_on_screen = |d: &Display| (d.bounds.l..d.bounds.r).contains(&beside.x) && (d.bounds.t..d.bounds.b).contains(&beside.y);
         let is_beside = platform::displays().iter().any(is_on_screen);
         self.move_mouse(if is_beside { beside } else { Point::new(area.r - 2, area.b - 2) })?;
@@ -439,6 +440,17 @@ impl Stage {
 
     pub fn wait_for_open_overlay(&self, time: f32) -> Done {
         self.wait_for_overlay(seconds(time))
+    }
+
+    /// After the command for a whole display: of several, the one to capture is clicked.
+    pub fn click_display(&mut self, display: Display) -> Done {
+        if platform::displays().len() > 1 {
+            self.wait_for_open_overlay(3.0)?;
+            let r = display.bounds;
+            self.click(Point::new((r.l + r.r) / 2, (r.t + r.b) / 2))?;
+            self.wait_until_overlay_closed()?;
+        }
+        Ok(())
     }
 
     pub fn open_overlay_to_record(&self) -> Done {

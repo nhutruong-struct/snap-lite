@@ -178,6 +178,26 @@ pub fn label(s: &mut Surface, text: &str, r: Rect, scale: f32) {
     text::draw(s, text, r.l + label_inset(scale), middle(r, font), font, bar::INK);
 }
 
+fn notice_font(scale: f32) -> Font {
+    Font::label(scaled(15.0, scale))
+}
+
+/// Where a text goes that is to be seen at once: in the middle of an area.
+pub fn notice_rect(text: &str, area: Rect, scale: f32) -> Rect {
+    let font = notice_font(scale);
+    let (width, height) = (text::width(text, font) + 2 * scaled(18.0, scale), text::line_height(font) + 2 * scaled(11.0, scale));
+    Rect::in_middle(area, area, width, height)
+}
+
+pub fn notice(s: &mut Surface, text: &str, r: Rect, scale: f32) {
+    if !shows(s, r, scale) {
+        return;
+    }
+    bar::panel(&mut Canvas::new(s, Align::Edges), r, 11.0, scale);
+    let font = notice_font(scale);
+    text::draw(s, text, r.l + scaled(18.0, scale), middle(r, font), font, bar::INK);
+}
+
 /// What of the toolbar changes while it is shown.
 pub struct ToolbarState {
     pub active: Option<ButtonId>,

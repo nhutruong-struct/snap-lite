@@ -250,6 +250,11 @@ pub fn can_watch() -> bool {
     !is_wayland() || KWIN_SHOWS.get()
 }
 
+/// Whether the desktop itself makes every picture of the screen heard. GNOME does on Wayland, and no app can turn that off.
+pub fn is_heard() -> bool {
+    is_wayland() && super::gnome_keys::has_list()
+}
+
 /// A picture of an area of the screen and nothing else, without the mouse pointer.
 pub fn look_at(area: Rect) -> Result<Bitmap, String> {
     if !is_wayland() {

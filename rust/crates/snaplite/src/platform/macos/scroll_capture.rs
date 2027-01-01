@@ -95,7 +95,9 @@ pub fn copy() {
     let Some(scrolling) = close() else { return };
     let scale = scrolling.bar.scale;
     let content = scrolling.finish().and_then(|picture| Content::picture(&picture, picture.bounds(), scale));
-    if !content.is_some_and(Content::hand_over) {
+    if content.is_some_and(Content::hand_over) {
+        app::play_shutter();
+    } else {
         dialog::message(strings::clipboard_busy());
     }
     trim_memory();
@@ -111,6 +113,7 @@ fn save() {
     let Some(scrolling) = close() else { return };
     let scale = scrolling.bar.scale;
     if let Some(picture) = scrolling.finish() {
+        app::play_shutter();
         app::save_in_background(Picture::new(&picture, picture.bounds()).with_scale(scale), path, format, None);
     }
 }

@@ -15,7 +15,7 @@ use super::clipboard::Content;
 use super::event_loop::{self, Timer};
 use super::pane::Pane;
 use super::x::{self, Kind, x};
-use super::{app, dialog, files, screen, trim_memory};
+use super::{app, dialog, files, screen, sound, trim_memory};
 use crate::export::Picture;
 use crate::scrolling::{FIRST_LOOK_MS, NEXT_LOOK_MS, Scrolling};
 use crate::state::settings;
@@ -96,7 +96,9 @@ fn close() -> Option<Scrolling> {
 pub fn copy() {
     let Some(scrolling) = close() else { return };
     let content = scrolling.finish().and_then(|picture| Content::picture(&picture, picture.bounds()));
-    if !content.is_some_and(Content::hand_over) {
+    if content.is_some_and(Content::hand_over) {
+        sound::play_shutter();
+    } else {
         dialog::message(0, strings::clipboard_busy());
     }
     trim_memory();
@@ -110,6 +112,7 @@ fn save() {
         return;
     };
     if let Some(picture) = close().and_then(Scrolling::finish) {
+        sound::play_shutter();
         app::save_in_background(Picture::new(&picture, picture.bounds()), path, format, None);
     }
 }

@@ -66,6 +66,8 @@ pub struct Settings {
     /// Whether the full-screen shortcut keeps the taskbar in the picture.
     pub include_taskbar: bool,
     pub notify_after_save: bool,
+    /// When a picture is copied or saved.
+    pub capture_sound: bool,
     /// Whether the pixels at the mouse are shown enlarged while choosing an area.
     pub magnifier: bool,
     pub theme: ThemeChoice,
@@ -172,6 +174,7 @@ impl Settings {
             watermark_text: String::new(),
             include_taskbar: true,
             notify_after_save: true,
+            capture_sound: true,
             magnifier: true,
             theme: ThemeChoice::System,
             language: Language::Vietnamese,
@@ -230,6 +233,7 @@ impl Settings {
             "WatermarkText" => self.watermark_text = value.to_owned(),
             "IncludeTaskbar" => switch(&mut self.include_taskbar, value),
             "NotifyAfterSave" => switch(&mut self.notify_after_save, value),
+            "CaptureSound" => switch(&mut self.capture_sound, value),
             "Magnifier" => switch(&mut self.magnifier, value),
             "Language" => set(&mut self.language, choice(value, &LANGUAGES).map(|i| Language::ALL[i])),
             "Theme" => set(&mut self.theme, choice(value, &THEMES).map(|i| ThemeChoice::ALL[i])),
@@ -287,6 +291,7 @@ impl Settings {
         line("ImageStamp", &stamp(self.image_stamp));
         line("IncludeTaskbar", &switch(self.include_taskbar));
         line("NotifyAfterSave", &switch(self.notify_after_save));
+        line("CaptureSound", &switch(self.capture_sound));
         line("Magnifier", &switch(self.magnifier));
         line("Language", &LANGUAGES[self.language as usize]);
         line("Theme", &THEMES[self.theme as usize]);
@@ -360,6 +365,7 @@ mod tests {
         s.capture_cursor = true;
         s.include_taskbar = false;
         s.notify_after_save = false;
+        s.capture_sound = false;
         s.magnifier = false;
         s.image_stamp = StampPlace::BottomLeft;
         s.language = Language::Japanese;
@@ -411,6 +417,7 @@ mod tests {
             "ImageStamp=None",
             "IncludeTaskbar=True",
             "NotifyAfterSave=True",
+            "CaptureSound=True",
             "Magnifier=True",
             "Language=Vietnamese",
             "Theme=System",

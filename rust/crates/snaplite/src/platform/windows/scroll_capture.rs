@@ -92,7 +92,9 @@ pub fn copy() {
     let Some(scrolling) = close() else { return };
     let owner = main_window::handle();
     let content = scrolling.finish().and_then(|picture| Content::picture(&picture, picture.bounds()));
-    if !content.is_some_and(|c| c.hand_over(owner)) {
+    if content.is_some_and(|c| c.hand_over(owner)) {
+        main_window::play_shutter();
+    } else {
         warn(owner, strings::clipboard_busy());
     }
     trim_memory();
@@ -105,6 +107,7 @@ fn save(hwnd: HWND) {
         return;
     };
     if let Some(picture) = close().and_then(Scrolling::finish) {
+        main_window::play_shutter();
         main_window::save_in_background(Picture::new(&picture, picture.bounds()), path, format, None);
     }
 }

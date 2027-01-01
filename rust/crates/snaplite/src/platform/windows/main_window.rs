@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use snaplite_core::app::hotkey::Hotkey;
@@ -12,11 +12,11 @@ use snaplite_core::app::instance::CLOSING;
 use snaplite_core::app::settings::ImageFormat;
 use snaplite_core::geometry::Rect;
 use snaplite_core::icons::Glyph;
-use snaplite_core::overlay::monitor_at;
 use snaplite_core::recording::clock::SECOND;
 use snaplite_core::stamp::Stamp;
-use snaplite_core::{strings, taskbars};
+use snaplite_core::{shutter, strings};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_SNAPSHOT};
@@ -304,9 +304,13 @@ fn capture_region() {
     if overlay::is_open() || dialog_waits() {
         return;
     }
+    open_overlay(Purpose::Capture);
+}
+
+fn open_overlay(purpose: Purpose) {
     let _ = unsafe { KillTimer(Some(handle()), LATER_TIMER) };
     countdown::close();
-    if let Err(reason) = overlay::open(Purpose::Capture) {
+    if let Err(reason) = overlay::open(purpose) {
         report_error(&reason);
     }
 }
@@ -320,29 +324,52 @@ fn capture_later() {
     start_timer(LATER_TIMER, LATER_SECONDS as u32 * 1000);
 }
 
-/// To a file and to the clipboard, so that it can be pasted at once.
+/// A whole monitor, to a file and to the clipboard, so that it can be pasted at once. Of several, the user clicks the one.
 fn capture_screen(with_taskbar: bool) {
     if overlay::is_open() {
         return;
     }
-    trace::start("capture screen");
     let area = screen::all();
+    let monitors = screen::monitors(area);
+    if monitors.len() > 1 {
+        if !dialog_waits() {
+            open_overlay(Purpose::Screen { with_taskbar });
+        }
+        return;
+    }
+    trace::start("capture screen");
     let (pointer, place, mut watermark) = settings(|s| (s.capture_cursor, s.image_stamp, s.watermark()));
-    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let mut image = match screen::capture(area, pointer) {
         Ok(image) => image,
         Err(reason) => return report_error(&reason),
     };
-    let monitors = screen::monitors(area);
-    let shown = if with_taskbar { image.bounds() } else { taskbars::remove(&mut image, &monitors) };
     trace::mark("captured");
+    play_shutter();
+    let Some(monitor) = monitors.first() else { return };
+    let (shown, scale) = (monitor.part(with_taskbar).intersect(image.bounds()), monitor.scale);
     let mut stamp = Stamp::new(place, local_time());
-    let scale = monitor_at(&monitors, shown).scale;
     stamp.fit(shown, scale);
     watermark.fit(shown, scale);
     let (content, picture) =
         watermark.while_on(&mut image, |image| stamp.while_on(image, |image| (Content::picture(image, shown), Picture::new(image, shown))));
     drop(image);
+    keep_screen(content, picture);
+}
+
+/// What is heard at once, while the picture is still being saved.
+pub fn play_shutter() {
+    /// Windows plays it from here while the program goes on.
+    static SOUND: OnceLock<Vec<u8>> = OnceLock::new();
+    if settings(|s| s.capture_sound) {
+        let sound = SOUND.get_or_init(shutter::wav);
+        // SAFETY: it is a whole file, and stays where it is until the program ends. Without a device for sound nothing is heard.
+        let _ = unsafe { PlaySoundW(PCWSTR(sound.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+    }
+}
+
+/// Copies and saves the picture of a whole monitor.
+pub fn keep_screen(content: Option<Content>, picture: Picture) {
+    let (folder, format) = settings(|s| (s.save_folder.clone(), s.format));
     let copied = content.is_some_and(|c| c.hand_over(handle()));
     trace::mark("copied");
     save_in_background(picture, export::new_file_path(&folder, export::extension(format), local_time()), format, Some(copied));
