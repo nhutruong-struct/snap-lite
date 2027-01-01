@@ -227,8 +227,9 @@ impl Stage {
     }
 
     fn show_scene_with(&mut self, area: Rect, kind: Kind) -> Done {
-        // Beside it; for a scene on the whole display, in its far corner, which is not filmed.
-        let beside = Point::new(area.l - 30, area.t - 30);
+        // Above it, but not in the corner of the display: a desktop has icons there, and the name of one would lie over the scene.
+        // For a scene on the whole display, in its far corner, which is not filmed.
+        let beside = Point::new(area.l + 200, area.t - 30);
         let is_on_screen = |d: &Display| (d.bounds.l..d.bounds.r).contains(&beside.x) && (d.bounds.t..d.bounds.b).contains(&beside.y);
         let is_beside = platform::displays().iter().any(is_on_screen);
         self.move_mouse(if is_beside { beside } else { Point::new(area.r - 2, area.b - 2) })?;
