@@ -266,7 +266,9 @@ fn capture_screen(with_taskbar: bool) {
         Err(reason) => return report_error(&reason),
     };
     trace::mark("captured");
-    sound::play_shutter();
+    if !screen::is_heard() {
+        sound::play_shutter();
+    }
     let Some(monitor) = screen::monitors_in(area, &image).first().copied() else { return };
     let (shown, scale) = (monitor.part(with_taskbar).intersect(image.bounds()), monitor.scale);
     let mut stamp = Stamp::new(place, local_time());
