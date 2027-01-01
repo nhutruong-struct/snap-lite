@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use snaplite_core::app::settings::ImageFormat;
-use snaplite_core::geometry::Rect;
+use snaplite_core::corners::Cutout;
+use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::stamp::Moment;
 
@@ -18,6 +19,9 @@ pub struct Picture {
     width: u32,
     height: u32,
     rgb: Vec<u8>,
+    /// The pixels that are not opaque, by their number, with alpha: outside the round corners of a window. `rgb` has what the screen
+    /// showed there, for kinds of files without alpha.
+    clear: Vec<(usize, [u8; 4])>,
     /// How many pixels an inch has, where that says how large other apps show it.
     dpi: Option<u16>,
 }
@@ -32,7 +36,31 @@ impl Picture {
                 *to = [r, g, b];
             }
         }
-        Self { width: width as u32, height: height as u32, rgb, dpi: None }
+        Self { width: width as u32, height: height as u32, rgb, clear: Vec::new(), dpi: None }
+    }
+
+    /// `source` and `area` are those of the picture.
+    #[cfg_attr(all(target_os = "linux", not(test)), expect(dead_code, reason = "apps draw their corners themselves there"))]
+    pub fn with_cutout(self, cutout: &Cutout, source: &Bitmap, area: Rect) -> Self {
+        let number = |p: Point| (p.y - area.t) as usize * area.width() as usize + (p.x - area.l) as usize;
+        let clear = cutout.pixels(source).filter(|(p, _)| area.contains(*p)).map(|(p, color)| {
+            let [b, g, r, a] = color.to_le_bytes();
+            (number(p), [r, g, b, a])
+        });
+        Self { clear: clear.collect(), ..self }
+    }
+
+    /// Red, green, blue and alpha of each pixel.
+    fn rgba(&self) -> Vec<u8> {
+        let mut all = vec![255; self.rgb.len() / 3 * 4];
+        let pixels = all.as_chunks_mut::<4>().0;
+        for (to, rgb) in pixels.iter_mut().zip(self.rgb.as_chunks::<3>().0) {
+            to[..3].copy_from_slice(rgb);
+        }
+        for &(i, pixel) in &self.clear {
+            pixels[i] = pixel;
+        }
+        all
     }
 
     /// On a Mac a picture of a display with two pixels for each point is to be shown at half its size.
@@ -104,7 +132,13 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
             if picture.width == 0 || picture.height == 0 {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "a picture has at least one pixel"));
             }
-            let layout = Layout::of(&picture.rgb, picture.width as usize);
+            let with_alpha;
+            let layout = if picture.clear.is_empty() {
+                Layout::of::<3>(&picture.rgb, picture.width as usize)
+            } else {
+                with_alpha = picture.rgba();
+                Layout::of::<4>(&with_alpha, picture.width as usize)
+            };
             let filter = layout.filter(picture.width);
             layout.write(to, picture.width, &layout.data, filter, DEFLATE_LEVEL, picture.dpi)?;
         }
@@ -124,6 +158,21 @@ pub fn encode(picture: &Picture, to: &mut impl Write, format: ImageFormat, jpeg_
     Ok(())
 }
 
+/// A PNG with alpha for the clipboard, while the user waits: a window of 4034 × 1903 pixels like a photo takes about 70 ms to compress
+/// instead of 770. It gets larger for that: by a sixth here, by 40 % for a screen with text and flat colours.
+#[cfg(any(windows, test))]
+pub fn encode_quickly(picture: &Picture) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, picture.width, picture.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_deflate_compression(png::DeflateCompression::FdeflateUltraFast);
+    encoder.set_filter(png::Filter::Paeth);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(&picture.rgba())?;
+    writer.finish()?;
+    Ok(bytes)
+}
+
 /// Level 5 of `zlib-rs`: the next ones take twice the time for a percent or two.
 const DEFLATE_LEVEL: u8 = 5;
 
@@ -132,6 +181,8 @@ struct Layout<'a> {
     color: png::ColorType,
     depth: png::BitDepth,
     palette: Option<Vec<u8>>,
+    /// The alpha of the first colours of the palette; the others are opaque.
+    alphas: Vec<u8>,
     /// Bytes of a row, with the bits of the numbers of colours packed into them.
     row_bytes: usize,
     /// Bytes from a pixel to the one before it.
@@ -141,24 +192,26 @@ struct Layout<'a> {
 
 impl<'a> Layout<'a> {
     /// A palette of as few bits as the colours need when there are at most 256 of them, 8 bit grey when they are all grey,
-    /// colours otherwise. Always the same pixels.
-    fn of(rgb: &'a [u8], width: usize) -> Self {
-        let Some((colours, numbers)) = palette(rgb) else {
+    /// colours otherwise. Always the same pixels. Each has `N` bytes: red, green and blue, and alpha if there is a fourth.
+    fn of<const N: usize>(pixels: &'a [u8], width: usize) -> Self {
+        let Some((colours, numbers)) = palette::<N>(pixels) else {
             return Self {
-                color: png::ColorType::Rgb,
+                color: if N == 4 { png::ColorType::Rgba } else { png::ColorType::Rgb },
                 depth: png::BitDepth::Eight,
                 palette: None,
-                row_bytes: width * 3,
-                step: 3,
-                data: rgb.into(),
+                alphas: Vec::new(),
+                row_bytes: width * N,
+                step: N,
+                data: pixels.into(),
             };
         };
-        if colours.len() > 16 && colours.iter().all(|c| c[0] == c[1] && c[1] == c[2]) {
+        if N == 3 && colours.len() > 16 && colours.iter().all(|c| c[0] == c[1] && c[1] == c[2]) {
             let data: Vec<u8> = numbers.iter().map(|&n| colours[n as usize][0]).collect();
             return Self {
                 color: png::ColorType::Grayscale,
                 depth: png::BitDepth::Eight,
                 palette: None,
+                alphas: Vec::new(),
                 row_bytes: width,
                 step: 1,
                 data: data.into(),
@@ -183,7 +236,10 @@ impl<'a> Layout<'a> {
             }
             packed
         };
-        Self { color: png::ColorType::Indexed, depth, palette: Some(colours.concat()), row_bytes, step: 1, data: data.into() }
+        let mut alphas: Vec<u8> = colours.iter().map(|c| c.get(3).copied().unwrap_or(255)).collect();
+        alphas.truncate(alphas.iter().rposition(|&a| a < 255).map_or(0, |last| last + 1));
+        let palette = Some(colours.iter().flat_map(|c| [c[0], c[1], c[2]]).collect());
+        Self { color: png::ColorType::Indexed, depth, palette, alphas, row_bytes, step: 1, data: data.into() }
     }
 
     fn write(&self, to: &mut impl Write, width: u32, rows: &[u8], filter: png::Filter, level: u8, dpi: Option<u16>) -> io::Result<()> {
@@ -192,6 +248,9 @@ impl<'a> Layout<'a> {
         encoder.set_depth(self.depth);
         if let Some(palette) = &self.palette {
             encoder.set_palette(palette.as_slice());
+        }
+        if !self.alphas.is_empty() {
+            encoder.set_trns(self.alphas.as_slice());
         }
         encoder.set_deflate_compression(png::DeflateCompression::Level(level));
         encoder.set_filter(filter);
@@ -237,17 +296,18 @@ impl<'a> Layout<'a> {
 }
 
 /// The colours of the pixels in the order they come, and which of them each pixel has; none if there are more than 256.
-fn palette(rgb: &[u8]) -> Option<(Vec<[u8; 3]>, Vec<u8>)> {
+fn palette<const N: usize>(pixels: &[u8]) -> Option<(Vec<[u8; N]>, Vec<u8>)> {
     // A table of 1024 places for at most 256 colours. A colour is kept with a bit set above it, so that 0 is a free place.
-    let mut keys = [0u32; 1024];
+    let mut keys = [0u64; 1024];
     let mut numbers = [0u8; 1024];
     let mut colours = Vec::new();
-    let mut each = Vec::with_capacity(rgb.len() / 3);
-    let (mut last, mut last_number) = (u32::MAX, 0);
-    for pixel in rgb.as_chunks::<3>().0 {
-        let key = 1 << 24 | u32::from_be_bytes([0, pixel[0], pixel[1], pixel[2]]);
+    let mut each = Vec::with_capacity(pixels.len() / N);
+    let (mut last, mut last_number) = (0, 0);
+    for pixel in pixels.as_chunks::<N>().0 {
+        let color = pixel.iter().fold(0, |all, &byte| all << 8 | byte as u32);
+        let key = 1 << 32 | color as u64;
         if key != last {
-            let mut place = (key.wrapping_mul(0x9E37_79B1) >> 22) as usize;
+            let mut place = (color.wrapping_mul(0x9E37_79B1) >> 22) as usize;
             while keys[place] != key {
                 if keys[place] != 0 {
                     place = (place + 1) & 1023;
@@ -281,6 +341,8 @@ impl Write for Count {
 
 #[cfg(test)]
 mod tests {
+    use snaplite_core::corners::Corners;
+
     use super::*;
 
     const TIME: Moment = Moment { year: 2026, month: 12, day: 24, hour: 9, minute: 5, second: 7 };
@@ -421,6 +483,46 @@ mod tests {
     }
 
     #[test]
+    fn a_window_with_round_corners_is_transparent_outside_them_only_as_a_png() {
+        let flat = |_, _| 0x0010_2030;
+        let many = |x: i32, y: i32| u32::from_be_bytes([0, (x * 5 + y * 3) as u8, (y * 7) as u8, 9]);
+        let kinds: [(&dyn Fn(i32, i32) -> u32, _); 2] = [(&flat, png::ColorType::Indexed), (&many, png::ColorType::Rgba)];
+        for (colour, kind) in kinds {
+            let mut image = Bitmap::new(120, 90);
+            image.iter_mut().enumerate().for_each(|(i, p)| *p = colour(i as i32 % 120, i as i32 / 120));
+            let area = Rect::new(10, 5, 110, 85);
+            let cutout = Corners::round(area, 9.0).cut(&image, area);
+            let picture = Picture::new(&image, area).with_cutout(&cutout, &image, area);
+            let mut bytes = Vec::new();
+            encode(&picture, &mut bytes, ImageFormat::Png, 100).unwrap();
+            let mut decoder = png::Decoder::new(io::Cursor::new(&bytes));
+            decoder.set_transformations(png::Transformations::ALPHA);
+            let mut reader = decoder.read_info().unwrap();
+            assert_eq!(reader.info().color_type, kind);
+            let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+            reader.next_frame(&mut pixels).unwrap();
+            let clear: std::collections::HashMap<_, _> = cutout.pixels(&image).collect();
+            for (i, &[r, g, b, a]) in pixels.as_chunks::<4>().0.iter().enumerate() {
+                let p = Point::new(i as i32 % 100 + area.l, i as i32 / 100 + area.t);
+                let expected = clear.get(&p).copied().unwrap_or(image.at(p) | 0xFF00_0000);
+                assert_eq!(u32::from_be_bytes([a, r, g, b]), expected, "{p:?}");
+            }
+            assert_eq!((pixels[3], pixels[(40 * 100 + 50) * 4 + 3]), (0, 255));
+            // The quick one for the clipboard has the same pixels.
+            let quick = encode_quickly(&picture).unwrap();
+            let mut reader = png::Decoder::new(io::Cursor::new(&quick)).read_info().unwrap();
+            let mut same = vec![0; reader.output_buffer_size().unwrap()];
+            reader.next_frame(&mut same).unwrap();
+            assert!(same == pixels);
+            // A JPG shows what the screen showed.
+            let mut jpg = [Vec::new(), Vec::new()];
+            encode(&picture, &mut jpg[0], ImageFormat::Jpg, 90).unwrap();
+            encode(&Picture::new(&image, area), &mut jpg[1], ImageFormat::Jpg, 90).unwrap();
+            assert!(jpg[0] == jpg[1]);
+        }
+    }
+
+    #[test]
     fn the_filter_that_a_picture_gets_does_not_change_its_pixels() {
         // Text on a flat colour: runs of equal bytes, so that the strips are tried; and a photo, which is not.
         let text = made(700, 400, |x, y| if (x / 3 + y / 9) % 7 == 0 && x % 11 < 6 { [(x % 90) as u8, 20, 30] } else { [250, 250, 250] });
@@ -434,7 +536,7 @@ mod tests {
 
     #[test]
     fn a_picture_without_pixels_is_an_error() {
-        let picture = Picture { width: 0, height: 5, rgb: Vec::new(), dpi: None };
+        let picture = Picture { width: 0, height: 5, rgb: Vec::new(), clear: Vec::new(), dpi: None };
         assert!(encode(&picture, &mut Vec::new(), ImageFormat::Png, 90).is_err());
     }
 

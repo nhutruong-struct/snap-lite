@@ -14,7 +14,7 @@ mod clipboard;
 mod remote;
 
 pub use atspi::{clicks_on_tray_icon, tray_icon};
-pub use clipboard::{Clipboard, fill_clipboard, picture_on_clipboard, text_on_clipboard};
+pub use clipboard::{Clipboard, fill_clipboard, picture_on_clipboard, png_on_clipboard, text_on_clipboard};
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
@@ -204,6 +204,7 @@ fn shows_desktop_icons() -> bool {
 
 pub fn missing(feature: Feature) -> Option<&'static str> {
     match feature {
+        Feature::RoundWindows => Some("apps draw their corners themselves on Linux, and nobody tells others about them"),
         Feature::PickWindows | Feature::PickParts | Feature::Clicks if is_wayland() => {
             Some("GNOME on Wayland tells no app where windows are, nor of clicks elsewhere")
         }
@@ -1062,7 +1063,7 @@ fn create_scene_window(x: &X, at: Rect) -> Option<u32> {
     Some(window)
 }
 
-pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
+pub fn show_scene(area: Rect, part: Rect, _is_round: bool, paint: fn(&mut Bitmap, u32)) {
     let x = x();
     if !has_usual_pixels() {
         exit(2);

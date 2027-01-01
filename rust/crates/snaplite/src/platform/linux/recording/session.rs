@@ -240,7 +240,7 @@ impl Recording {
             self.end = self.shared.reason.get().copied().filter(|r| *r == RecordingEnd::Failed).unwrap_or(self.end);
             return Ok(());
         };
-        let RecordingRequest { area, setup, watermark, path } = begin.request.clone();
+        let RecordingRequest { area, setup, watermark, path, .. } = begin.request.clone();
         (self.setup, self.path) = (setup.effective(), path);
         if (self.setup.system_sound, self.setup.microphone) != (expected.system_sound, expected.microphone) {
             sound = AudioCapture::new(self.setup.system_sound, self.setup.microphone);

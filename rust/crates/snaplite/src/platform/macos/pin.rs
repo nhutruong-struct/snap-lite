@@ -7,6 +7,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSEvent;
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use snaplite_core::app::hotkey::{Hotkey, Modifiers};
+use snaplite_core::corners::Cutout;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::icons::Glyph;
 use snaplite_core::input::{Cursor, Key};
@@ -33,6 +34,8 @@ struct Pin {
     number: u32,
     pane: Pane,
     picture: Bitmap,
+    /// What is transparent once it is copied or saved.
+    cutout: Cutout,
     /// Pixels of the picture for each point at its first size.
     scale: f32,
     /// How large it is at its first size, in points and without the edge.
@@ -69,12 +72,12 @@ fn with_edge(r: CGRect, scale: f64) -> CGRect {
 }
 
 /// `at` is where the picture goes, as AppKit counts; `scale` is how many of its pixels are one point.
-pub fn open(picture: Bitmap, at: CGRect, scale: f32) {
+pub fn open(picture: Bitmap, cutout: Cutout, at: CGRect, scale: f32) {
     let number = COUNT.get() + 1;
     COUNT.set(number);
     let pane = Pane::new(Box::new(Shown(number)), with_edge(at, scale as f64), Look::default());
     pane.show();
-    let pin = Pin { number, pane, picture, scale, base: at.size, zoom: 1.0, opacity: 100, is_active: false, held: None };
+    let pin = Pin { number, pane, picture, cutout, scale, base: at.size, zoom: 1.0, opacity: 100, is_active: false, held: None };
     OPEN.with_borrow_mut(|open| open.push(pin));
 }
 
@@ -225,7 +228,7 @@ fn set_opacity(number: u32, percent: i32) {
 }
 
 fn copy(number: u32) {
-    let content = with(number, |p| Content::picture(&p.picture, p.picture.bounds(), p.scale)).flatten();
+    let content = with(number, |p| Content::cut_picture(&p.picture, p.picture.bounds(), p.scale, &p.cutout)).flatten();
     if !content.is_some_and(Content::hand_over) {
         dialog::message(strings::clipboard_busy());
     }
@@ -233,7 +236,11 @@ fn copy(number: u32) {
 
 fn save(number: u32) {
     let Some((path, format)) = files::image_path(&settings(|s| s.clone())) else { return };
-    if let Some(picture) = with(number, |p| Picture::new(&p.picture, p.picture.bounds()).with_scale(p.scale)) {
+    let picture = |p: &mut Pin| {
+        let all = p.picture.bounds();
+        Picture::new(&p.picture, all).with_cutout(&p.cutout, &p.picture, all).with_scale(p.scale)
+    };
+    if let Some(picture) = with(number, picture) {
         app::save_in_background(picture, path, format, None);
     }
 }

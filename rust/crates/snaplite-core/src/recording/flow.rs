@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::plan::{RecordingEnd, RecordingIssues};
 use super::setup::RecordingSetup;
+use crate::corners::Corners;
 use crate::geometry::Rect;
 use crate::strings;
 
@@ -28,6 +29,8 @@ pub struct RecordingRequest {
     /// In screen pixels.
     pub area: Rect,
     pub setup: RecordingSetup,
+    /// Of the window that is recorded, in screen pixels too: what is outside them is not in the video.
+    pub corners: Corners,
     /// The text all over it, or nothing.
     pub watermark: String,
     pub path: PathBuf,
@@ -253,6 +256,7 @@ mod tests {
         RecordingRequest {
             area: Rect::new(10, 20, 330, 260),
             setup: RecordingSetup::default(),
+            corners: Corners::default(),
             watermark: String::new(),
             path: path.into(),
         }
@@ -492,7 +496,7 @@ mod tests {
         o.flow.choose();
         o.launch();
         o.ready();
-        let request = RecordingRequest { area: Rect::new(0, 0, 100, 100), setup, watermark: String::new(), path: "a.mp4".into() };
+        let request = RecordingRequest { area: Rect::new(0, 0, 100, 100), setup, ..request("a.mp4") };
         assert_eq!(o.flow.chosen(Some(request.clone())), Some(Command::Start(request)));
         assert_eq!(o.flow.toggle_pause(), None); // still counting down
         o.flow.started();

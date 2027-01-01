@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use snaplite_core::corners::Corners;
 use snaplite_core::geometry::{Point, Rect};
-use snaplite_core::pixels::Bitmap;
+use snaplite_core::pixels::{Bitmap, Premultiplied};
 use snaplite_core::recording::click_rings::{self, ClickRings};
 use snaplite_core::recording::clock::SECOND;
 use snaplite_core::recording::plan::VideoPlan;
@@ -297,6 +298,29 @@ fn the_watermark_is_all_over_the_video() {
     watermark.fit(expected.bounds(), 2.0);
     watermark.draw(&mut expected.surface());
     assert!(pixels_of(&gpu, &frame).iter().zip(expected.iter()).all(|(&a, &b)| channels(a, b).all(|d| d <= 1)));
+}
+
+#[test]
+fn the_corners_of_a_window_are_black_in_the_video() {
+    let (gpu, plan) = (gpu(), VideoPlan { source: AREA, width: 1280, height: 720 });
+    let original = all_under(1280, 720);
+    let picture = gpu.texture(&texture_of(1280, 720)).unwrap();
+    put(&gpu, &picture, &original, 1280);
+    let frame = InMemory::new(&gpu, 1280, 720).unwrap();
+    let covers = Corners::round(AREA, 8.0).covers(plan);
+    let mut expected = original.clone();
+    for (place, cover) in &covers {
+        for (i, &over) in cover.iter().enumerate() {
+            let (x, y) = (place.l + i as i32 % place.width(), place.t + i as i32 / place.width());
+            let pixel = &mut expected[(y * 1280 + x) as usize];
+            *pixel = Premultiplied(over).over(*pixel);
+        }
+    }
+    let extras = Extras { covers, ..Default::default() };
+    FramePainter::new(&gpu, plan, &picture, extras, 1.0).unwrap().paint(&frame.frame, 0, now()).unwrap();
+    let painted = pixels_of(&gpu, &frame);
+    assert_eq!(painted[0] & 0xFF_FFFF, 0);
+    assert!(painted.iter().zip(&expected).all(|(&a, &b)| channels(a, b).all(|d| d <= 1)));
 }
 
 #[test]

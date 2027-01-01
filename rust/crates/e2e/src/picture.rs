@@ -29,6 +29,17 @@ pub fn from_png(file: &[u8]) -> Result<Bitmap, String> {
     Ok(picture)
 }
 
+/// How opaque each pixel of a PNG file is, row by row.
+pub fn alpha_of(file: &[u8]) -> Result<Vec<u8>, String> {
+    let mut decoder = png::Decoder::new(Cursor::new(file));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().map_err(|e| format!("not a PNG: {e}"))?;
+    let mut bytes = vec![0; reader.output_buffer_size().ok_or("a PNG that is too large")?];
+    let info = reader.next_frame(&mut bytes).map_err(|e| format!("a broken PNG: {e}"))?;
+    let channels = info.color_type.samples();
+    Ok(bytes[..info.buffer_size()].chunks_exact(channels).map(|pixel| pixel[channels - 1]).collect())
+}
+
 pub fn to_png(picture: &Bitmap) -> Result<Vec<u8>, String> {
     let mut file = Vec::new();
     let mut encoder = png::Encoder::new(&mut file, picture.width() as u32, picture.height() as u32);

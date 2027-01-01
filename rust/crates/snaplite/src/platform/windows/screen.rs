@@ -2,25 +2,29 @@
 
 use std::ffi::c_void;
 
+use snaplite_core::corners::{self, Corners};
 use snaplite_core::geometry::Rect;
 use snaplite_core::overlay::{self, AppWindow, Monitor};
 use snaplite_core::pixels::Bitmap;
 use snaplite_core::strings;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{
+    DWM_WINDOW_CORNER_PREFERENCE, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DWMWCP_ROUND, DWMWCP_ROUNDSMALL, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, DeleteObject, EnumDisplayMonitors, GetDC, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CURSOR_SHOWING, CURSORINFO, DI_NORMAL, DrawIconEx, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorInfo, GetIconInfo,
-    GetSystemMetrics, GetWindowLongPtrW, ICONINFO, IsIconic, IsWindowVisible, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN, WS_EX_TRANSPARENT,
+    CURSOR_SHOWING, CURSORINFO, DI_NORMAL, DrawIconEx, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorInfo, GetIconInfo,
+    GetSystemMetrics, GetWindowLongPtrW, ICONINFO, IsIconic, IsWindowVisible, IsZoomed, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WS_CAPTION, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 use windows::core::BOOL;
 
 use super::dib::Dib;
-use super::from_win;
+use super::{appearance, from_win};
 
 /// All monitors together, in screen coordinates.
 pub fn all() -> Rect {
@@ -128,6 +132,37 @@ pub fn windows(screen: Rect) -> Vec<AppWindow> {
     handles.into_iter().filter_map(visible_part).collect()
 }
 
+/// Which corners a window has in a picture of the given part of the screen.
+pub fn corners_of(window: AppWindow, screen: Rect, image: &Bitmap) -> Corners {
+    let hwnd = HWND(window.handle as *mut c_void);
+    let Some(frame) = attribute::<RECT>(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS).map(from_win) else { return Corners::default() };
+    let frame = frame.offset(-screen.l, -screen.t);
+    // It may have moved since the picture was made.
+    if frame.intersect(image.bounds()) != window.bounds || !appearance::has_round_windows() || unsafe { IsZoomed(hwnd) }.as_bool() {
+        return Corners::default();
+    }
+    let radius = radius_of(hwnd) * monitor_at(window.bounds.offset(screen.l, screen.t)).scale;
+    // Windows does not say that a window beside the edge of the screen has square corners, nor that all have in a virtual machine.
+    if radius == 0.0 || corners::look_square(image, frame, radius) { Corners::default() } else { Corners::round(frame, radius) }
+}
+
+/// Of a window that is neither maximized nor beside an edge of the screen, at 96 DPI.
+fn radius_of(hwnd: HWND) -> f32 {
+    const ROUND: f32 = 8.0;
+    const SMALL: f32 = 4.0;
+    match attribute::<DWM_WINDOW_CORNER_PREFERENCE>(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE) {
+        Some(DWMWCP_DONOTROUND) => 0.0,
+        Some(DWMWCP_ROUND) => ROUND,
+        Some(DWMWCP_ROUNDSMALL) => SMALL,
+        // Then Windows rounds those that have a frame of its own, and menus.
+        _ => {
+            let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+            let is_framed = style & WS_THICKFRAME.0 != 0 || style & WS_CAPTION.0 == WS_CAPTION.0;
+            if is_framed || class_of(hwnd) == "#32768" { ROUND } else { 0.0 }
+        }
+    }
+}
+
 fn attribute<T: Default>(hwnd: HWND, which: DWMWINDOWATTRIBUTE) -> Option<T> {
     let mut value = T::default();
     // SAFETY: `T` is what this attribute is.
@@ -144,9 +179,14 @@ fn is_shown(hwnd: HWND) -> bool {
     visible && !transparent() && !cloaked()
 }
 
-fn is_desktop(hwnd: HWND) -> bool {
+/// The name of its class, or how it begins.
+fn class_of(hwnd: HWND) -> String {
     let mut name = [0; 16];
     let length = unsafe { GetClassNameW(hwnd, &mut name) };
-    let name = String::from_utf16_lossy(&name[..length.max(0) as usize]);
+    String::from_utf16_lossy(&name[..length.max(0) as usize])
+}
+
+fn is_desktop(hwnd: HWND) -> bool {
+    let name = class_of(hwnd);
     name == "Progman" || name == "WorkerW"
 }

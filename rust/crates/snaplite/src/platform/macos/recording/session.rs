@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use snaplite_core::corners::Corners;
 use snaplite_core::recording::clock::{RecordingClock, SECOND};
 use snaplite_core::recording::flow::RecordingRequest;
 use snaplite_core::recording::frame;
@@ -257,7 +258,7 @@ impl Recording {
             self.end = self.shared.reason.get().copied().filter(|r| *r == RecordingEnd::Failed).unwrap_or(self.end);
             return Ok(());
         };
-        let RecordingRequest { area, setup, watermark, path } = begin.request.clone();
+        let RecordingRequest { area, setup, corners, watermark, path } = begin.request.clone();
         (self.setup, self.path) = (setup.effective(), path);
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(|e| e.to_string())?;
@@ -285,6 +286,7 @@ impl Recording {
             pointer: self.setup.pointer,
             painted: follow.as_ref().map(|f| f.pointer.clone()),
             rings,
+            covers: if self.setup.gif { Vec::new() } else { corners.covers(plan) },
             watermark: Watermark::new(&watermark),
             stamp: self.setup.stamp,
         };
@@ -293,7 +295,7 @@ impl Recording {
         }
         let source = Source::new(plan, begin.display, &begin.left_out, extras, &sound)?;
         trace::mark("the stream has begun");
-        self.record(source, sound, (begin.chosen_at, begin.starts_at))
+        self.record(source, sound, &corners, (begin.chosen_at, begin.starts_at))
     }
 
     fn is_disk_full(&self) -> bool {
@@ -301,7 +303,7 @@ impl Recording {
         folder.is_some_and(|f| free_space(f) < self.min_free)
     }
 
-    fn record(&mut self, mut source: Source, mut sound: AudioCapture, first_frame: (i64, i64)) -> Result<(), String> {
+    fn record(&mut self, mut source: Source, mut sound: AudioCapture, corners: &Corners, first_frame: (i64, i64)) -> Result<(), String> {
         let plan = source.plan;
         if self.shared.is_stopped() {
             return Ok(()); // while the area was on its way: no file at all
@@ -309,7 +311,8 @@ impl Recording {
         let mut target = if self.setup.gif {
             let file = File::create(&self.path).map_err(|e| e.to_string())?;
             let file = BufWriter::with_capacity(256 * 1024, file);
-            Target::Gif(Box::new(GifWriter::new(file, plan.width, plan.height).map_err(|e| e.to_string())?))
+            let gif = GifWriter::new(file, plan.width, plan.height).map_err(|e| e.to_string())?;
+            Target::Gif(Box::new(gif.with_holes(corners.holes(plan))))
         } else {
             let writer = VideoWriter::new(&self.path, plan, self.setup.fps, sound.has_sound())?;
             if sound.has_sound() && !writer.has_sound() {

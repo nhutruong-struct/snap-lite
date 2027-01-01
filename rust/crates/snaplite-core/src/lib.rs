@@ -3,6 +3,7 @@
 pub mod app;
 pub mod bar;
 pub mod canvas;
+pub mod corners;
 pub mod geometry;
 pub mod icons;
 pub mod input;

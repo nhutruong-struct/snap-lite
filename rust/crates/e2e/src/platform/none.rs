@@ -157,6 +157,11 @@ pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     None
 }
 
+/// The same as other programs get it that ask for a picture that may be transparent.
+pub fn png_on_clipboard() -> Option<Vec<u8>> {
+    None
+}
+
 // ---- sound and the scene
 
 /// Plays a WAV file.
@@ -172,6 +177,6 @@ pub fn record_beside(_file: &Path) -> Result<Child, String> {
 /// Shows a window without a frame in front of all others, whose pixels are those of the screen, and which does not take the keys.
 /// `paint` always gets the same picture, 60 times a second, and the number of the frame. `part` is the place in it of a control that
 /// cannot be seen, but that programs for people who cannot see the screen are told about. Never returns.
-pub fn show_scene(_area: Rect, _part: Rect, _paint: fn(&mut Bitmap, u32)) {
+pub fn show_scene(_area: Rect, _part: Rect, _is_round: bool, _paint: fn(&mut Bitmap, u32)) {
     exit(2)
 }

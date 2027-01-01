@@ -445,7 +445,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "snaplite"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -477,14 +477,14 @@ dependencies = [
 
 [[package]]
 name = "snaplite-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "tiny-skia-path",
 ]
 
 [[package]]
 name = "snaplite-e2e"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "block2",
  "libc",

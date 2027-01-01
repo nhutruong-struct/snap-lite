@@ -6,6 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
+use snaplite_core::corners::Corners;
 use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::overlay::AppWindow;
 use snaplite_core::overlay::controller::{Options, Overlay, Request};
@@ -313,6 +314,7 @@ fn act_on_input<R>(tell: impl FnOnce(&mut Overlay, &dyn Fn(Point) -> Point) -> R
 fn perform(request: Request) {
     match request {
         Request::FindRegions(window, p) => find_regions(window, p),
+        Request::FindCorners(_) => {} // apps draw them on their own here, and nobody tells
         Request::Paste => {
             if let Some(text) = clipboard::read_text() {
                 act(|o| o.insert_text(&text));
@@ -354,7 +356,7 @@ fn perform(request: Request) {
             remember(area);
             let at = with(|w| w.on_desktop(area));
             close_window();
-            recording_control::chosen(at);
+            recording_control::chosen(at.map(|at| (at, Corners::default())));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),

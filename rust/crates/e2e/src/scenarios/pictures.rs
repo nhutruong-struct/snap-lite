@@ -468,6 +468,72 @@ pub fn window(s: &mut Stage) -> Done {
     Ok(())
 }
 
+/// The corners of the scene: larger than those of any window.
+pub fn corners_of(scene: Rect) -> [Rect; 4] {
+    const SIZE: i32 = 80;
+    let (r, b) = (scene.r - SIZE, scene.b - SIZE);
+    [(scene.l, scene.t), (r, scene.t), (scene.l, b), (r, b)].map(|(l, t)| Rect::from_size(l, t, SIZE, SIZE))
+}
+
+/// Whether all four corners of a PNG file with the whole scene are transparent, and nothing else is.
+pub fn expect_clear_corners(file: &[u8], scene: Rect) -> Done {
+    let alpha = picture::alpha_of(file)?;
+    expect(alpha.len() == scene.width() as usize * scene.height() as usize, "the picture has another size than the window")?;
+    let places = corners_of(scene);
+    let mut clear = [0; 4];
+    for (i, _) in alpha.iter().enumerate().filter(|(_, a)| **a < 255) {
+        let p = Point::new(scene.l + i as i32 % scene.width(), scene.t + i as i32 / scene.width());
+        let corner = places.iter().position(|c| c.contains(p)).ok_or(format!("{},{} is not opaque", p.x, p.y))?;
+        clear[corner] += 1;
+    }
+    let row = scene.width() as usize;
+    let tips = [0, row - 1, alpha.len() - row, alpha.len() - 1].map(|i| alpha[i]);
+    expect(tips == [0; 4], format!("the pixels at the four tips have the alpha {tips:?}"))?;
+    // All are the same, but for a pixel here and there.
+    let (least, most) = (clear.iter().min().unwrap_or(&0), clear.iter().max().unwrap_or(&0));
+    expect(*least > 8 && most - least <= 12, format!("the corners have {clear:?} pixels that are not opaque"))
+}
+
+pub fn corners(s: &mut Stage) -> Done {
+    s.show_round_scene()?;
+    s.start()?;
+    let (scene, at) = (whole(s), s.on_screen(Rect::from_size(300, 700, 1, 1)));
+    let round = corners_of(scene);
+    for (count, by_key) in [false, true].into_iter().enumerate() {
+        s.open_overlay()?;
+        s.move_mouse(Point::new(at.l, at.t))?;
+        pause(seconds(0.4));
+        if by_key {
+            s.letter('A')?
+        } else {
+            s.click(Point::new(at.l, at.t))?
+        }
+        // At once: the picture has to wait for the corners.
+        s.key(Key::Char('S'), COMMAND)?;
+        let file = fs::read(s.saved_after(count)?).map_err(|e| e.to_string())?;
+        s.wait_until_overlay_closed()?;
+        expect_clear_corners(&file, scene)?;
+        picture::expect_scene(&picture::from_png(&file)?, scene, &round, EXACT)?;
+    }
+    // Copied, it is the same where programs ask for it.
+    s.open_overlay()?;
+    s.click(Point::new(at.l, at.t))?;
+    let copy = s.copy()?;
+    s.wait_until_overlay_closed()?;
+    picture::expect_scene(&copy, scene, &round, EXACT)?;
+    if let Some(file) = platform::png_on_clipboard() {
+        expect_clear_corners(&file, scene).map_err(|e| format!("on the clipboard: {e}"))?;
+    } else {
+        return Err("there is no PNG on the clipboard".into());
+    }
+    // An area that was drawn by hand is what the screen showed.
+    let inside = Rect { r: scene.r - 200, ..scene };
+    s.capture(inside)?;
+    s.key(Key::Char('S'), COMMAND)?;
+    let file = fs::read(s.saved_after(2)?).map_err(|e| e.to_string())?;
+    expect(picture::alpha_of(&file)?.iter().all(|&a| a == 255), "an area that is no window has transparent pixels")
+}
+
 pub fn part(s: &mut Stage) -> Done {
     begin(s)?;
     let at = middle(s.on_screen(PART));

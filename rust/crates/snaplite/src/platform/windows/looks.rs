@@ -59,7 +59,7 @@ fn open(record: bool, scale: f32) -> Overlay {
 fn describe(request: Request) -> Option<String> {
     let area = |what: &str, r: Rect| Some(format!("{what} {} {} {} {}", r.l, r.t, r.r, r.b));
     match request {
-        Request::FindRegions(..) | Request::Paste => None,
+        Request::FindRegions(..) | Request::FindCorners(_) | Request::Paste => None,
         Request::CopyColor(text) => Some(format!("color {text}")),
         Request::Copy(r) => area("copy", r),
         Request::Save(r) => area("save", r),

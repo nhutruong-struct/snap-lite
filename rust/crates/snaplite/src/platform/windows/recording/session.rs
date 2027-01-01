@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use snaplite_core::corners::Corners;
 use snaplite_core::geometry::Rect;
 use snaplite_core::recording::clock::{RecordingClock, SECOND};
 use snaplite_core::recording::flow::RecordingRequest;
@@ -208,6 +209,7 @@ struct Recording {
     min_free: u64,
     /// As expected before the user has chosen, then as chosen.
     setup: RecordingSetup,
+    corners: Corners,
     watermark: String,
     area: Rect,
     path: PathBuf,
@@ -229,6 +231,7 @@ impl Recording {
             shared,
             min_free,
             setup,
+            corners: Corners::default(),
             watermark: String::new(),
             area: Rect::default(),
             path: PathBuf::new(),
@@ -278,8 +281,8 @@ impl Recording {
             return Ok(());
         }
         let Some(begin) = self.shared.begin.lock().unwrap_or_else(PoisonError::into_inner).take() else { return Ok(()) };
-        let RecordingRequest { area, setup, watermark, path } = begin.request;
-        (self.area, self.setup, self.watermark, self.path) = (area, setup.effective(), watermark, path);
+        let RecordingRequest { area, setup, corners, watermark, path } = begin.request;
+        (self.area, self.setup, self.corners, self.watermark, self.path) = (area, setup.effective(), corners, watermark, path);
         self.first_frame = (begin.chosen_at, begin.starts_at);
         if (self.setup.system_sound, self.setup.microphone) != (expected.system_sound, expected.microphone) {
             self.sound = Some(AudioCapture::new(self.setup.system_sound, self.setup.microphone));
@@ -341,7 +344,8 @@ impl Recording {
             return Ok(()); // while the area was on its way: no file at all
         }
         if self.setup.gif {
-            self.gif = Some(GifWriter::new(BufWriter::with_capacity(256 * 1024, File::create(&self.path)?), plan.width, plan.height)?);
+            let file = BufWriter::with_capacity(256 * 1024, File::create(&self.path)?);
+            self.gif = Some(GifWriter::new(file, plan.width, plan.height)?.with_holes(self.corners.holes(plan)));
         } else {
             self.writer = Some(self.open_writer(&mut plan, true)?);
         }
@@ -383,6 +387,7 @@ impl Recording {
         let extras = Extras {
             path: watch.as_ref().filter(|_| is_drawn).map(|w| w.path.clone()),
             rings: watch.as_ref().and_then(|w| w.rings.clone()),
+            covers: if self.setup.gif { Vec::new() } else { self.corners.covers(*plan) },
             watermark: Watermark::new(&self.watermark),
             stamp: self.setup.stamp,
         };

@@ -93,6 +93,16 @@ fn paint_scrolling(picture: &mut Bitmap, frame: u32) {
     }
 }
 
+/// What the window with the scene is like.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Plain,
+    /// It goes down and up again by itself all the time.
+    Scrolling,
+    /// The system rounds its corners.
+    Round,
+}
+
 /// The window, for as long as this lives.
 pub struct Scene {
     process: Child,
@@ -101,9 +111,9 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn show(area: Rect, scrolls: bool) -> Result<Self, String> {
+    pub fn show(area: Rect, kind: Kind) -> Result<Self, String> {
         let program = env::current_exe().map_err(|e| e.to_string())?;
-        let place = [area.l, area.t, area.width(), area.height(), scrolls.into()].map(|n| n.to_string());
+        let place = [area.l, area.t, area.width(), area.height(), kind as i32].map(|n| n.to_string());
         let process = Command::new(program).arg(ARGUMENT).args(place).spawn().map_err(|e| format!("the scene: {e}"))?;
         Ok(Self { process, area })
     }
@@ -116,11 +126,12 @@ impl Drop for Scene {
     }
 }
 
-/// The process with the window: left, top, width and height follow, and 1 if it scrolls.
+/// The process with the window: left, top, width and height follow, and its kind.
 pub fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
     let numbers: Vec<i32> = arguments.filter_map(|a| a.parse().ok()).collect();
-    if let [x, y, w, h, scrolls] = numbers[..] {
-        platform::show_scene(Rect::from_size(x, y, w, h), PART, if scrolls == 1 { paint_scrolling } else { paint });
+    if let [x, y, w, h, kind] = numbers[..] {
+        let paint = if kind == Kind::Scrolling as i32 { paint_scrolling } else { paint };
+        platform::show_scene(Rect::from_size(x, y, w, h), PART, kind == Kind::Round as i32, paint);
     }
     ExitCode::from(2)
 }

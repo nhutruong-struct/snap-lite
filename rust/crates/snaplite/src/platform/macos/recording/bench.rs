@@ -388,7 +388,7 @@ fn bench_work_for_each_frame() {
     let look = pointer.looks.add(arrow());
     // Without it, the pictures go to the encoder as they are, as when ScreenCaptureKit put the pointer in.
     let painted = (std::env::var("SNAPLITE_BENCH_POINTER").as_deref() != Ok("0")).then(|| pointer.clone());
-    let extras = Extras { pointer: true, painted, rings: None, watermark: Watermark::new(""), stamp: StampPlace::None };
+    let extras = Extras { pointer: true, painted, rings: None, covers: Vec::new(), watermark: Watermark::new(""), stamp: StampPlace::None };
     let mut painter = Painter::new(plan, 1.0, extras).unwrap();
     let mut writer = VideoWriter::new(&path, plan, fps, false).unwrap();
     // As ScreenCaptureKit gives them: a few that go around, of a page of text that scrolls.

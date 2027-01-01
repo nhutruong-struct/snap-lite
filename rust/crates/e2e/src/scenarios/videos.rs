@@ -12,6 +12,7 @@ use snaplite_core::overlay::record_bar;
 use snaplite_core::recording::recorder_bar::RecorderButton;
 use snaplite_core::stamp::StampPlace;
 
+use super::pictures::{corners_of, expect_clear_corners};
 use super::windows::{close_folder, entry};
 use snaplite_core::pixels::Bitmap;
 
@@ -82,6 +83,45 @@ pub fn record_gif(s: &mut Stage) -> Done {
     expect(video.says("width", "702") && video.says("height", "302"), "it has another size than on the screen")?;
     video.expect_motion(15, 2.2)?;
     video.expect_scene(&[], FEW_COLORS)
+}
+
+/// Records the window with the scene, chosen with a click.
+fn film_round_window(s: &mut Stage) -> Result<(std::path::PathBuf, Rect), String> {
+    s.show_round_scene()?;
+    s.start()?;
+    let scene = s.scene_area();
+    let at = s.on_screen(Rect::from_size(300, 700, 1, 1));
+    s.open_overlay_to_record()?;
+    s.click(Point::new(at.l, at.t))?;
+    s.key(Key::Enter, NONE)?;
+    s.wait_until_overlay_closed()?;
+    s.wait_for_first_frame(8.0)?;
+    pause(seconds(2.0));
+    Ok((s.stop_recording()?, Rect::from_size(0, 0, scene.width(), scene.height())))
+}
+
+pub fn corners_in_video(s: &mut Stage) -> Done {
+    let (file, scene) = film_round_window(s)?;
+    let video = video::read(&file, scene)?;
+    video.expect_motion(30, 2.2)?;
+    video.expect_scene(&corners_of(scene), LOSSY)?;
+    let tips = [(0, 0), (scene.r - 1, 0), (0, scene.b - 1), (scene.r - 1, scene.b - 1)];
+    for (i, frame) in video.frames.iter().enumerate() {
+        for (x, y) in tips {
+            let is = frame.at(Point::new(x, y));
+            expect(picture::is_near(is, 0, LOSSY), format!("frame {} shows {is:06X} at {x},{y}, outside the corner", i + 1))?;
+        }
+    }
+    Ok(())
+}
+
+pub fn corners_in_gif(s: &mut Stage) -> Done {
+    s.settings.recording.gif = true;
+    let (file, scene) = film_round_window(s)?;
+    video::read(&file, scene)?.expect_scene(&corners_of(scene), FEW_COLORS)?;
+    let png = s.folder.join("from-gif.png");
+    video::to_png(&file, &png)?;
+    expect_clear_corners(&fs::read(&png).map_err(|e| e.to_string())?, scene)
 }
 
 pub fn record_screen(s: &mut Stage) -> Done {

@@ -218,6 +218,11 @@ pub fn text_on_clipboard() -> Option<String> {
     read_clipboard(x().atom("UTF8_STRING")).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// The same as other programs get it that ask for a picture that may be transparent.
+pub fn png_on_clipboard() -> Option<Vec<u8>> {
+    picture_on_clipboard()
+}
+
 pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     read_clipboard(x().atom("image/png")).filter(|png| png.starts_with(b"\x89PNG"))
 }

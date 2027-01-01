@@ -292,6 +292,10 @@ fn perform(request: Request) {
     let hwnd = HANDLE.get();
     match request {
         Request::FindRegions(window, p) => find_regions(window, p),
+        Request::FindCorners(window) => {
+            let corners = with(|w| screen::corners_of(window, w.screen, w.overlay.image())).unwrap_or_default();
+            act(|o| o.corners_found(window.handle, corners));
+        }
         Request::Paste => {
             if let Some(text) = clipboard::read_text(hwnd) {
                 act(|o| o.insert_text(&text));
@@ -304,7 +308,7 @@ fn perform(request: Request) {
         }
         Request::Copy(area) => {
             remember(area);
-            let picture = with(|w| w.overlay.with_stamp(area, |image| Content::picture(image, area))).flatten();
+            let picture = with(|w| w.overlay.with_corners(area, |image, cutout| Content::cut_picture(image, area, cutout))).flatten();
             if picture.is_some_and(|p| p.hand_over(hwnd)) {
                 close();
             } else {
@@ -315,8 +319,10 @@ fn perform(request: Request) {
         Request::Pin(area) => {
             let at = remember(area);
             // Before the overlay goes, so that the picture does not disappear for a moment.
-            if let Some(picture) = with(|w| w.overlay.with_stamp(area, |image| pin::copy_of(image, area))).flatten() {
-                pin::open(picture, at);
+            let corner = Point::new(area.l, area.t);
+            let picture = with(|w| w.overlay.with_corners(area, |image, cutout| (pin::copy_of(image, area), cutout.from(corner))));
+            if let Some((Some(picture), cutout)) = picture {
+                pin::open(picture, cutout, at);
             }
             close();
         }
@@ -326,9 +332,10 @@ fn perform(request: Request) {
             scroll_capture::open(area);
         }
         Request::Record(area) => {
+            let corners = with(|w| w.overlay.corners_in(area).offset(w.screen.l, w.screen.t)).unwrap_or_default();
             let area = remember(area);
             close_window();
-            recording_control::chosen(Some(area));
+            recording_control::chosen(Some((area, corners)));
         }
         Request::SetupChanged(setup) => settings(|s| s.recording = setup),
         Request::Close => close(),
@@ -352,7 +359,7 @@ fn save(hwnd: HWND, area: Rect) {
         let _ = unsafe { SetFocus(Some(hwnd)) };
         return;
     };
-    let picture = with(|w| w.overlay.with_stamp(area, |image| Picture::new(image, area)));
+    let picture = with(|w| w.overlay.with_corners(area, |image, cutout| Picture::new(image, area).with_cutout(cutout, image, area)));
     close();
     if let Some(picture) = picture {
         main_window::save_in_background(picture, path, format, None);

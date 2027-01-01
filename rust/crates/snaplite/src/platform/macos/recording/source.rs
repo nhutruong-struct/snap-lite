@@ -145,6 +145,8 @@ pub struct Extras {
     pub painted: Option<Arc<Pointer>>,
     /// The clicks, if they are to be marked.
     pub rings: Option<Arc<ClickRings>>,
+    /// What is over the corners of a window, and where. Under everything else.
+    pub covers: Vec<(Rect, Vec<u32>)>,
     /// What is all over it, if anything.
     pub watermark: Watermark,
     pub stamp: StampPlace,
@@ -329,7 +331,7 @@ impl Painter {
         self.last = Some(content);
         let watermark = &mut self.extras.watermark;
         watermark.fit(Rect::new(0, 0, self.plan.width, self.plan.height), self.scale);
-        if !copy && count == 0 && pointer.is_none() && !has_stamp && watermark.is_empty() {
+        if !copy && count == 0 && pointer.is_none() && !has_stamp && watermark.is_empty() && self.extras.covers.is_empty() {
             return Some(Painted::New(latest));
         }
         // The one of macOS stays as it is: it may be the next one too.
@@ -346,6 +348,10 @@ impl Painter {
         }
         own.painted.clear();
         let (picture, painted) = (&own.picture, &mut own.painted);
+        for (place, cover) in &self.extras.covers {
+            painted.push(*place);
+            paint_on(picture, *place, |s| lay_over(s, cover, *place))?;
+        }
         // Under the pointer, which shows where it was clicked.
         for &(at, step) in &rings[..count] {
             let place = frame::ring_rect(self.plan, at, self.ring_size);
@@ -546,6 +552,8 @@ fn lay_over(s: &mut Surface, pixels: &[u32], place: Rect) {
 
 #[cfg(test)]
 mod tests {
+    use snaplite_core::corners::Corners;
+
     use super::*;
 
     #[test]
@@ -586,6 +594,24 @@ mod tests {
     }
 
     #[test]
+    fn the_corners_of_a_window_are_black_in_every_frame() {
+        let plan = VideoPlan { source: Rect::new(0, 0, 40, 30), width: 40, height: 30 };
+        let covers = Corners::round(plan.source, 8.0).covers(plan);
+        let extras = Extras { pointer: false, painted: None, rings: None, covers, watermark: Watermark::new(""), stamp: StampPlace::None };
+        let mut painter = Painter::new(plan, 1.0, extras).unwrap();
+        let screen = picture_of(&pool_for(plan).unwrap(), 0xFFFF_FFFF);
+        for shown in 1..4 {
+            let Some(Painted::New(frame)) = painter.paint((shown, screen.clone()), shown, false, false) else { panic!("it is new") };
+            let pixels = pixels(&frame);
+            for corner in [0, 39, 29 * 40, 29 * 40 + 39] {
+                assert_eq!(pixels[corner] & 0xFF_FFFF, 0);
+            }
+            assert_eq!(pixels[15 * 40 + 20] & 0xFF_FFFF, 0xFF_FFFF);
+            assert_eq!(pixels[20] & 0xFF_FFFF, 0xFF_FFFF);
+        }
+    }
+
+    #[test]
     fn the_pointer_moves_over_a_picture_that_stays_and_a_frame_like_the_one_before_is_not_made() {
         use snaplite_core::recording::pointer_path::{PointerPath, Timing};
 
@@ -593,8 +619,14 @@ mod tests {
         let plan = VideoPlan { source: Rect::new(0, 0, 40, 30), width: 40, height: 30 };
         let pointer = Arc::new(Pointer { path: PointerPath::new(Timing::LOCAL), looks: Looks::default() });
         let look = pointer.looks.add(Shape { width: 2, height: 2, hotspot: Point::new(0, 0), pixels: vec![0xFFFF_FFFF; 4] });
-        let extras =
-            Extras { pointer: true, painted: Some(pointer.clone()), rings: None, watermark: Watermark::new(""), stamp: StampPlace::None };
+        let extras = Extras {
+            pointer: true,
+            painted: Some(pointer.clone()),
+            rings: None,
+            covers: Vec::new(),
+            watermark: Watermark::new(""),
+            stamp: StampPlace::None,
+        };
         let mut painter = Painter::new(plan, 1.0, extras).unwrap();
         let pool = pool_for(plan).unwrap();
         let screen = picture_of(&pool, 0xFF00_0000);

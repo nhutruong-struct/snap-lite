@@ -15,7 +15,10 @@ use snaplite_core::geometry::{Point, Rect};
 use snaplite_core::input::Key;
 use snaplite_core::pixels::Bitmap;
 use windows::Win32::Foundation::{CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_TIMEOUT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmFlush, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_BORDER_COLOR, DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DWMWINDOWATTRIBUTE, DwmFlush, DwmGetWindowAttribute, DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BeginPaint, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
     DeleteObject, EndPaint, EnumDisplayMonitors, GdiFlush, GetDC, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, PAINTSTRUCT, ReleaseDC,
@@ -234,6 +237,11 @@ pub fn missing(feature: Feature) -> Option<&'static str> {
             let mut curl = Command::new("curl.exe");
             let reached = curl.args(["-q", "--silent", "--head", "--max-time", "10", "--output", "NUL", "https://api.github.com"]).status();
             (!reached.is_ok_and(|s| s.success())).then_some("GitHub cannot be reached from here")
+        }
+        Feature::RoundWindows => {
+            register(w!("SnapLiteE2E.Round"), scene_proc);
+            let window = create_window(w!("SnapLiteE2E.Round"), w!("round"), (0, WS_POPUP.0), Rect::from_size(0, 0, 9, 9), None);
+            (!window.is_some_and(round_corners)).then_some("windows have round corners since Windows 11")
         }
         Feature::OtherRecorder => Some("no program that every Windows has records the screen by a command"),
         Feature::WarningWindow if shows_notifications() => Some("Windows shows notifications now, and SnapLite warns in one"),
@@ -1005,7 +1013,13 @@ pub fn text_on_clipboard() -> Option<String> {
     Some(wide(&units))
 }
 
-/// SnapLite puts only a bitmap there (`CF_DIB`); Windows makes the other kinds of picture from it.
+/// The same as other programs get it that ask for a picture that may be transparent.
+pub fn png_on_clipboard() -> Option<Vec<u8>> {
+    on_clipboard(format(w!("PNG")))
+}
+
+/// SnapLite puts a bitmap there (`CF_DIB`), from which Windows makes the other kinds of picture, and a PNG where some of it is
+/// transparent.
 pub fn picture_on_clipboard() -> Option<Vec<u8>> {
     const DIB: u32 = 8;
     on_clipboard(format(w!("PNG"))).or_else(|| picture::to_png(&from_dib(&on_clipboard(DIB)?)?).ok())
@@ -1131,10 +1145,20 @@ fn register(class: PCWSTR, procedure: unsafe extern "system" fn(HWND, u32, WPARA
     }
 }
 
+/// False before Windows 11, which has no such windows.
+fn round_corners(hwnd: HWND) -> bool {
+    let (round, no_line) = (DWMWCP_ROUND, DWMWA_COLOR_NONE);
+    // Windows draws a line around such a window, over what it shows.
+    // SAFETY: this is what the attribute is.
+    let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const no_line).cast(), size_of_val(&no_line) as u32) };
+    // SAFETY: this is what the attribute is.
+    unsafe { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), size_of_val(&round) as u32) }.is_ok()
+}
+
 /// On a faster display, the scene changes with every second refresh, or the page that scrolls would be too fast.
 const MOST_A_SECOND: f64 = 110.0;
 
-pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
+pub fn show_scene(area: Rect, part: Rect, is_round: bool, paint: fn(&mut Bitmap, u32)) {
     ready();
     let (width, height) = (area.width(), area.height());
     let info = header(width, height);
@@ -1159,6 +1183,9 @@ pub fn show_scene(area: Rect, part: Rect, paint: fn(&mut Bitmap, u32)) {
     let outside =
         if is_whole { (WS_EX_TOPMOST.0, WS_POPUP.0) } else { ((WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW).0, WS_POPUP.0) };
     let Some(hwnd) = create_window(w!("SnapLiteE2E.Scene"), w!("e2e scene"), outside, area, None) else { exit(2) };
+    if is_round && !round_corners(hwnd) {
+        exit(2);
+    }
     // Something that UI Automation tells about, and that cannot be seen.
     let _ = create_window(w!("SnapLiteE2E.Part"), w!("part"), (0, (WS_CHILD | WS_VISIBLE).0), part, Some(hwnd));
     // SAFETY: it only shows the window. Windows lets a program come to the front only right after an input of its own.
