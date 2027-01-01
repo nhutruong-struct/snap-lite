@@ -51,3 +51,32 @@ impl Brush {
         }
     }
 }
+
+/// Up to this size, what the ring leaves and where it goes are painted as one.
+const ONE_PIECE: i32 = 256;
+
+/// What to paint when the ring moves, comes or goes. Areas may reach the screen one after another: if the old ring went first, there
+/// would be none for a moment, and the pointer would flicker while the mouse moves.
+pub fn areas(was: Option<Brush>, is: Option<Brush>) -> impl Iterator<Item = Rect> {
+    let (was, is) = (was.map(|b| b.bounds()), is.map(|b| b.bounds()));
+    let both = was.zip(is).map(|(was, is)| was.union(is)).filter(|r| r.width() <= ONE_PIECE && r.height() <= ONE_PIECE);
+    let all = if both.is_some() { [both, None] } else { [is, was] };
+    all.into_iter().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn there_is_a_ring_at_every_moment_while_it_moves() {
+        let at = |x: i32, y: i32| Brush { at: Point::new(x, y), color: LIGHT, size: 20.0, scale: 1.0 };
+        let all = |was, is| areas(was, is).collect::<Vec<_>>();
+        let (here, near, far) = (at(300, 300), at(360, 280), at(900, 300));
+        assert_eq!(all(Some(here), Some(near)), [here.bounds().union(near.bounds())]);
+        assert_eq!(all(Some(here), Some(far)), [far.bounds(), here.bounds()], "the new one first");
+        assert_eq!(all(None, Some(here)), [here.bounds()]);
+        assert_eq!(all(Some(here), None), [here.bounds()]);
+        assert_eq!(all(None, None), []);
+    }
+}

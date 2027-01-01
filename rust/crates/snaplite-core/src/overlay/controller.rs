@@ -14,7 +14,7 @@ use crate::strings;
 use crate::text::{self, Font};
 use crate::watermark::Watermark;
 
-use super::brush::Brush;
+use super::brush::{self, Brush};
 use super::buttons::{self, Button, ButtonId};
 use super::crosshair::Crosshair;
 use super::flyout::{self, Flyout};
@@ -235,7 +235,7 @@ impl Overlay {
         let brush = self.wanted_brush();
         if brush != self.brush {
             let was = std::mem::replace(&mut self.brush, brush);
-            [was, brush].into_iter().flatten().for_each(|b| self.invalidate(b.bounds()));
+            brush::areas(was, brush).for_each(|area| self.invalidate(area));
         }
         self.dirty.drain(..)
     }
