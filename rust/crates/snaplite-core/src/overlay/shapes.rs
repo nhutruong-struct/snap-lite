@@ -80,7 +80,7 @@ impl Shape {
             Self::Stretched { form, from, to, width, .. } => {
                 let reach = match form {
                     Form::Pixelate { .. } => return Rect::spanning(*from, *to),
-                    Form::Arrow => head_length(*width),
+                    Form::Arrow => head_length(*width) * HEAD_HALF,
                     _ => width / 2.0,
                 };
                 Rect::spanning(*from, *to).inflate(reach as i32 + 2)
@@ -256,8 +256,11 @@ fn draw_stroke(s: &mut Surface, points: &[Point], color: u32, width: f32) {
     g.beziers(color, width, &curve);
 }
 
+/// Half the width of the head of an arrow, for a length of 1: its tip has 30°, so it looks sharp.
+pub const HEAD_HALF: f32 = 0.268;
+
 fn head_length(width: f32) -> f32 {
-    (width * 4.0).max(12.0)
+    (width * 6.0).max(20.0)
 }
 
 fn draw_stretched(s: &mut Surface, form: Form, from: Point, to: Point, color: u32, width: f32) {
@@ -287,7 +290,7 @@ fn arrow_head(from: Point, to: Point, width: f32) -> [PointF; 3] {
     let length = dx.hypot(dy).max(1.0);
     let (ux, uy) = (dx / length, dy / length);
     let head = head_length(width).min(length);
-    let half = head * 0.45;
+    let half = head * HEAD_HALF;
     let (bx, by) = (to.x as f32 - ux * head, to.y as f32 - uy * head);
     [to.into(), PointF::new(bx - uy * half, by + ux * half), PointF::new(bx + uy * half, by - ux * half)]
 }
@@ -483,6 +486,16 @@ mod tests {
             for (x, y) in off {
                 assert!(!shape.hit(Point::new(x, y), 4.0), "({x}, {y}) is not on {shape:?}");
             }
+        }
+    }
+
+    #[test]
+    fn the_tip_of_an_arrow_is_sharp() {
+        for (to, width) in [(Point::new(400, 100), 3.0), (Point::new(20, 300), 6.0), (Point::new(104, 103), 12.0)] {
+            let [tip, a, b] = arrow_head(Point::new(100, 100), to, width);
+            let angle = |p: PointF| (p.y - tip.y).atan2(p.x - tip.x).to_degrees();
+            let between = (angle(a) - angle(b)).abs();
+            assert!((29.0..31.0).contains(&between.min(360.0 - between)), "{between}");
         }
     }
 

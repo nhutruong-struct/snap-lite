@@ -243,7 +243,7 @@ impl Overlay {
             return Cursor::Hand;
         }
         if self.drawing.is_some() {
-            return Cursor::Cross;
+            return Cursor::Arrow;
         }
         match self.grab {
             Some(Grab::Move { .. }) => return Cursor::Move,
@@ -278,7 +278,8 @@ impl Overlay {
             HitZone::Inside => match self.tool {
                 None => Cursor::Move,
                 Some(ButtonId::Text) => Cursor::Text,
-                Some(_) => Cursor::Cross,
+                // Its tip shows where the line begins. A plus would look as if an area were chosen.
+                Some(_) => Cursor::Arrow,
             },
             HitZone::Border { y: Edge::None, .. } => Cursor::SizeWE,
             HitZone::Border { x: Edge::None, .. } => Cursor::SizeNS,

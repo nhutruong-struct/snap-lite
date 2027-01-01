@@ -63,6 +63,7 @@ Beside the port, 2.0.0 brought:
 | Shortcut on the desktop | `platform/*/desktop_shortcut.rs` | `.lnk`, a symbolic link, or a `.desktop` file. Nothing of the user with the same name is ever replaced. Desktops that show no icons do not offer it |
 | Last area | `app/settings.rs` | Kept in `settings.ini`, one for pictures and one for videos. Chosen with `R`, not by itself: most captures are of something else |
 | Dashed lines through the mouse, and a plus where they meet | `overlay/crosshair.rs` | Only while an area is chosen. SnapLite paints the plus and hides the pointer of the system meanwhile: it looks the same everywhere and never leaves the lines |
+| The arrow of the system as the pointer while drawing | `overlay/controller.rs` | Its tip shows the exact point where a line begins. A plus looked as if an area were chosen, and a ring did not show the point |
 | Tick and cross | `overlay/shapes.rs` | Always green and red, whatever colour is chosen |
 | Toolbar | `overlay/toolbar.rs`, `overlay/flyout.rs` | One row. Tools of a kind share a button that shows the one used last |
 | Long screenshots | `scroll/` in the core, `scrolling.rs`, `platform/*/scroll_capture.rs` | The user scrolls; SnapLite only looks at the area about ten times a second. That needs no permission to control other apps and works in all of them |

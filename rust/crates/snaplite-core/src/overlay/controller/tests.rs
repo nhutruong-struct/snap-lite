@@ -999,6 +999,15 @@ fn the_pointer_says_what_a_drag_would_do() {
     s.keys("T");
     s.o.mouse_move(at(500, 350), false);
     assert_eq!(s.o.cursor(), Cursor::Text);
+    // The other tools draw with the tip of an arrow, also while the mouse leaves the selection.
+    for key in ["P", "L", "A", "R", "E", "H", "N", "B", "V", "X"] {
+        s.keys(key);
+        assert_eq!(s.o.cursor(), Cursor::Arrow, "{key}");
+    }
+    s.keys("A");
+    s.o.mouse_down(at(500, 350));
+    s.o.mouse_move(at(900, 350), false);
+    assert_eq!(s.o.cursor(), Cursor::Arrow);
 }
 
 #[test]
@@ -1305,7 +1314,7 @@ fn without_a_tool_a_mark_is_moved_at_once_and_the_pointer_says_so() {
     s.o.mouse_move(at(221, 250), false);
     assert_eq!(s.o.cursor(), Cursor::Move); // chosen: it moves
     s.o.mouse_move(at(605, 210), false);
-    assert_eq!(s.o.cursor(), Cursor::Cross); // not chosen: a drag draws
+    assert_eq!(s.o.cursor(), Cursor::Arrow); // not chosen: a drag draws
     // A mark is not dragged out of the selection, where it could not be clicked again.
     s.o.set_tool(None);
     s.drag(221, 250, -500, 250);

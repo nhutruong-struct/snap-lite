@@ -3,6 +3,7 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::geometry::{PointF, Rect};
+use crate::overlay::shapes::HEAD_HALF;
 use crate::pixels::Bitmap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,8 +102,11 @@ pub fn draw(g: &mut Canvas, glyph: Glyph, area: Rect, ink: u32, scale: f32, fill
             g.lines(ink, w * 1.15, &[p(4.0, 16.0), p(16.0, 4.0)]);
         }
         Glyph::Arrow => {
-            g.lines(ink, w * 1.1, &[p(4.0, 16.0), p(15.5, 4.5)]);
-            g.lines(ink, w * 1.1, &[p(8.5, 4.5), p(15.5, 4.5), p(15.5, 11.5)]);
+            // With the filled head of the arrow that it draws.
+            let (tip, head) = (16.8, 7.0);
+            let (back, side) = (tip - head, head * HEAD_HALF);
+            g.lines(ink, w * 1.1, &[p(3.8, 16.2), p(back + 1.0, 20.0 - back - 1.0)]);
+            g.fill_polygon(ink, &[p(tip, 20.0 - tip), p(back - side, 20.0 - back - side), p(back + side, 20.0 - back + side)]);
         }
         Glyph::Box => {
             g.round_frame(ink, w, x(3.0), y(4.5), 14.0 * k, 11.0 * k, 2.0 * k);
